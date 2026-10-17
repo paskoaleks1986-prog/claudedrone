@@ -468,7 +468,14 @@ EOF
 # «Network is unreachable» у parameter_bridge, новые участники не находят друг друга
 # (подписка видна, данных нет: reset_node «мёртв», /clock не доходит). Смешанный режим
 # (процессы rl-lab/interface без этих env) проверен — совместим в обе стороны.
-STAND_NET_ENV="export ROS_AUTOMATIC_DISCOVERY_RANGE=${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST} GZ_IP=${GZ_IP:-127.0.0.1};"
+# `source /opt/ros/jazzy/setup.bash` САМ ставит SUBNET в окружение шелла, поэтому значение
+# из env НЕ уважаем (иначе фикс молча не срабатывает, G-0025): LOCALHOST безусловно,
+# явный обход — только STAND_DISCOVERY_RANGE.
+STAND_DISCOVERY_RANGE="${STAND_DISCOVERY_RANGE:-LOCALHOST}"
+if [[ -n "${ROS_AUTOMATIC_DISCOVERY_RANGE:-}" && "$ROS_AUTOMATIC_DISCOVERY_RANGE" != "$STAND_DISCOVERY_RANGE" ]]; then
+    echo "[launch] ROS_AUTOMATIC_DISCOVERY_RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE из шелла → стенд на $STAND_DISCOVERY_RANGE (G-0025); внешние процессы запускать с тем же значением" >&2
+fi
+STAND_NET_ENV="export ROS_AUTOMATIC_DISCOVERY_RANGE=${STAND_DISCOVERY_RANGE} GZ_IP=${GZ_IP:-127.0.0.1};"
 
 # Wrap a command-string into a bash -lc string, optionally tee'd to a log.
 wrap_pane() {
