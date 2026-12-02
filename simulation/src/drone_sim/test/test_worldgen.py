@@ -255,11 +255,11 @@ def test_follow_chain_is_ordered_along_travel_and_side_is_true(kind: str) -> Non
 
 def test_straight_now_depends_on_seed_and_world_is_rotated() -> None:
     """rl-lab: seed 17 и 18 давали один и тот же мир, стена всегда вдоль +y."""
-    g17, g18 = _geom("straight", 17), _geom("straight", 18)
+    g17, g18 = _geom("straight", 17, follow_side="right"), _geom("straight", 18, follow_side="right")
     assert g17["segments"] != g18["segments"] and g17["spawn"] != g18["spawn"]
     headings = set()
     for seed in range(1000, 1030):
-        g = _geom("straight", seed)
+        g = _geom("straight", seed, follow_side="right")     # сторона закреплена: смотрим поворот
         (x1, y1, x2, y2), = g["segments"]
         assert math.hypot(x2 - x1, y2 - y1) == pytest.approx(8.0, abs=1e-3)    # та же стена
         assert g["follow"]["spawn_dist_m"] == pytest.approx(0.5, abs=2e-3)     # тот же отступ
@@ -274,7 +274,7 @@ def test_straight_now_depends_on_seed_and_world_is_rotated() -> None:
 def test_rotated_world_files_agree_with_each_other(tmp_path) -> None:
     """После поворота SDF, arena и geometry описывают ОДНУ геометрию."""
     import re
-    d = wg.write_world({"kind": "sine", "seed": 1003}, tmp_path)
+    d = wg.write_world({"kind": "sine", "seed": 1003, "params": {"follow_side": "right"}}, tmp_path)
     g = yaml.safe_load((d / "sine_s1003.geometry.yaml").read_text())
     a = yaml.safe_load((d / "sine_s1003.arena.yaml").read_text())
     sdf = (d / "sine_s1003.sdf").read_text()
@@ -295,7 +295,7 @@ def test_rotated_world_files_agree_with_each_other(tmp_path) -> None:
 
 
 def test_world_pose_can_be_pinned_to_canonical() -> None:
-    g = _geom("straight", 17, world_yaw=0.0, world_dx=0.0, world_dy=0.0)
+    g = _geom("straight", 17, world_yaw=0.0, world_dx=0.0, world_dy=0.0, follow_side="right")
     assert g["segments"] == [[2.0, -4.0, 2.0, 4.0]] and g["spawn"] == [1.5, -3.5, 1.5708]
 
 
@@ -436,3 +436,44 @@ def test_truth_zigzag_and_corner_shapes() -> None:
     for side, shape in ((1, "concave"), (-1, "convex")):
         _, t, _ = _truth("corner", 7, side=side)
         assert [p["shape"] for p in t["places"] if p["type"] == "corner"] == [shape]
+
+
+# ── сторона ведомой стены по seed (замечание rl-lab 02:40) ─────────────────
+@pytest.mark.parametrize("kind", ALL_SEEDED)
+def test_follow_side_is_split_by_seed(kind: str) -> None:
+    sides = [_geom(kind, seed)["follow"]["side"] for seed in range(1000, 1040)]
+    assert 10 <= sides.count("left") <= 30, f"{kind}: left {sides.count('left')} из 40"
+
+
+@pytest.mark.parametrize("kind", ALL_SEEDED + ["circle"])
+def test_follow_side_can_be_set_explicitly_and_is_obeyed(kind: str) -> None:
+    extra = {"radius": 4.5, "nseg": 36} if kind == "circle" else {}
+    for side in ("left", "right"):
+        for seed in (1000, 1001, 1002):
+            g = _geom(kind, seed, follow_side=side, **extra)
+            assert g["follow"]["side"] == side
+            assert wg.DRONE_R < g["follow"]["spawn_dist_m"] <= wg.SPAWN_NEAR
+
+
+def test_reversed_open_wall_is_same_wall_other_end() -> None:
+    a = _geom("sine", 1004, follow_side="right", **CANON)
+    b = _geom("sine", 1004, follow_side="left", **CANON)
+    assert sorted(map(tuple, a["segments"])) == sorted((s[2], s[3], s[0], s[1]) for s in b["segments"])
+    assert a["follow"]["spawn_dist_m"] == pytest.approx(b["follow"]["spawn_dist_m"], abs=5e-3)
+    assert a["follow"]["start_s"] == pytest.approx(b["follow"]["start_s"], abs=0.02)
+    assert a["spawn"][1] < 0 < b["spawn"][1]                   # спавн у другого конца стены
+    assert math.cos(a["spawn"][2] - b["spawn"][2]) < -0.9      # нос в обратную сторону
+    for g in (a, b):                                           # спавн всё ещё со стороны дрона
+        assert all(g["spawn"][0] < s[0] for s in g["segments"][:3])
+
+
+def test_reversed_room_keeps_spawn_and_walks_contour_other_way() -> None:
+    a = _geom("room", 1002, follow_side="right")
+    b = _geom("room", 1002, follow_side="left")
+    assert a["spawn"][:2] == b["spawn"][:2]
+    assert math.cos(a["spawn"][2] - b["spawn"][2]) < -0.99
+
+
+def test_bad_follow_side_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        wg.resolve_spec({"kind": "straight", "seed": 1, "params": {"follow_side": "up"}})

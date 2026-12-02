@@ -127,6 +127,13 @@ def resolve_spec(spec: dict) -> dict:
     for key, (lo, hi) in POSE_RANGES.items():
         v = round(float(pose_rng.uniform(lo, hi)), 4) if pose_rng is not None else 0.0
         params[key] = float(given[key]) if key in given else v
+    # сторона ведомой стены (R5: намерение включает сторону): по seed пополам left/right;
+    # без seed — None = естественная сторона вида (канон V5 не меняется)
+    side_rng = np.random.default_rng([int(seed), 3]) if seed is not None else None
+    fs = given.get("follow_side", str(side_rng.choice(["left", "right"])) if side_rng is not None else None)
+    if fs not in (None, "left", "right"):
+        raise ValueError(f"follow_side={fs!r}: допустимо left | right")
+    params["follow_side"] = fs
     name = spec.get("name") or (f"{kind}_s{seed}" if seed is not None else kind)
     return {"format": FORMAT, "name": name, "kind": kind, "seed": seed, "params": params}
 
@@ -767,12 +774,58 @@ def _follow(world: dict) -> dict:
             "spawn_yaw": round(math.atan2(ty, tx), 4)}
 
 
+def _point_on_chain(segs: list[dict], s_at: float):
+    """Точка на цепочке на пути s_at и единичная касательная в ней."""
+    acc = 0.0
+    for sg in segs:
+        L = _seg_len(sg)
+        if s_at <= acc + L or sg is segs[-1]:
+            t = max(0.0, min(1.0, (s_at - acc) / L))
+            tx, ty = (sg["p2"][0] - sg["p1"][0]) / L, (sg["p2"][1] - sg["p1"][1]) / L
+            return (sg["p1"][0] + t * L * tx, sg["p1"][1] + t * L * ty), (tx, ty)
+        acc += L
+    raise ValueError("пустая цепочка")
+
+
+def _reverse_follow(world: dict) -> None:
+    """Сменить сторону ведомой стены = пройти ту же стену В ОБРАТНУЮ сторону (канонический кадр).
+
+    Открытая стена: спавн переносится к другому концу (тот же отступ и то же расстояние от
+    конца), нос разворачивается. Помещение: обход контура в другую сторону, спавн на месте.
+    Круг: нос разворачивается на месте."""
+    a, surf = world["arena"], world["surfaces"]
+    f = _follow(world)
+    if f["kind"] == "circle":
+        a["spawn"][2] = _wrap(a["spawn"][2] + math.pi)
+        return
+    n = len(f["chain"])
+    segs = surf[:n]
+    if not f["loop"]:
+        sx, sy = a["spawn"][0], a["spawn"][1]
+        (px, py), (tx, ty) = _point_on_chain(segs, f["length_m"] - f["start_s"])
+        sgn = 1.0 if f["side"] == "right" else -1.0        # дрон слева от хода при side=right
+        nx, ny = -ty * sgn, tx * sgn                       # нормаль от стены к дрону
+        if a["finish"]["type"] == "point":                 # цель — прежнее место спавна
+            a["finish"]["x"], a["finish"]["y"] = round(sx, 3), round(sy, 3)
+        a["spawn"] = [round(px + nx * f["spawn_dist_m"], 3), round(py + ny * f["spawn_dist_m"], 3),
+                      _wrap(math.atan2(-ty, -tx))]
+    for sg in segs:
+        sg["p1"], sg["p2"] = sg["p2"], sg["p1"]
+    surf[:n] = segs[::-1]
+    a["followable"] = a["obstacles"] = surf
+    world["reversed"] = True
+
+
 def _finalize(world: dict, spec: dict) -> dict:
-    """Поворот/сдвиг мира по spec (world_yaw, world_dx, world_dy), блок follow, итоговый SDF."""
+    """Сторона ведомой стены, поворот/сдвиг мира (world_yaw, world_dx, world_dy), блок follow,
+    итоговый SDF."""
     p = spec["params"]
     th, dx, dy = float(p["world_yaw"]), float(p["world_dx"]), float(p["world_dy"])
     identity = th == 0.0 and dx == 0.0 and dy == 0.0
     a = world["arena"]
+    world["reversed"] = False
+    if p.get("follow_side") and _follow(world)["side"] != p["follow_side"]:
+        _reverse_follow(world)
     t = world.setdefault("truth", _Truth())
     canon_spawn = tuple(a["spawn"][:2])
     if not any(pl["type"] == "start" for pl in t.places):
@@ -811,10 +864,10 @@ def _finalize(world: dict, spec: dict) -> dict:
     legacy_kind = world["sdf"] is not None
     if not legacy_kind:                           # новые виды: нос вдоль ведомой стены
         a["spawn"][2] = fl["spawn_yaw"]
-    if not identity and a["finish"]["type"] in ("line_y",):
+    if (not identity or world["reversed"]) and a["finish"]["type"] in ("line_y",):
         a["finish"] = {"type": "follow_s", "s": fl["finish_s"],
                        "desc": "прошёл длину стены (путь вдоль цепочки follow)"}
-    if legacy_kind and identity:
+    if legacy_kind and identity and not world["reversed"]:
         return world                              # канон V5: SDF из формул V5, бит-в-бит
     name = world["name"]
     sdf = legacy._HEADER.format(name=name)
@@ -889,6 +942,8 @@ def geometry_doc(world: dict, spec: dict) -> dict:
                 "loop_angle": "budget_rad — обойти окружность",
                 "follow_s": "s — пройти путь s вдоль цепочки follow",
             },
+            "follow_side": "параметр мира: left|right — с какой стороны вести стену; по seed "
+                           "пополам. Смена стороны = та же стена в обратную сторону",
             "follow": "kind=segments: chain — номера в segments ПО ХОДУ движения (p1→p2); "
                       "kind=circle: circle — номер в circles, direction ccw|cw. side — с какой "
                       "стороны от дрона стена (left|right). start_s — проекция спавна на "
