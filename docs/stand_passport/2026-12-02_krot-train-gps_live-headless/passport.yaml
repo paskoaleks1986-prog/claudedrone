@@ -6,6 +6,7 @@ meta:
   sources:
   - живой стенд, мир v5_p0_straight, headless
   - GZ_PARTITION=sim ROS_DOMAIN_ID=0
+  - ступеньки наклона досняты 2026-12-02 02:14:22, git 803da13
 reset:
   attempts:
     value: 3
@@ -911,5 +912,271 @@ steps:
         fit_rms:
           value: 0.0141147
           unit: (м
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headless
+  tilt_roll:
+    count:
+      value: 4
+      unit: шт
+      method: число дублетов
+      source: живой стенд, мир v5_p0_straight, headless
+    amplitude:
+      value: 5.0
+      unit: град
+      method: величина команды наклона
+      source: живой стенд, мир v5_p0_straight, headless
+    sign_command_vs_truth:
+      value: 1.0
+      unit: —
+      method: знак корреляции команды и истинного угла (−1 = оси команды и позы Gazebo противоположны)
+      source: живой стенд, мир v5_p0_straight, headless
+    t10:
+      value: 0.015
+      unit: с (sim)
+      method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust 0.5
+        = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг 17 мс),
+        сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); первая полуволна, до
+        10% команды, медиана
+      source: живой стенд, мир v5_p0_straight, headless
+      n: 4
+    t50:
+      value: 0.185
+      unit: с (sim)
+      method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust 0.5
+        = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг 17 мс),
+        сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); первая полуволна, до
+        50% команды, медиана
+      source: живой стенд, мир v5_p0_straight, headless
+      n: 4
+    t90:
+      value: 0.425
+      unit: с (sim)
+      method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust 0.5
+        = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг 17 мс),
+        сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); первая полуволна, до
+        90% команды, медиана
+      source: живой стенд, мир v5_p0_straight, headless
+      n: 4
+    model:
+      fopdt:
+        total_lag:
+          value: 0.235955
+          unit: с
+          method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+1-й порядок, сетка L шаг 10 мс, K по МНК; L+τ (устойчивее к обмену между L и τ, чем каждое
+            по отдельности)
+          source: живой стенд, мир v5_p0_straight, headless
+        delay:
+          value: 0.07
+          unit: с
+          method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+1-й порядок, сетка L шаг 10 мс, K по МНК
+          source: живой стенд, мир v5_p0_straight, headless
+          resolution_s: 0.01
+        time_constant:
+          value: 0.165955
+          unit: с
+          method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+1-й порядок, сетка L шаг 10 мс, K по МНК
+          source: живой стенд, мир v5_p0_straight, headless
+        gain:
+          value: 1.01647
+          unit: рад/рад
+          method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+1-й порядок, сетка L шаг 10 мс, K по МНК
+          source: живой стенд, мир v5_p0_straight, headless
+        fit_rms:
+          value: 0.00563484
+          unit: рад
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headless
+        fit_r2:
+          value: 0.992528
+          unit: —
+          method: доля объяснённой дисперсии
+          source: живой стенд, мир v5_p0_straight, headless
+        samples:
+          value: 1002
+          unit: точек
+          method: число точек подгонки
+          source: живой стенд, мир v5_p0_straight, headless
+      sopdt:
+        delay:
+          value: 0.0
+          unit: с
+          method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+2-й порядок, сетка L шаг 40 мс
+          source: живой стенд, мир v5_p0_straight, headless
+          resolution_s: 0.04
+        natural_freq:
+          value: 7.60085
+          unit: рад/с
+          method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+2-й порядок, сетка L шаг 40 мс
+          source: живой стенд, мир v5_p0_straight, headless
+        damping:
+          value: 0.85
+          unit: —
+          method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+2-й порядок, сетка L шаг 40 мс
+          source: живой стенд, мир v5_p0_straight, headless
+        gain:
+          value: 0.996895
+          unit: рад/рад
+          method: дублет наклона roll ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный roll из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+2-й порядок, сетка L шаг 40 мс
+          source: живой стенд, мир v5_p0_straight, headless
+        fit_rms:
+          value: 0.00480925
+          unit: рад
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headless
+  tilt_pitch:
+    count:
+      value: 4
+      unit: шт
+      method: число дублетов
+      source: живой стенд, мир v5_p0_straight, headless
+    amplitude:
+      value: 5.0
+      unit: град
+      method: величина команды наклона
+      source: живой стенд, мир v5_p0_straight, headless
+    sign_command_vs_truth:
+      value: 1.0
+      unit: —
+      method: знак корреляции команды и истинного угла (−1 = оси команды и позы Gazebo противоположны)
+      source: живой стенд, мир v5_p0_straight, headless
+    t10:
+      value: 0.06
+      unit: с (sim)
+      method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+        0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг 17
+        мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); первая полуволна,
+        до 10% команды, медиана
+      source: живой стенд, мир v5_p0_straight, headless
+      n: 4
+    t50:
+      value: 0.2
+      unit: с (sim)
+      method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+        0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг 17
+        мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); первая полуволна,
+        до 50% команды, медиана
+      source: живой стенд, мир v5_p0_straight, headless
+      n: 4
+    t90:
+      value: 0.43
+      unit: с (sim)
+      method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+        0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг 17
+        мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); первая полуволна,
+        до 90% команды, медиана
+      source: живой стенд, мир v5_p0_straight, headless
+      n: 4
+    model:
+      fopdt:
+        total_lag:
+          value: 0.241701
+          unit: с
+          method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+1-й порядок, сетка L шаг 10 мс, K по МНК; L+τ (устойчивее к обмену между L и τ, чем каждое
+            по отдельности)
+          source: живой стенд, мир v5_p0_straight, headless
+        delay:
+          value: 0.09
+          unit: с
+          method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+1-й порядок, сетка L шаг 10 мс, K по МНК
+          source: живой стенд, мир v5_p0_straight, headless
+          resolution_s: 0.01
+        time_constant:
+          value: 0.151701
+          unit: с
+          method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+1-й порядок, сетка L шаг 10 мс, K по МНК
+          source: живой стенд, мир v5_p0_straight, headless
+        gain:
+          value: 1.02866
+          unit: рад/рад
+          method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+1-й порядок, сетка L шаг 10 мс, K по МНК
+          source: живой стенд, мир v5_p0_straight, headless
+        fit_rms:
+          value: 0.00494072
+          unit: рад
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headless
+        fit_r2:
+          value: 0.9945
+          unit: —
+          method: доля объяснённой дисперсии
+          source: живой стенд, мир v5_p0_straight, headless
+        samples:
+          value: 1003
+          unit: точек
+          method: число точек подгонки
+          source: живой стенд, мир v5_p0_straight, headless
+      sopdt:
+        delay:
+          value: 0.04
+          unit: с
+          method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+2-й порядок, сетка L шаг 40 мс
+          source: живой стенд, мир v5_p0_straight, headless
+          resolution_s: 0.04
+        natural_freq:
+          value: 9.01012
+          unit: рад/с
+          method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+2-й порядок, сетка L шаг 40 мс
+          source: живой стенд, мир v5_p0_straight, headless
+        damping:
+          value: 0.85
+          unit: —
+          method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+2-й порядок, сетка L шаг 40 мс
+          source: живой стенд, мир v5_p0_straight, headless
+        gain:
+          value: 1.00069
+          unit: рад/рад
+          method: дублет наклона pitch ±5° (по 1.0 с), команда /mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust
+            0.5 = нулевая вертикальная скорость), mux закрыт; отклик — истинный pitch из позы Gazebo ~59 Гц (шаг
+            17 мс), сетка 10 мс; t от первой команды по /clock (включает доставку ROS→MAVROS→автопилот); модель
+            задержка+2-й порядок, сетка L шаг 40 мс
+          source: живой стенд, мир v5_p0_straight, headless
+        fit_rms:
+          value: 0.00375355
+          unit: рад
           method: rms остатка модели
           source: живой стенд, мир v5_p0_straight, headless

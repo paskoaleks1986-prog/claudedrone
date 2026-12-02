@@ -48,7 +48,7 @@ class Probe:
     def __init__(self, world: str, model: str) -> None:
         import rclpy
         from geometry_msgs.msg import Pose2D
-        from mavros_msgs.msg import DebugValue, PositionTarget, State
+        from mavros_msgs.msg import AttitudeTarget, DebugValue, PositionTarget, State
         from nav_msgs.msg import Odometry
         from rclpy.node import Node
         from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
@@ -57,7 +57,7 @@ class Probe:
         from std_msgs.msg import Bool, Float32MultiArray, String
 
         self.rclpy = rclpy
-        self.PT, self.Pose2D, self.Bool = PositionTarget, Pose2D, Bool
+        self.PT, self.Pose2D, self.Bool, self.AT = PositionTarget, Pose2D, Bool, AttitudeTarget
         rclpy.init()
         self.node = Node("stand_passport_probe")
         self.lock = threading.Lock()
@@ -96,6 +96,7 @@ class Probe:
         self.reset_pub = n.create_publisher(Pose2D, "/krot/episode_reset", 10)
         self.gate_pub = n.create_publisher(Bool, "/krot/mux_gate", 10)
         self.sp_pub = n.create_publisher(PositionTarget, "/mavros/setpoint_raw/local", 10)
+        self.att_pub = n.create_publisher(AttitudeTarget, "/mavros/setpoint_raw/attitude", 10)
 
         from gz.msgs10.pose_v_pb2 import Pose_V
         from gz.msgs10.world_stats_pb2 import WorldStatistics
@@ -131,9 +132,12 @@ class Probe:
             if p.name == self.model:
                 q = p.orientation
                 yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+                roll = math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y))
+                pitch = math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x))))
                 st = _stamp_ns(msg.header.stamp)
                 with self.lock:
-                    self.truth.append((st * 1e-9, p.position.x, p.position.y, p.position.z, yaw))
+                    self.truth.append((st * 1e-9, p.position.x, p.position.y, p.position.z, yaw,
+                                       roll, pitch))
                     self.rx["gz dynamic_pose"].append((time.monotonic(), self.sim_ns, st))
                 return
 
@@ -173,6 +177,23 @@ class Probe:
         m.velocity.x, m.velocity.y, m.velocity.z, m.yaw_rate = vx, vy, vz, yaw_rate
         self.sp_pub.publish(m)
 
+    def send_att(self, roll: float, pitch: float, yaw: float, thrust: float = 0.5) -> None:
+        """Команда наклона (рад, кадр тела ROS FLU / мир ENU). thrust 0.5 = в GUIDED ArduCopter
+        нулевая вертикальная скорость (тяга трактуется как climb rate, GUID_OPTIONS по умолчанию)."""
+        AT = self.AT
+        m = AT()
+        ns = self.sim_ns
+        m.header.stamp.sec, m.header.stamp.nanosec = ns // S, ns % S
+        m.type_mask = AT.IGNORE_ROLL_RATE | AT.IGNORE_PITCH_RATE | AT.IGNORE_YAW_RATE
+        cr, sr, cp, spi = math.cos(roll / 2), math.sin(roll / 2), math.cos(pitch / 2), math.sin(pitch / 2)
+        cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
+        m.orientation.w = cr * cp * cy + sr * spi * sy
+        m.orientation.x = sr * cp * cy - cr * spi * sy
+        m.orientation.y = cr * spi * cy + sr * cp * sy
+        m.orientation.z = cr * cp * sy - sr * spi * cy
+        m.thrust = thrust
+        self.att_pub.publish(m)
+
     def reset(self, x: float, y: float, yaw: float, timeout_wall: float = 240.0) -> bool:
         end = time.monotonic() + 15.0                 # discovery: reset_node должен нас увидеть
         while self.reset_pub.get_subscription_count() == 0 and time.monotonic() < end:
@@ -180,8 +201,20 @@ class Probe:
         if self.reset_pub.get_subscription_count() == 0:
             print("[live] ❌ у /krot/episode_reset нет подписчика (reset_node жив?)", file=sys.stderr)
             return False
-        n0 = len(self.ready)
-        self.reset_pub.publish(self.Pose2D(x=x, y=y, theta=yaw))
+        n0, ph0 = len(self.ready), len(self.phases)
+        # подписчик «виден» ≠ он уже видит нас: шлём, ждём 3 с первую фазу, иначе повторяем
+        # (reset_node игнорирует episode_reset, пока сброс идёт — повтор безвреден)
+        for _try in range(6):
+            self.reset_pub.publish(self.Pose2D(x=x, y=y, theta=yaw))
+            t_try = time.monotonic() + 3.0
+            while time.monotonic() < t_try and len(self.phases) == ph0:
+                time.sleep(0.05)
+            if len(self.phases) > ph0:
+                break
+        else:
+            print("[live] ❌ reset_node не отреагировал на /krot/episode_reset за 18 с",
+                  file=sys.stderr)
+            return False
         end = time.monotonic() + timeout_wall
         while time.monotonic() < end:
             with self.lock:
@@ -311,6 +344,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--spawn", default="0.0,-3.0,1.5708", help="x,y,yaw позы сброса (подальше от стен)")
     ap.add_argument("--hold-alt", type=float, default=1.0)
     ap.add_argument("--no-steps", action="store_true", help="только пассивные замеры и сбросы")
+    ap.add_argument("--tilt-only", action="store_true",
+                    help="только ступеньки наклона (дописать в существующий passport.yaml в --out)")
+    ap.add_argument("--tilt-deg", type=float, default=5.0)
+    ap.add_argument("--tilt-s", type=float, default=1.0, help="длительность полуволны дублета, с")
     ap.add_argument("--startup-s", type=float, default=None,
                     help="время от вызова launch.sh до появления узлов krot, с настенных "
                          "(меряет вызывающий скрипт секундомером вокруг launch.sh)")
@@ -348,6 +385,30 @@ def main(argv: list[str]) -> int:
                   file=sys.stderr)
             return 1
 
+        if a.tilt_only:
+            if not p.reset(sx, sy, syaw):
+                print("[live] ❌ сброс не удался", file=sys.stderr)
+                return 1
+            p.wait_sim(1.0)
+            tilt = run_tilt(p, a, src, out)
+            p.gate_pub.publish(p.Bool(data=True))
+            p.reset(sx, sy, syaw)
+            f = out / "passport.yaml"
+            old = yaml.safe_load(f.read_text()) if f.is_file() else passport
+            old.setdefault("steps", {})
+            old["steps"].pop("skipped", None)
+            old["steps"].update(tilt)
+            old["meta"]["sources"].append(f"ступеньки наклона досняты {passport['meta']['taken']}, "
+                                          f"git {passport['meta']['git_sha']}")
+            f.write_text(yaml.safe_dump(old, allow_unicode=True, sort_keys=False, width=110))
+            sp.write_md(old, out / "passport.md", [
+                "python3 help_scripts/stand_passport.py live --profile … --tag … "
+                "(полный прогон)",
+                "python3 help_scripts/stand_passport.py live " + " ".join(argv),
+                "python3 help_scripts/stand_passport.py --diff <старый> <новый> --threshold 0.10"])
+            print(f"[live] ✅ наклон дописан в {f}")
+            return 0
+
         # ── 1. сброс → висение (для замеров в полёте) ──
         resets_ok = 0
         print(f"[live] сбросы ×{a.resets} …", flush=True)
@@ -376,6 +437,7 @@ def main(argv: list[str]) -> int:
                 "ступеньки не снимались (--no-steps или сброс не удался)")}
         else:
             passport["steps"] = run_steps(p, a, src, out)
+            passport["steps"].update(run_tilt(p, a, src, out))
             p.gate_pub.publish(p.Bool(data=True))
             p.reset(sx, sy, syaw)
     finally:
@@ -490,6 +552,108 @@ def run_steps(p: Probe, a, src: str, out: Path) -> dict:
                  if r]
         res[name] = steps_entries(resps, unit, what, src, out, name)
     return res
+
+
+TILT_DT = 0.01
+
+
+def run_tilt(p: Probe, a, src: str, out: Path) -> dict:
+    """Ступеньки НАКЛОНА дублетом: +θ на T с, затем −θ на T с (скорость возвращается к нулю),
+    потом удержание нулевой скоростью. Команда — AttitudeTarget 50 Гц, отклик — истинные
+    roll/pitch из позы Gazebo (~59 Гц)."""
+    th = math.radians(a.tilt_deg)
+    p.gate_pub.publish(p.Bool(data=False))
+    hold = {"alt": p.pose()[3]}
+
+    def hover():
+        z = p.pose()[3]
+        p.send(vz=max(-0.5, min(0.5, 1.0 * (hold["alt"] - z))))
+
+    p.wait_sim(2.0, tick=hover)
+    marks: dict[str, list[tuple[float, float, float, float]]] = {"roll": [], "pitch": []}
+    for axis in ("roll", "pitch"):
+        print(f"[live] ступеньки наклона: {axis} ±{a.tilt_deg:.0f}° …", flush=True)
+        for k in range(a.repeats):
+            sign = 1.0 if k % 2 == 0 else -1.0
+            yaw = p.pose()[4]
+            ang = {"roll": 0.0, "pitch": 0.0}
+            ang[axis] = sign * th
+            t0 = p.sim_t()
+            p.wait_sim(a.tilt_s, tick=lambda: p.send_att(ang["roll"], ang["pitch"], yaw),
+                       period=0.02)
+            t1 = p.sim_t()
+            p.wait_sim(a.tilt_s, tick=lambda: p.send_att(-ang["roll"], -ang["pitch"], yaw),
+                       period=0.02)
+            t2 = p.sim_t()
+            marks[axis].append((t0, t1, t2, sign * th))
+            p.wait_sim(3.0, tick=hover)
+    with p.lock:
+        truth = np.array(p.truth)
+    res = {}
+    for axis, col in (("roll", 5), ("pitch", 6)):
+        resps = []
+        for t0, t1, t2, amp in marks[axis]:
+            m = (truth[:, 0] >= t0 - 0.7) & (truth[:, 0] <= t2 + 0.1)
+            tr = truth[m]
+            if len(tr) < 30:
+                continue
+            t = np.arange(t0 - 0.5, t2, TILT_DT)
+            y = np.interp(t, tr[:, 0], tr[:, col])
+            y = y - np.mean(y[t < t0])                       # ноль = наклон в висении до команды
+            u = np.where(t < t0, 0.0, np.where(t < t1, amp, -amp))
+            resps.append({"t": t - t0, "u": u, "y": y, "amp": amp, "t1": t1 - t0})
+        res[f"tilt_{axis}"] = tilt_entries(resps, axis, a, src, out)
+    return res
+
+
+def tilt_entries(resps: list[dict], axis: str, a, src: str, out: Path) -> dict:
+    if not resps:
+        return {"count": sp.not_measured(f"ступеньки наклона {axis} не сняты ({src})")}
+    # знак: кадры команды (ROS FLU через MAVROS) и истины (gz) могут отличаться знаком оси
+    corr = sum(float(np.dot(r["u"], r["y"])) for r in resps)
+    sgn = 1.0 if corr >= 0 else -1.0
+    pairs = [(r["u"], sgn * r["y"]) for r in resps]
+    how = (f"дублет наклона {axis} ±{a.tilt_deg:.0f}° (по {a.tilt_s:.1f} с), команда "
+           "/mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust 0.5 = нулевая вертикальная "
+           f"скорость), mux закрыт; отклик — истинный {axis} из позы Gazebo ~59 Гц (шаг 17 мс), "
+           f"сетка {TILT_DT * 1e3:.0f} мс; t от первой команды по /clock (включает доставку "
+           "ROS→MAVROS→автопилот)")
+    e = {"count": sp.num(len(resps), "шт", "число дублетов", src),
+         "amplitude": sp.num(a.tilt_deg, "град", "величина команды наклона", src),
+         "sign_command_vs_truth": sp.num(sgn, "—", "знак корреляции команды и истинного угла "
+                                         "(−1 = оси команды и позы Gazebo противоположны)", src)}
+    for lvl, key in ((0.1, "t10"), (0.5, "t50"), (0.9, "t90")):
+        vals = []
+        for r in resps:
+            y = sgn * r["y"] * np.sign(r["amp"])
+            i = np.flatnonzero((r["t"] >= 0) & (r["t"] < r["t1"]) & (y >= lvl * abs(r["amp"])))
+            if len(i):
+                vals.append(float(r["t"][i[0]]))
+        e[key] = (sp.num(np.median(vals), "с (sim)", how + f"; первая полуволна, до "
+                         f"{int(lvl * 100)}% команды, медиана", src, n=len(vals)) if vals else
+                  sp.not_measured(f"не достигнуто {int(lvl * 100)}% команды ({src})"))
+    fo = sp.fit_fopdt(pairs, TILT_DT, l_max=0.5, tau_range=(0.005, 1.0))
+    so = sp.fit_sopdt(pairs, TILT_DT, l_max=0.5) if fo else None
+    e["model"] = sp.response_entries(fo, so, "рад/рад", how, src)
+    plt = sp._mpl()
+    fig, ax = plt.subplots(figsize=(7.5, 4))
+    for r in resps:
+        ax.plot(r["t"], np.degrees(sgn * r["y"]) * np.sign(r["amp"]), lw=1.0, alpha=0.8)
+    r0 = resps[0]
+    ax.plot(r0["t"], np.degrees(r0["u"]) * np.sign(r0["amp"]), "k--", lw=0.8, label="команда")
+    if fo and fo["r2"] >= sp.R2_MIN:
+        a_ = math.exp(-TILT_DT / fo["tau"])
+        ud = sp._delay(r0["u"] * np.sign(r0["amp"]), int(round(fo["L"] / TILT_DT)))
+        ax.plot(r0["t"], np.degrees(fo["K"] * sp._first_order(ud, a_)), "r", lw=1.5,
+                label=f"модель L={fo['L'] * 1e3:.0f}мс τ={fo['tau'] * 1e3:.0f}мс K={fo['K']:.2f}")
+    ax.set(xlabel="время от команды, с (sim)", ylabel=f"{axis}, град (знак приведён)",
+           title=f"Дублет наклона: {axis} ({len(resps)} шт)")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out / f"live_step_tilt_{axis}.png", dpi=110)
+    plt.close(fig)
+    return e
 
 
 if __name__ == "__main__":
