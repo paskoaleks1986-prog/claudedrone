@@ -24,6 +24,16 @@ Gazebo и для быстрой учебной среды:
     worldgen.py --set worlds/sets/train.yaml --out <dir>       # весь набор
     worldgen.py --legacy --out <dir>                           # шесть арен V5 (регрессия)
 
+ПОВОРОТ И СДВИГ МИРА (замечание rl-lab 2026-12-02): при заданном seed весь мир повёрнут на
+world_yaw ∈ [−π, π) и сдвинут на (world_dx, world_dy) ∈ [−3, 3] м — иначе стена во всех мирах
+шла вдоль +y при x=2 и политика могла выучить мировой курс. Без seed (канон V5) — тождественно.
+Отключить: params: {world_yaw: 0, world_dx: 0, world_dy: 0}.
+
+ЗАДАЧА «ВЕСТИ СТЕНУ» — блок follow в .geometry.yaml: цепочка поверхностей по ходу движения,
+сторона стены, длина, финиш по пути. Спавн гарантированно в пределах SPAWN_NEAR от цепочки.
+
+    worldgen.py --check-sets <train.yaml> <eval.yaml>          # правило диапазонов seed на ЛЮБЫХ файлах
+
 Случайность — ТОЛЬКО из numpy Generator(seed) (никакого модуля random / глобального состояния).
 Шесть арен V5 воспроизводятся бит-в-бит (arena.yaml и occupancy) — LEGACY_SPECS + тест.
 gen_worlds_v5.py не удалён: общие шаблоны SDF и растеризация берутся из него.
@@ -49,6 +59,10 @@ WALL_T, WALL_HALF, WALL_H, RES = legacy.WALL_T, legacy.WALL_HALF, legacy.WALL_H,
 DRONE_R = 0.32          # опасный радиус дрона (prop_tip, drone_geometry.yaml), м
 SPAWN_CLEAR = 0.6       # мин. зазор центра от препятствий для спавна и цели, м
 DOOR_W = 1.0            # ширина дверного проёма, м
+SPAWN_NEAR = 1.1        # спавн не дальше этого от ведомой стены (ToF видит её: клип 1.2 м)
+FINISH_BACKOFF = 0.5    # открытая стена: финиш за 0.5 м до конца цепочки (как line_y в V5)
+TRAIN_SEEDS, EVAL_SEEDS = (1000, 2000), (9000, 10000)
+POSE_RANGES = {"world_yaw": (-math.pi, math.pi), "world_dx": (-3.0, 3.0), "world_dy": (-3.0, 3.0)}
 FORMAT = "worldgen_v1"
 
 # диапазоны случайных параметров (по seed). (lo, hi) — равномерно; int-диапазон включительно.
@@ -106,6 +120,10 @@ def resolve_spec(spec: dict) -> dict:
         if key not in given:
             params[key] = v
     params.update(given)
+    pose_rng = np.random.default_rng([int(seed), 2]) if seed is not None else None
+    for key, (lo, hi) in POSE_RANGES.items():
+        v = round(float(pose_rng.uniform(lo, hi)), 4) if pose_rng is not None else 0.0
+        params[key] = float(given[key]) if key in given else v
     name = spec.get("name") or (f"{kind}_s{seed}" if seed is not None else kind)
     return {"format": FORMAT, "name": name, "kind": kind, "seed": seed, "params": params}
 
@@ -116,11 +134,22 @@ def _layout_rng(spec: dict) -> np.random.Generator:
 
 
 # ══════════════════════════ стены-полилинии (как V5) ═══════════════════
-def _from_legacy(built, spec: dict) -> dict:
+def _from_legacy(built, spec: dict, boxes, floor) -> dict:
+    """Мир в формулах V5 (тождественная поза) + структура (коробки, пол) для поворота."""
     name, sdf, arena, occ = built
     surfaces = [dict(o) for o in arena["obstacles"]]
     return {"name": name, "sdf": sdf, "arena": arena, "occ": occ, "surfaces": surfaces,
-            "closed": arena["finish"]["type"] == "loop_angle"}
+            "closed": arena["finish"]["type"] == "loop_angle", "boxes": boxes, "columns": [],
+            "floor": floor, "poly_n": 0}
+
+
+def _chain_boxes(surf_pts, color):
+    """Те же коробки, что legacy._chain_sdf строит из поверхности: (cx, cy, length, yaw, color)."""
+    c = legacy._offset_surface(surf_pts, -WALL_HALF)
+    return [((c[i][0] + c[i + 1][0]) / 2, (c[i][1] + c[i + 1][1]) / 2,
+             math.hypot(c[i + 1][0] - c[i][0], c[i + 1][1] - c[i][1]) + WALL_T,
+             math.atan2(c[i + 1][1] - c[i][1], c[i + 1][0] - c[i][0]), color)
+            for i in range(len(c) - 1)]
 
 
 def build_straight(spec: dict) -> dict:
@@ -147,7 +176,9 @@ def build_straight(spec: dict) -> dict:
     grid, nx, ny = legacy._rasterize([(wall_cx, y0, wall_cx, y1)], half_x, half_y)
     occ = dict(occupancy=grid, resolution=RES, origin=[-half_x, -half_y], shape=[ny, nx],
                cy="south_iy0")
-    return _from_legacy((name, sdf, arena, occ), spec)
+    return _from_legacy((name, sdf, arena, occ), spec,
+                        [(wall_cx, (y0 + y1) / 2, length, math.pi / 2, (0.85, 0.12, 0.12))],
+                        (0.0, 0.0, 2 * half_x, 2 * half_y))
 
 
 def build_circle(spec: dict) -> dict:
@@ -181,7 +212,10 @@ def build_circle(spec: dict) -> dict:
     grid, nx, ny = legacy._rasterize(segs, half, half)
     occ = dict(occupancy=grid, resolution=RES, origin=[-half, -half], shape=[ny, nx],
                cy="south_iy0")
-    return _from_legacy((name, sdf, arena, occ), spec)
+    boxes = [(R * math.cos(2 * math.pi * k / nseg), R * math.sin(2 * math.pi * k / nseg), seg_len,
+              2 * math.pi * k / nseg + math.pi / 2, (0.78, 0.78, 0.82)) for k in range(nseg)]
+    return _from_legacy((name, sdf, arena, occ), spec, boxes,
+                        (0.0, 0.0, 2 * R + 1.5, 2 * R + 1.5))
 
 
 def build_sine(spec: dict) -> dict:
@@ -189,8 +223,10 @@ def build_sine(spec: dict) -> dict:
     A, T, L, N, x0 = float(p["A"]), float(p["T"]), float(p["half_len"]), int(p["nseg"]), float(p["wall_x"])
     ys = [-L + 2 * L * k / N for k in range(N + 1)]
     surf = [(x0 + A * math.sin(2 * math.pi * y / T), y) for y in ys]
+    col = (0.30, 0.55, 0.85)
     return _from_legacy(legacy._poly_arena(spec["name"], "P3", surf, y_spawn=-L + 0.5,
-                                           finish_y=L - 0.5, color=(0.30, 0.55, 0.85)), spec)
+                                           finish_y=L - 0.5, color=col), spec,
+                        _chain_boxes(surf, col), (0.0, 0.0, 10.0, 12.0))
 
 
 def build_zigzag(spec: dict) -> dict:
@@ -207,16 +243,19 @@ def build_zigzag(spec: dict) -> dict:
             t = k / 8
             surf.append((ax + t * (bx - ax), ay + t * (by - ay)))
     surf.append(verts[-1])
+    col = (0.85, 0.45, 0.12)
     return _from_legacy(legacy._poly_arena(spec["name"], "P4", surf, y_spawn=-L + T / 4.0,
-                                           finish_y=L - 0.5, color=(0.85, 0.45, 0.12)), spec)
+                                           finish_y=L - 0.5, color=col), spec,
+                        _chain_boxes(surf, col), (0.0, 0.0, 10.0, 12.0))
 
 
 def build_serrated(spec: dict) -> dict:
     amp, per = float(spec["params"]["amp"]), float(spec["params"]["period"])
     ys = [-4.0 + 8.0 * k / 320 for k in range(321)]
     surf = [(2.0 - amp * (1 - abs((((y + 4.0) / per) % 1.0) * 2 - 1)), y) for y in ys]
-    return _from_legacy(legacy._poly_arena(spec["name"], "P5", surf, y_spawn=-3.5,
-                                           color=(0.55, 0.35, 0.55)), spec)
+    col = (0.55, 0.35, 0.55)
+    return _from_legacy(legacy._poly_arena(spec["name"], "P5", surf, y_spawn=-3.5, color=col),
+                        spec, _chain_boxes(surf, col), (0.0, 0.0, 10.0, 12.0))
 
 
 # ══════════════════════════ общая сборка новых видов ═══════════════════
@@ -317,13 +356,27 @@ def _world(cell, bounds) -> tuple[float, float]:
     return (round(bounds[0] + (cell[1] + 0.5) * RES, 3), round(bounds[1] + (cell[0] + 0.5) * RES, 3))
 
 
-def _pick_spawn_goal(grid, bounds, inside_pt, rng) -> tuple[tuple, tuple, float]:
+def _near_faces_mask(shape, bounds, faces, max_d: float) -> np.ndarray:
+    """Клетки не дальше max_d от граней faces (ведомая стена) — спавн берём только из них."""
+    ys, xs = np.mgrid[0:shape[0], 0:shape[1]]
+    wx, wy = bounds[0] + (xs + 0.5) * RES, bounds[1] + (ys + 0.5) * RES
+    best = np.full(shape, np.inf)
+    for a, b, _ in faces:
+        ax, ay, bx, by = a[0], a[1], b[0], b[1]
+        t = np.clip(((wx - ax) * (bx - ax) + (wy - ay) * (by - ay)) /
+                    ((bx - ax) ** 2 + (by - ay) ** 2), 0.0, 1.0)
+        best = np.minimum(best, np.hypot(wx - ax - t * (bx - ax), wy - ay - t * (by - ay)))
+    return best <= max_d
+
+
+def _pick_spawn_goal(grid, bounds, inside_pt, rng, near=None) -> tuple[tuple, tuple, float]:
     """Спавн и цель: свободные (зазор SPAWN_CLEAR), связаны путём для дрона (зазор DRONE_R),
     цель — самая дальняя по пути из 12 случайных кандидатов спавна берём лучшую пару."""
     safe = _free_mask(grid, SPAWN_CLEAR)
     passable = _free_mask(grid, DRONE_R)
     reach = _bfs(passable, _cell(inside_pt, bounds)) >= 0      # только ВНУТРИ помещения
-    cand = np.argwhere(safe & reach)
+    spawn_ok = safe & reach if near is None else safe & reach & near
+    cand = np.argwhere(spawn_ok)
     if len(cand) < 2:
         raise ValueError("нет свободного места для спавна и цели (помещение слишком тесное)")
     best = None
@@ -341,7 +394,8 @@ def _pick_spawn_goal(grid, bounds, inside_pt, rng) -> tuple[tuple, tuple, float]
 
 
 def _assemble(spec: dict, *, stage: str, faces, partitions=(), columns=(), bounds,
-              inside_pt, closed: bool, spawn=None, goal=None, note: str = "") -> dict:
+              inside_pt, closed: bool, spawn=None, goal=None, note: str = "",
+              poly_n: int = 0) -> dict:
     """faces: [(a, b, outward)] — видимые грани стен; partitions: [(a, b)] — тонкие перегородки
     (видны с двух сторон); columns: [(cx, cy, r)]. → все файлы мира."""
     name = spec["name"]
@@ -363,20 +417,12 @@ def _assemble(spec: dict, *, stage: str, faces, partitions=(), columns=(), bound
     rng.random(64)                                   # отдельный участок потока для спавна
     path_len = None
     if spawn is None or goal is None:
-        s, g, path_len = _pick_spawn_goal(grid, bounds, inside_pt, rng)
+        near = (_near_faces_mask(grid.shape, bounds, faces[:poly_n], SPAWN_NEAR - 0.15)
+                if poly_n else None)                # −0.15: клетка растра ≠ точное расстояние
+        s, g, path_len = _pick_spawn_goal(grid, bounds, inside_pt, rng, near)
         spawn = spawn or s
         goal = goal or g
-    yaw = round(math.atan2(goal[1] - spawn[1], goal[0] - spawn[0]), 4)
-
-    sdf = legacy._HEADER.format(name=name)
-    sdf += legacy._FLOOR.format(cx=round((bounds[0] + bounds[2]) / 2, 4),
-                                cy=round((bounds[1] + bounds[3]) / 2, 4),
-                                sx=round(bounds[2] - bounds[0], 4), sy=round(bounds[3] - bounds[1], 4))
-    for i, (bx, by, length, byaw) in enumerate(boxes):
-        sdf += legacy._wall_box(f"wall_{i:03d}", bx, by, length, byaw)
-    for i, (cx, cy, r) in enumerate(columns):
-        sdf += _COLUMN.format(name=f"column_{i:02d}", cx=cx, cy=cy, cz=WALL_H / 2, r=r, h=WALL_H)
-    sdf += legacy._FOOTER.format(sx=spawn[0], sy=spawn[1], syaw=yaw)
+    yaw = round(math.atan2(goal[1] - spawn[1], goal[0] - spawn[0]), 4)   # уточнится по follow
 
     arena = {
         "name": name, "stage": stage,
@@ -391,8 +437,11 @@ def _assemble(spec: dict, *, stage: str, faces, partitions=(), columns=(), bound
         arena["path_len_m"] = path_len
     occ = dict(occupancy=grid, resolution=RES, origin=[round(bounds[0], 4), round(bounds[1], 4)],
                shape=[ny, nx], cy="south_iy0")
-    return {"name": name, "sdf": sdf, "arena": arena, "occ": occ, "surfaces": surfaces,
-            "closed": closed}
+    floor = (round((bounds[0] + bounds[2]) / 2, 4), round((bounds[1] + bounds[3]) / 2, 4),
+             round(bounds[2] - bounds[0], 4), round(bounds[3] - bounds[1], 4))
+    return {"name": name, "sdf": None, "arena": arena, "occ": occ, "surfaces": surfaces,
+            "closed": closed, "boxes": [(*bx, (0.78, 0.78, 0.82)) for bx in boxes],
+            "columns": list(columns), "floor": floor, "poly_n": poly_n}
 
 
 def _bounds(points, margin: float = 1.0):
@@ -454,7 +503,7 @@ def build_room(spec: dict) -> dict:
     spec["params"].update({"doors": doors, "partition_x": px,
                            "door_spans": [[round(a, 2), round(b, 2)] for a, b in gaps]})
     return _assemble(spec, stage="room", faces=_polygon_faces(poly), partitions=parts,
-                     bounds=_bounds(poly), inside_pt=(px / 2, h / 2), closed=True)
+                     bounds=_bounds(poly), inside_pt=(px / 2, h / 2), closed=True, poly_n=len(poly))
 
 
 def build_hall(spec: dict) -> dict:
@@ -475,7 +524,7 @@ def build_hall(spec: dict) -> dict:
     spec["params"].update({"columns": len(cols), "column_list": [list(c) for c in cols]})
     free_pt = (0.7, 0.7)
     return _assemble(spec, stage="hall", faces=_polygon_faces(poly), columns=cols,
-                     bounds=_bounds(poly), inside_pt=free_pt, closed=True)
+                     bounds=_bounds(poly), inside_pt=free_pt, closed=True, poly_n=len(poly))
 
 
 def build_corridor(spec: dict) -> dict:
@@ -529,7 +578,141 @@ def build_corridor(spec: dict) -> dict:
     goal = (round(pts[-1][0], 3), round(pts[-1][1], 3))
     spec["params"].update({"turns": turns, "centerline": [list(q) for q in pts]})
     return _assemble(spec, stage="corridor", faces=_polygon_faces(poly), bounds=_bounds(poly),
-                     inside_pt=spawn, closed=True, spawn=spawn, goal=goal)
+                     inside_pt=spawn, closed=True, spawn=spawn, goal=goal, poly_n=len(poly))
+
+
+_FLOOR_YAW = """    <model name="floor">
+      <static>true</static>
+      <pose>{cx:.4f} {cy:.4f} 0 0 0 {yaw:.5f}</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>{sx} {sy} 0.05</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>{sx} {sy} 0.05</size></box></geometry>
+          <material><ambient>0.82 0.80 0.72 1</ambient><diffuse>0.82 0.80 0.72 1</diffuse></material></visual>
+      </link>
+    </model>
+"""
+
+
+def _xf(pt, th: float, dx: float, dy: float) -> tuple[float, float]:
+    c, s_ = math.cos(th), math.sin(th)
+    return (round(pt[0] * c - pt[1] * s_ + dx, 4), round(pt[0] * s_ + pt[1] * c + dy, 4))
+
+
+def _wrap(a: float) -> float:
+    return round((a + math.pi) % (2 * math.pi) - math.pi, 4)
+
+
+def _seg_len(sg) -> float:
+    return math.hypot(sg["p2"][0] - sg["p1"][0], sg["p2"][1] - sg["p1"][1])
+
+
+def _follow(world: dict) -> dict:
+    """Задача «вести стену»: цепочка поверхностей ПО ХОДУ движения, сторона стены, длина,
+    старт и финиш по пути. Индексы — в списки segments/circles файла geometry."""
+    surf, a = world["surfaces"], world["arena"]
+    sx, sy = a["spawn"][0], a["spawn"][1]
+    seg_idx = [i for i, o in enumerate(surf) if o["type"] == "segment"]
+    circ_idx = [i for i, o in enumerate(surf) if o["type"] == "circle"]
+    if not seg_idx and circ_idx and surf[circ_idx[0]].get("inside"):
+        c = surf[circ_idx[0]]
+        yaw = a["spawn"][2]
+        rx, ry = sx - c["center"][0], sy - c["center"][1]
+        ccw = (rx * math.sin(yaw) - ry * math.cos(yaw)) > 0          # нос по касательной CCW?
+        length = 2 * math.pi * c["radius"]
+        return {"kind": "circle", "circle": 0, "direction": "ccw" if ccw else "cw",
+                "side": "right" if ccw else "left", "length_m": round(length, 3),
+                "start_s": 0.0, "finish_s": round(length, 3), "loop": True,
+                "spawn_dist_m": round(abs(c["radius"] - math.hypot(rx, ry)), 3),
+                "spawn_yaw": round(yaw, 4)}
+    n = world["poly_n"] or len(seg_idx)          # замкнутые: ведём внешний контур (первые n)
+    chain = list(range(n))                       # номера в списке segments (сегменты идут первыми)
+    segs = [surf[seg_idx[i]] for i in chain]
+    loop = bool(world["poly_n"])
+
+    def proj(sg):
+        ax, ay, bx, by = *sg["p1"], *sg["p2"]
+        L2 = (bx - ax) ** 2 + (by - ay) ** 2
+        t = max(0.0, min(1.0, ((sx - ax) * (bx - ax) + (sy - ay) * (by - ay)) / L2))
+        return math.hypot(sx - ax - t * (bx - ax), sy - ay - t * (by - ay)), t
+    if loop:                                     # старт — ближайшая к спавну грань контура
+        dists = [proj(sg)[0] for sg in segs]     # равноудалённые грани (спавн на оси коридора):
+        k0 = next(i for i in range(n) if dists[i] <= min(dists) + 0.02)   # меньший номер, устойчиво
+        chain, segs = chain[k0:] + chain[:k0], segs[k0:] + segs[:k0]
+        d0, t0 = min(dists), proj(segs[0])[1]
+        start_s = t0 * _seg_len(segs[0])
+    else:                                        # открытая стена: старт — проекция на всю цепочку
+        best, acc, start_s, d0 = None, 0.0, 0.0, float("inf")
+        for sg in segs:
+            d, t = proj(sg)
+            if best is None or d < best:
+                best, start_s, d0 = d, acc + t * _seg_len(sg), d
+            acc += _seg_len(sg)
+    length = sum(_seg_len(sg) for sg in segs)
+    f = segs[0] if loop else min(segs, key=lambda sg: proj(sg)[0])
+    tx, ty = f["p2"][0] - f["p1"][0], f["p2"][1] - f["p1"][1]
+    cross = tx * (sy - f["p1"][1]) - ty * (sx - f["p1"][0])          # >0: дрон слева от хода
+    return {"kind": "segments", "chain": chain,
+            "side": "right" if cross > 0 else "left",                 # с какой стороны СТЕНА
+            "length_m": round(length, 3), "start_s": round(start_s, 3),
+            "finish_s": round(start_s + length if loop else length - FINISH_BACKOFF, 3),
+            "loop": loop, "spawn_dist_m": round(d0, 3),
+            "spawn_yaw": round(math.atan2(ty, tx), 4)}
+
+
+def _finalize(world: dict, spec: dict) -> dict:
+    """Поворот/сдвиг мира по spec (world_yaw, world_dx, world_dy), блок follow, итоговый SDF."""
+    p = spec["params"]
+    th, dx, dy = float(p["world_yaw"]), float(p["world_dx"]), float(p["world_dy"])
+    identity = th == 0.0 and dx == 0.0 and dy == 0.0
+    a = world["arena"]
+    if not identity:
+        for o in world["surfaces"]:
+            if o["type"] == "segment":
+                o["p1"], o["p2"] = list(_xf(o["p1"], th, dx, dy)), list(_xf(o["p2"], th, dx, dy))
+            else:
+                o["center"] = list(_xf(o["center"], th, dx, dy))
+        a["followable"] = a["obstacles"] = world["surfaces"]
+        sx, sy = _xf(a["spawn"][:2], th, dx, dy)
+        a["spawn"] = [sx, sy, _wrap(a["spawn"][2] + th)]
+        if a["finish"]["type"] == "point":
+            a["finish"]["x"], a["finish"]["y"] = _xf((a["finish"]["x"], a["finish"]["y"]), th, dx, dy)
+        world["boxes"] = [(*_xf((cx, cy), th, dx, dy), ln, yaw + th, col)
+                          for cx, cy, ln, yaw, col in world["boxes"]]
+        world["columns"] = [(*_xf((cx, cy), th, dx, dy), r) for cx, cy, r in world["columns"]]
+        fx, fy, fsx, fsy = world["floor"]
+        world["floor"] = (*_xf((fx, fy), th, dx, dy), fsx, fsy)
+        pts = [q for o in world["surfaces"] if o["type"] == "segment" for q in (o["p1"], o["p2"])]
+        pts += [(c[0] + sgn * c[2], c[1] + sgn2 * c[2]) for c in world["columns"]
+                for sgn in (-1, 1) for sgn2 in (-1, 1)]
+        pts += [(o["center"][0] + sgn * o["radius"], o["center"][1] + sgn2 * o["radius"])
+                for o in world["surfaces"] if o["type"] == "circle" for sgn in (-1, 1)
+                for sgn2 in (-1, 1)]
+        pts.append(tuple(a["spawn"][:2]))
+        b = _bounds(pts, margin=1.5)
+        grid, nx, ny = _raster([bx[:4] for bx in world["boxes"]], world["columns"], b)
+        world["occ"] = dict(occupancy=grid, resolution=RES, origin=[b[0], b[1]], shape=[ny, nx],
+                            cy="south_iy0")
+    fl = _follow(world)
+    world["follow"] = fl
+    legacy_kind = world["sdf"] is not None
+    if not legacy_kind:                           # новые виды: нос вдоль ведомой стены
+        a["spawn"][2] = fl["spawn_yaw"]
+    if not identity and a["finish"]["type"] in ("line_y",):
+        a["finish"] = {"type": "follow_s", "s": fl["finish_s"],
+                       "desc": "прошёл длину стены (путь вдоль цепочки follow)"}
+    if legacy_kind and identity:
+        return world                              # канон V5: SDF из формул V5, бит-в-бит
+    name = world["name"]
+    sdf = legacy._HEADER.format(name=name)
+    fx, fy, fsx, fsy = world["floor"]
+    sdf += _FLOOR_YAW.format(cx=fx, cy=fy, sx=round(fsx, 4), sy=round(fsy, 4), yaw=th)
+    for i, (cx, cy, ln, yaw, col) in enumerate(world["boxes"]):
+        sdf += legacy._wall_box(f"wall_{i:03d}", cx, cy, ln, yaw, col)
+    for i, (cx, cy, r) in enumerate(world["columns"]):
+        sdf += _COLUMN.format(name=f"column_{i:02d}", cx=cx, cy=cy, cz=WALL_H / 2, r=r, h=WALL_H)
+    sdf += legacy._FOOTER.format(sx=a["spawn"][0], sy=a["spawn"][1], syaw=a["spawn"][2])
+    world["sdf"] = sdf
+    return world
 
 
 BUILDERS = {"straight": build_straight, "circle": build_circle, "sine": build_sine,
@@ -576,15 +759,36 @@ def geometry_doc(world: dict, spec: dict) -> dict:
                    round(occ["origin"][0] + occ["shape"][1] * RES, 4),
                    round(occ["origin"][1] + occ["shape"][0] * RES, 4)],
         "wall_height": WALL_H,
-        "note": "segments [x1,y1,x2,y2] и circles — ПОВЕРХНОСТИ, которые видит дальномер; "
-                "inside=true — дрон внутри окружности; единицы — метры, кадр мира Gazebo",
+        "follow": {k: v for k, v in world["follow"].items() if k != "spawn_yaw"},
+        "world_pose": {"yaw": spec["params"]["world_yaw"], "dx": spec["params"]["world_dx"],
+                       "dy": spec["params"]["world_dy"]},
+        "conventions": {
+            "units": "метры, радианы",
+            "frame": "мир Gazebo (ENU): x, y в плоскости пола, z вверх",
+            "yaw": "0 — вдоль +x, положительное — против часовой стрелки (от +x к +y)",
+            "spawn": "[x, y, yaw] — центр дрона и курс носа",
+            "segments": "[x1, y1, x2, y2] — ПОВЕРХНОСТЬ, которую видит дальномер",
+            "circles": "center, radius; inside=true — дрон внутри окружности, false — колонна",
+            "finish_types": {
+                "point": "x, y, radius — долететь до точки (слой карты, не пилот)",
+                "line_y": "y — пересечь линию (только канон V5 без поворота мира)",
+                "loop_angle": "budget_rad — обойти окружность",
+                "follow_s": "s — пройти путь s вдоль цепочки follow",
+            },
+            "follow": "kind=segments: chain — номера в segments ПО ХОДУ движения (p1→p2); "
+                      "kind=circle: circle — номер в circles, direction ccw|cw. side — с какой "
+                      "стороны от дрона стена (left|right). start_s — проекция спавна на "
+                      "цепочку, finish_s — путь до финиша; loop=true — замкнутый обход "
+                      "(finish_s = start_s + периметр). spawn_dist_m ≤ "
+                      f"{SPAWN_NEAR} — стена в дальности ToF со спавна",
+        },
     }
 
 
 def generate(spec_in: dict) -> tuple[dict, dict]:
     """Описание → (полное описание, мир). Чистая функция: без записи на диск."""
     spec = resolve_spec(spec_in)
-    world = BUILDERS[spec["kind"]](spec)
+    world = _finalize(BUILDERS[spec["kind"]](spec), spec)
     return spec, world
 
 
@@ -616,6 +820,42 @@ def load_set(path: Path) -> list[dict]:
     return out
 
 
+def check_sets(train_path: Path, eval_path: Path) -> list[str]:
+    """Правило наборов на ЛЮБЫХ файлах: seed обучения в TRAIN_SEEDS, оценки в EVAL_SEEDS,
+    общих seed и общих имён миров нет. → список нарушений (пусто = ок)."""
+    tr, ev = load_set(train_path), load_set(eval_path)
+    ts = {s["seed"] for s in tr if s.get("seed") is not None}
+    es = {s["seed"] for s in ev if s.get("seed") is not None}
+    bad = []
+    if ts & es:
+        bad.append(f"общие seed в train и eval: {sorted(ts & es)[:10]}")
+    out_t = sorted(s for s in ts if not TRAIN_SEEDS[0] <= s < TRAIN_SEEDS[1])
+    out_e = sorted(s for s in es if not EVAL_SEEDS[0] <= s < EVAL_SEEDS[1])
+    if out_t:
+        bad.append(f"seed обучения вне {TRAIN_SEEDS}: {out_t[:10]}")
+    if out_e:
+        bad.append(f"seed оценки вне {EVAL_SEEDS}: {out_e[:10]}")
+    names = lambda specs: {resolve_spec(s)["name"] for s in specs}     # noqa: E731
+    if names(tr) & names(ev):
+        bad.append(f"один и тот же мир в обоих наборах: {sorted(names(tr) & names(ev))[:10]}")
+    return bad
+
+
+def write_manifest(specs: list[dict], out_root: Path, set_name: str) -> Path:
+    """manifest.yaml: имя мира → вид, seed, набор, группа, каталог."""
+    worlds = {}
+    for s in specs:
+        r = resolve_spec(s)
+        worlds[r["name"]] = {"kind": r["kind"], "seed": r["seed"], "set": set_name,
+                             "group": s.get("group"), "dir": r["name"]}
+    path = Path(out_root) / "manifest.yaml"
+    old = yaml.safe_load(path.read_text())["worlds"] if path.is_file() else {}
+    old.update(worlds)
+    path.write_text(yaml.dump({"format": FORMAT, "worlds": dict(sorted(old.items()))},
+                              Dumper=_NoAlias, sort_keys=False, allow_unicode=True))
+    return path
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--spec", help="YAML-описание мира")
@@ -624,13 +864,24 @@ def main() -> int:
     ap.add_argument("--seeds", help="пакет: a:b → seed из [a, b)")
     ap.add_argument("--set", dest="set_file", help="файл набора (worlds/sets/*.yaml)")
     ap.add_argument("--legacy", action="store_true", help="шесть арен V5")
+    ap.add_argument("--check-sets", nargs=2, metavar=("TRAIN", "EVAL"),
+                    help="проверить правило диапазонов seed и непересечение двух файлов наборов")
     ap.add_argument("--out", default=str(SIM_ROOT / "src/drone_sim/worlds/worm"))
     a = ap.parse_args()
+    if a.check_sets:
+        bad = check_sets(Path(a.check_sets[0]), Path(a.check_sets[1]))
+        for line in bad:
+            print(f"[worldgen] ❌ {line}")
+        if not bad:
+            print(f"[worldgen] ✅ наборы не пересекаются; train {TRAIN_SEEDS}, eval {EVAL_SEEDS}")
+        return 1 if bad else 0
     specs: list[dict] = []
+    set_name = ""
     if a.spec:
         specs.append(yaml.safe_load(Path(a.spec).read_text()))
     if a.set_file:
         specs += load_set(Path(a.set_file))
+        set_name = str(yaml.safe_load(Path(a.set_file).read_text()).get("set", Path(a.set_file).stem))
     if a.legacy:
         specs += [dict(s) for s in LEGACY_SPECS]
     if a.kind:
@@ -644,7 +895,8 @@ def main() -> int:
     for s in specs:
         d = write_world(s, Path(a.out))
         print(f"[worldgen] {d.name}: {s.get('kind')} seed={s.get('seed')} → {d}")
-    print(f"[worldgen] ✅ {len(specs)} миров → {a.out}")
+    m = write_manifest(specs, Path(a.out), set_name)
+    print(f"[worldgen] ✅ {len(specs)} миров → {a.out} (манифест {m.name})")
     return 0
 
 

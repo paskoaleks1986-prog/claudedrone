@@ -86,6 +86,11 @@ def test_all_six_v5_arenas_are_covered() -> None:
 
 
 # ── замкнутость и проходимость ────────────────────────────────────────────
+# Растровые проверки делаются в КАНОНИЧЕСКОЙ позе мира (поворот/сдвиг — жёсткое преобразование,
+# проходимость не меняет; растр повёрнутых стен «лесенкой» сужает метровый проём на клетках).
+CANON = {"world_yaw": 0.0, "world_dx": 0.0, "world_dy": 0.0}
+
+
 def _grid(world):
     occ = world["occ"]
     return occ["occupancy"], (occ["origin"][0], occ["origin"][1])
@@ -99,7 +104,7 @@ def _cell(xy, origin):
 def test_closed_rooms_do_not_leak(kind: str) -> None:
     """Заливка от спавна по свободным клеткам НЕ доходит до края карты."""
     for seed in SEEDS:
-        _, w = wg.generate({"kind": kind, "seed": seed})
+        _, w = wg.generate({"kind": kind, "seed": seed, "params": dict(CANON)})
         grid, origin = _grid(w)
         assert w["closed"]
         d = wg._bfs(grid == 0, _cell(w["arena"]["spawn"], origin))
@@ -114,7 +119,7 @@ def test_closed_rooms_do_not_leak(kind: str) -> None:
 def test_spawn_is_free_and_goal_is_reachable(kind: str) -> None:
     """Спавн и цель не в стене (зазор ≥ опасного радиуса дрона), путь для дрона существует."""
     for seed in SEEDS:
-        _, w = wg.generate({"kind": kind, "seed": seed})
+        _, w = wg.generate({"kind": kind, "seed": seed, "params": dict(CANON)})
         grid, origin = _grid(w)
         a = w["arena"]
         passable = wg._free_mask(grid, wg.DRONE_R)
@@ -188,3 +193,164 @@ def test_every_world_of_both_sets_generates() -> None:
     for name in ("train.yaml", "eval.yaml"):
         for s in wg.load_set(SETS / name):
             wg.generate(s)
+
+
+# ── замечания rl-lab 2026-12-02: follow, поворот мира, соглашения, манифест ──
+ALL_SEEDED = ["straight", "sine", "zigzag", "corner", "corridor", "room", "hall"]
+
+
+def _geom(kind: str, seed: int, **params) -> dict:
+    spec, w = wg.generate({"kind": kind, "seed": seed, "params": params})
+    return wg.geometry_doc(w, spec)
+
+
+def _dist_to_seg(px, py, s) -> float:
+    x1, y1, x2, y2 = s
+    t = max(0.0, min(1.0, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1))
+                     / ((x2 - x1) ** 2 + (y2 - y1) ** 2)))
+    return math.hypot(px - x1 - t * (x2 - x1), py - y1 - t * (y2 - y1))
+
+
+@pytest.mark.parametrize("kind", ALL_SEEDED)
+def test_follow_block_describes_wall_task_and_spawn_sees_the_wall(kind: str) -> None:
+    for seed in SEEDS:
+        g = _geom(kind, seed)
+        f = g["follow"]
+        assert f["kind"] == "segments" and f["side"] in ("left", "right")
+        assert f["chain"] and all(0 <= i < len(g["segments"]) for i in f["chain"])
+        px, py, yaw = g["spawn"]
+        d = min(_dist_to_seg(px, py, g["segments"][i]) for i in f["chain"])
+        assert d == pytest.approx(f["spawn_dist_m"], abs=2e-3)
+        assert wg.DRONE_R < d <= wg.SPAWN_NEAR, f"{kind} seed={seed}: до ведомой стены {d:.2f} м"
+        length = sum(math.hypot(s[2] - s[0], s[3] - s[1]) for s in (g["segments"][i] for i in f["chain"]))
+        assert length == pytest.approx(f["length_m"], abs=0.01)
+        assert f["finish_s"] > f["start_s"]
+        assert f["loop"] == (kind in wg.CLOSED_KINDS)
+        if f["loop"]:
+            assert f["finish_s"] == pytest.approx(f["start_s"] + f["length_m"], abs=1e-3)
+
+
+@pytest.mark.parametrize("kind", ALL_SEEDED)
+def test_follow_chain_is_ordered_along_travel_and_side_is_true(kind: str) -> None:
+    for seed in list(SEEDS)[:6]:
+        g = _geom(kind, seed)
+        f, segs = g["follow"], g["segments"]
+        ch = f["chain"]
+        for a, b in zip(ch, ch[1:]):                         # конец звена = начало следующего
+            assert math.hypot(segs[a][2] - segs[b][0], segs[a][3] - segs[b][1]) < 0.02
+        if f["loop"]:
+            assert math.hypot(segs[ch[-1]][2] - segs[ch[0]][0], segs[ch[-1]][3] - segs[ch[0]][1]) < 0.02
+        px, py, yaw = g["spawn"]
+        # замкнутый обход начинается с chain[0] (в углу две грани равноудалены — берётся одна)
+        s0 = segs[ch[0]] if f["loop"] else min((segs[i] for i in ch),
+                                               key=lambda s: _dist_to_seg(px, py, s))
+        assert _dist_to_seg(px, py, s0) <= f["spawn_dist_m"] + 0.025
+        tx, ty = s0[2] - s0[0], s0[3] - s0[1]
+        left = tx * (py - s0[1]) - ty * (px - s0[0]) > 0     # дрон слева от хода → стена справа
+        assert f["side"] == ("right" if left else "left")
+        if kind in ("corner", "corridor", "room", "hall"):   # нос вдоль хода по ведомой стене
+            assert math.cos(yaw - math.atan2(ty, tx)) > 0.99
+
+
+def test_straight_now_depends_on_seed_and_world_is_rotated() -> None:
+    """rl-lab: seed 17 и 18 давали один и тот же мир, стена всегда вдоль +y."""
+    g17, g18 = _geom("straight", 17), _geom("straight", 18)
+    assert g17["segments"] != g18["segments"] and g17["spawn"] != g18["spawn"]
+    headings = set()
+    for seed in range(1000, 1030):
+        g = _geom("straight", seed)
+        (x1, y1, x2, y2), = g["segments"]
+        assert math.hypot(x2 - x1, y2 - y1) == pytest.approx(8.0, abs=1e-3)    # та же стена
+        assert g["follow"]["spawn_dist_m"] == pytest.approx(0.5, abs=2e-3)     # тот же отступ
+        wall = math.atan2(y2 - y1, x2 - x1)
+        assert math.cos(g["spawn"][2] - wall) > 0.999                           # нос вдоль стены
+        assert g["world_pose"]["yaw"] == pytest.approx(wall - math.pi / 2, abs=1e-3) or \
+            abs(abs(g["world_pose"]["yaw"] - (wall - math.pi / 2)) - 2 * math.pi) < 1e-3
+        headings.add(round(wall / (math.pi / 4)))
+    assert len(headings) >= 6                                 # курсы стены по всему кругу
+
+
+def test_rotated_world_files_agree_with_each_other(tmp_path) -> None:
+    """После поворота SDF, arena и geometry описывают ОДНУ геометрию."""
+    import re
+    d = wg.write_world({"kind": "sine", "seed": 1003}, tmp_path)
+    g = yaml.safe_load((d / "sine_s1003.geometry.yaml").read_text())
+    a = yaml.safe_load((d / "sine_s1003.arena.yaml").read_text())
+    sdf = (d / "sine_s1003.sdf").read_text()
+    assert a["finish"]["type"] == "follow_s" and a["finish"]["s"] == g["follow"]["finish_s"]
+    assert [[*o["p1"], *o["p2"]] for o in a["obstacles"]] == g["segments"]
+    m = re.search(r"model://iris_claudedrone</uri>\s*<pose>(\S+) (\S+) 0.2 0 0 (\S+)</pose>", sdf)
+    assert [float(v) for v in m.groups()] == pytest.approx(g["spawn"], abs=1e-4)
+    poses = re.findall(r'<model name="wall_\d+">\s*<static>true</static>\s*<pose>(\S+) (\S+) \S+ 0 0 (\S+)</pose>', sdf)
+    assert len(poses) == len(g["segments"])
+    for (cx, cy, yaw), s in zip(poses, g["segments"]):       # коробка лежит ЗА своей гранью
+        mx, my = (s[0] + s[2]) / 2, (s[1] + s[3]) / 2
+        assert math.hypot(float(cx) - mx, float(cy) - my) == pytest.approx(wg.WALL_HALF, abs=0.02)
+    occ = np.load(d / "sine_s1003.occupancy.npz")
+    ox, oy = occ["origin"]
+    for s in g["segments"]:                                   # растр покрывает стену
+        ix, iy = int(((s[0] + s[2]) / 2 - ox) / wg.RES), int(((s[1] + s[3]) / 2 - oy) / wg.RES)
+        assert occ["occupancy"][max(iy - 2, 0):iy + 3, max(ix - 2, 0):ix + 3].any()
+
+
+def test_world_pose_can_be_pinned_to_canonical() -> None:
+    g = _geom("straight", 17, world_yaw=0.0, world_dx=0.0, world_dy=0.0)
+    assert g["segments"] == [[2.0, -4.0, 2.0, 4.0]] and g["spawn"] == [1.5, -3.5, 1.5708]
+
+
+def test_conventions_are_written_into_the_file() -> None:
+    g = _geom("corner", 1001)
+    c = g["conventions"]
+    assert "радианы" in c["units"] and "против часовой" in c["yaw"] and "[x, y, yaw]" in c["spawn"]
+    assert set(c["finish_types"]) == {"point", "line_y", "loop_angle", "follow_s"}
+    seen = set()
+    for kind in ALL_SEEDED + ["circle"]:
+        spec = {"kind": kind, "seed": 5} if kind != "circle" else wg.LEGACY_SPECS[1]
+        _, w = wg.generate(dict(spec))
+        seen.add(w["arena"]["finish"]["type"])
+    for s in wg.LEGACY_SPECS:
+        seen.add(wg.generate(dict(s))[1]["arena"]["finish"]["type"])
+    assert seen <= set(c["finish_types"])                     # список типов полный
+
+
+def test_circle_follow_block() -> None:
+    spec, w = wg.generate(dict(wg.LEGACY_SPECS[1]))
+    f = wg.geometry_doc(w, spec)["follow"]
+    assert f["kind"] == "circle" and f["direction"] == "ccw" and f["side"] == "right"
+    assert f["length_m"] == pytest.approx(2 * math.pi * 4.5, abs=1e-3) and f["loop"]
+
+
+def test_manifest_lists_kind_seed_set_group(tmp_path) -> None:
+    sf = tmp_path / "my_eval.yaml"
+    sf.write_text("set: my_eval\nworlds:\n  - {kind: zigzag, seeds: '9000:9002', group: new_kinds}\n"
+                  "  - {kind: straight, seed: 9100, group: same_kinds_new_seeds}\n")
+    specs = wg.load_set(sf)
+    for s in specs:
+        wg.write_world(s, tmp_path / "out")
+    m = yaml.safe_load(wg.write_manifest(specs, tmp_path / "out", "my_eval").read_text())["worlds"]
+    assert m["zigzag_s9001"] == {"kind": "zigzag", "seed": 9001, "set": "my_eval",
+                                 "group": "new_kinds", "dir": "zigzag_s9001"}
+    assert m["straight_s9100"]["group"] == "same_kinds_new_seeds" and len(m) == 3
+
+
+def test_check_sets_works_on_foreign_files(tmp_path) -> None:
+    tr, ev = tmp_path / "t.yaml", tmp_path / "e.yaml"
+    tr.write_text("set: t\nworlds:\n  - {kind: straight, seeds: '1000:1010'}\n  - {kind: sine, seeds: '1000:1010'}\n")
+    ev.write_text("set: e\nworlds:\n  - {kind: straight, seeds: '9000:9005'}\n  - {kind: corner, seeds: '9000:9005'}\n")
+    assert wg.check_sets(tr, ev) == []
+    ev.write_text("set: e\nworlds:\n  - {kind: straight, seeds: '1005:1008'}\n")
+    bad = wg.check_sets(tr, ev)
+    assert any("общие seed" in b for b in bad) and any("вне" in b for b in bad)
+    assert wg.check_sets(SETS / "train.yaml", SETS / "eval.yaml") == []
+
+
+@pytest.mark.parametrize("kind", wg.CLOSED_KINDS)
+def test_rotation_is_rigid_for_closed_rooms(kind: str) -> None:
+    """Повёрнутый мир = канонический, повёрнутый целиком: длины граней и отступ спавна те же."""
+    for seed in list(SEEDS)[:5]:
+        g0, g1 = _geom(kind, seed, **CANON), _geom(kind, seed)
+        assert g1["world_pose"]["yaw"] != 0.0
+        ln = lambda g: sorted(math.hypot(s[2] - s[0], s[3] - s[1]) for s in g["segments"])  # noqa: E731
+        assert ln(g0) == pytest.approx(ln(g1), abs=1e-3)       # координаты округлены до 0.1 мм
+        assert g0["follow"]["spawn_dist_m"] == pytest.approx(g1["follow"]["spawn_dist_m"], abs=3e-3)
+        assert g0["follow"]["chain"] == g1["follow"]["chain"] and g0["follow"]["side"] == g1["follow"]["side"]
