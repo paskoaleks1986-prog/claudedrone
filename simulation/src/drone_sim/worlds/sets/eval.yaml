@@ -1,0 +1,14 @@
+# Набор миров ДЛЯ ОЦЕНКИ (WORM1 B1-8; требование цели R7: миры, которых не было в обучении).
+#   python3 help_scripts/worldgen.py --set src/drone_sim/worlds/sets/eval.yaml --out <dir>
+# Две группы (поле group): те же виды с новыми seed и виды, которых в train нет вовсе.
+# Правило: seed оценки — только 9000…9999; в train.yaml они не встречаются.
+set: eval
+seed_range: [9000, 10000]
+worlds:
+  - {kind: room, seeds: "9000:9010", group: same_kinds_new_seeds}
+  - {kind: hall, seeds: "9000:9010", group: same_kinds_new_seeds}
+  - {kind: corridor, seeds: "9000:9010", group: same_kinds_new_seeds}
+  - {kind: sine, seeds: "9000:9005", group: same_kinds_new_seeds}
+  - {kind: zigzag, seeds: "9000:9005", group: new_kinds}
+  - {kind: corner, seeds: "9000:9010", group: new_kinds}
+  - {kind: circle, name: v5_p2_circle_r45, params: {radius: 4.5, nseg: 36}, group: new_kinds}

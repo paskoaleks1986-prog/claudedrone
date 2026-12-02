@@ -1,0 +1,12 @@
+# Набор миров ДЛЯ ОБУЧЕНИЯ (WORM1 B1-8). Генерация:
+#   python3 help_scripts/worldgen.py --set src/drone_sim/worlds/sets/train.yaml --out <dir>
+# Правило: seed обучения — только 1000…1999. Seed из eval.yaml (9000…9999) сюда НЕ попадают
+# (проверяет test_worldgen.py::test_eval_seeds_never_in_train).
+set: train
+seed_range: [1000, 2000]
+worlds:
+  - {kind: straight, name: v5_p0_straight, params: {wall_x: 2.0, y0: -4.0, y1: 4.0}}
+  - {kind: sine, seeds: "1000:1020"}
+  - {kind: room, seeds: "1000:1050"}
+  - {kind: hall, seeds: "1000:1050"}
+  - {kind: corridor, seeds: "1000:1030"}
