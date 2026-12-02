@@ -1,0 +1,23 @@
+format: worldgen_v1
+name: room_relief_s1000
+kind: room
+seed: 1000
+params:
+  w: 6.086
+  h: 6.415
+  doors: 2
+  relief_depth: 0.15
+  relief_width: 0.6
+  relief_step: 1.5
+  spawn_dist: 0.8
+  spawn_at: corner
+  world_yaw: 0.0928
+  world_dx: 2.4767
+  world_dy: -0.9979
+  follow_side: right
+  partition_x: 3.35
+  door_spans:
+  - - 0.67
+    - 1.67
+  - - 4.13
+    - 5.13

@@ -37,6 +37,13 @@ world_yaw ∈ [−π, π) и сдвинут на (world_dx, world_dy) ∈ [−3,
 
     worldgen.py --check-sets <train.yaml> <eval.yaml>          # правило диапазонов seed на ЛЮБЫХ файлах
 
+РЕЛЬЕФ СТЕНЫ (поправка Aleks 2026-12-02): params relief_depth > 0 → на прямых гранях (straight,
+corner, внешний контур room/hall) по seed расставляются прямоугольные выступы (к дрону) и ниши
+(от дрона): глубина relief_depth, ширина relief_width, средний шаг relief_step. По умолчанию
+рельефа нет — прежние миры не меняются. В .geometry.yaml рельеф есть, в истинном графе — нет.
+СПАВН: spawn_dist — расстояние спавна до ведомой стены; spawn_at: corner — спавн у вершины угла
+на spawn_dist от ОБЕИХ стен (corner, room, hall).
+
 Случайность — ТОЛЬКО из numpy Generator(seed) (никакого модуля random / глобального состояния).
 Шесть арен V5 воспроизводятся бит-в-бит (arena.yaml и occupancy) — LEGACY_SPECS + тест.
 gen_worlds_v5.py не удалён: общие шаблоны SDF и растеризация берутся из него.
@@ -65,6 +72,14 @@ DOOR_W = 1.0            # ширина дверного проёма, м
 SPAWN_NEAR = 1.1        # спавн не дальше этого от ведомой стены (ToF видит её: клип 1.2 м)
 FINISH_BACKOFF = 0.5    # открытая стена: финиш за 0.5 м до конца цепочки (как line_y в V5)
 TRAIN_SEEDS, EVAL_SEEDS = (1000, 2000), (9000, 10000)
+# общие необязательные параметры любого вида (не выбираются по seed)
+COMMON = {"relief_depth": 0.0, "relief_width": 0.6, "relief_step": 1.5,
+          "spawn_dist": None, "spawn_at": None}
+RELIEF_KINDS = ("straight", "corner", "room", "hall")
+RELIEF_END_MARGIN = 2.0   # без рельефа ближе этого к концам грани: там спавн (0.5 м от конца
+                          # + 1.5 м чистой зоны, просьба rl-lab) и зона зависания в углу
+RELIEF_SPAWN_CLEAR = 1.5  # спавн в помещениях — не ближе этого к элементу рельефа
+CORNER_SPAWN_KINDS = ("corner", "room", "hall")
 POSE_RANGES = {"world_yaw": (-math.pi, math.pi), "world_dx": (-3.0, 3.0), "world_dy": (-3.0, 3.0)}
 FORMAT = "worldgen_v1"
 
@@ -122,7 +137,18 @@ def resolve_spec(spec: dict) -> dict:
             v = round(float(rng.uniform(lo, hi)), 3) if rng is not None else None
         if key not in given:
             params[key] = v
+    for key, val in COMMON.items():
+        params.setdefault(key, val)
     params.update(given)
+    if float(params["relief_depth"]) > 0 and kind not in RELIEF_KINDS:
+        raise ValueError(f"relief_depth: рельеф есть только у видов {RELIEF_KINDS}, не у {kind}")
+    if params["spawn_at"] not in (None, "corner"):
+        raise ValueError(f"spawn_at={params['spawn_at']!r}: допустимо только corner")
+    if params["spawn_at"] == "corner" and kind not in CORNER_SPAWN_KINDS:
+        raise ValueError(f"spawn_at: corner есть только у видов {CORNER_SPAWN_KINDS}, не у {kind}")
+    if params["spawn_dist"] is not None and not DRONE_R + 0.1 <= float(params["spawn_dist"]) <= SPAWN_NEAR:
+        raise ValueError(f"spawn_dist={params['spawn_dist']}: допустимо {DRONE_R + 0.1:.2f}…{SPAWN_NEAR} м "
+                         "(ближе — винты у стены, дальше — стена вне дальности ToF)")
     pose_rng = np.random.default_rng([int(seed), 2]) if seed is not None else None
     for key, (lo, hi) in POSE_RANGES.items():
         v = round(float(pose_rng.uniform(lo, hi)), 4) if pose_rng is not None else 0.0
@@ -166,6 +192,13 @@ def _chain_boxes(surf_pts, color):
 def build_straight(spec: dict) -> dict:
     p = spec["params"]
     name, face_x, y0, y1 = spec["name"], float(p["wall_x"]), float(p["y0"]), float(p["y1"])
+    if float(p["relief_depth"]) > 0:                 # с рельефом — общая сборка (не формулы V5)
+        sp_, gl_ = (face_x - 0.50, y0 + 0.5), (face_x - 0.50, y1 - 0.5)
+        w = _assemble(spec, stage="P0", faces=[((face_x, y0), (face_x, y1), (1.0, 0.0))],
+                      bounds=_bounds([(face_x, y0), (face_x, y1), sp_, gl_], margin=1.5),
+                      inside_pt=sp_, closed=False, spawn=sp_, goal=gl_)
+        w["truth"] = _Truth()
+        return w
     length = y1 - y0
     wall_cx = face_x + WALL_T / 2
     half_x, half_y = 4.0, length / 2 + 1.0
@@ -296,6 +329,50 @@ _COLUMN = """    <model name="{name}">
 """
 
 
+def _relief_faces(faces: list, spec: dict) -> tuple[list, list]:
+    """Грани → грани с рельефом: прямоугольные выступы (к дрону) и ниши (от дрона).
+
+    Каждая грань (a, b, outward) режется на куски В ПОРЯДКЕ a→b. Перемычки (поперёк стены,
+    длиной depth) — тоже грани со своей нормалью. У концов грани RELIEF_END_MARGIN без рельефа.
+    → (грани с рельефом, элементы [{kind, face, s0, s1, depth, first, count}]): first/count —
+    какие куски в выходном списке принадлежат элементу."""
+    p = spec["params"]
+    depth = float(p["relief_depth"])
+    if depth <= 0:
+        return list(faces), []
+    elements: list[dict] = []
+    width, step = float(p["relief_width"]), float(p["relief_step"])
+    rng = np.random.default_rng([0 if spec["seed"] is None else int(spec["seed"]), 4])
+    out = []
+    for a, b, n in faces:
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        tx, ty = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+        if L < 2 * RELIEF_END_MARGIN + width:
+            out.append((a, b, n))
+            continue
+        pt = lambda s_, off: (round(a[0] + tx * s_ + n[0] * off, 4),     # noqa: E731
+                              round(a[1] + ty * s_ + n[1] * off, 4))
+        fi = faces.index((a, b, n))
+        cur_s, s_pos = 0.0, RELIEF_END_MARGIN + float(rng.uniform(0.0, 0.5 * step))
+        while s_pos + width <= L - RELIEF_END_MARGIN:
+            sign = 1.0 if rng.random() < 0.5 else -1.0      # +1 ниша (от дрона), −1 выступ
+            off = sign * depth
+            out.append((pt(cur_s, 0.0), pt(s_pos, 0.0), n))
+            # перемычка «вход»: у ниши тело стены со стороны меньших s, у выступа — больших
+            n_in = (-tx, -ty) if sign > 0 else (tx, ty)
+            elements.append({"kind": "niche" if sign > 0 else "protrusion", "face": fi,
+                             "s0": round(s_pos, 3), "s1": round(s_pos + width, 3),
+                             "depth": depth, "first": len(out), "count": 3})
+            out.append((pt(s_pos, 0.0), pt(s_pos, off), n_in))
+            out.append((pt(s_pos, off), pt(s_pos + width, off), n))
+            n_out = (tx, ty) if sign > 0 else (-tx, -ty)
+            out.append((pt(s_pos + width, off), pt(s_pos + width, 0.0), n_out))
+            cur_s = s_pos + width
+            s_pos = cur_s + float(rng.uniform(0.6 * step, 1.4 * step))
+        out.append((pt(cur_s, 0.0), b, n))
+    return out, elements
+
+
 def _seg(a, b) -> dict:
     return {"type": "segment", "p1": [round(float(a[0]), 4), round(float(a[1]), 4)],
             "p2": [round(float(b[0]), 4), round(float(b[1]), 4)]}
@@ -424,6 +501,10 @@ def _assemble(spec: dict, *, stage: str, faces, partitions=(), columns=(), bound
     """faces: [(a, b, outward)] — видимые грани стен; partitions: [(a, b)] — тонкие перегородки
     (видны с двух сторон); columns: [(cx, cy, r)]. → все файлы мира."""
     name = spec["name"]
+    base_faces = list(faces[:poly_n] if poly_n else faces)       # ведомая линия БЕЗ рельефа
+    rf, relief = _relief_faces(base_faces, spec)
+    faces = rf + (list(faces[poly_n:]) if poly_n else [])
+    n_chain = len(rf)                                            # столько первых поверхностей — контур
     boxes = [_box_from_face(a, b, n) for a, b, n in faces]
     surfaces = [_seg(a, b) for a, b, _ in faces]
     for a, b in partitions:
@@ -442,8 +523,11 @@ def _assemble(spec: dict, *, stage: str, faces, partitions=(), columns=(), bound
     rng.random(64)                                   # отдельный участок потока для спавна
     path_len = None
     if spawn is None or goal is None:
-        near = (_near_faces_mask(grid.shape, bounds, faces[:poly_n], SPAWN_NEAR - 0.15)
+        near = (_near_faces_mask(grid.shape, bounds, base_faces, SPAWN_NEAR - 0.15)
                 if poly_n else None)                # −0.15: клетка растра ≠ точное расстояние
+        if near is not None and relief:             # чистая зона: спавн не у элемента рельефа
+            rel_faces = [faces[i] for e in relief for i in range(e["first"], e["first"] + e["count"])]
+            near &= ~_near_faces_mask(grid.shape, bounds, rel_faces, RELIEF_SPAWN_CLEAR)
         s, g, path_len = _pick_spawn_goal(grid, bounds, inside_pt, rng, near)
         spawn = spawn or s
         goal = goal or g
@@ -455,7 +539,8 @@ def _assemble(spec: dict, *, stage: str, faces, partitions=(), columns=(), bound
         "spawn_note": f"зазор центра от препятствий ≥ {SPAWN_CLEAR} м, нос на цель",
         "finish": {"type": "point", "x": goal[0], "y": goal[1], "radius": 0.5,
                    "desc": "долетел до точки цели"},
-        "followable": surfaces, "obstacles": surfaces, "r_usable": 1.2,
+        "followable": [_seg(a, b) for a, b, _ in base_faces] if relief else surfaces,
+        "obstacles": surfaces, "r_usable": 1.2,
         "note": note or f"worldgen {spec['kind']} seed={spec['seed']}; geometry = видимые ПОВЕРХНОСТИ",
     }
     if path_len is not None:
@@ -466,7 +551,9 @@ def _assemble(spec: dict, *, stage: str, faces, partitions=(), columns=(), bound
              round(bounds[2] - bounds[0], 4), round(bounds[3] - bounds[1], 4))
     return {"name": name, "sdf": None, "arena": arena, "occ": occ, "surfaces": surfaces,
             "closed": closed, "boxes": [(*bx, (0.78, 0.78, 0.82)) for bx in boxes],
-            "columns": list(columns), "floor": floor, "poly_n": poly_n}
+            "columns": list(columns), "floor": floor, "poly_n": poly_n,
+            "loop": bool(poly_n), "n_chain": n_chain, "relief": relief,
+            "base": [_seg(a, b) for a, b, _ in base_faces]}
 
 
 def _bounds(points, margin: float = 1.0):
@@ -539,6 +626,13 @@ def build_corner(spec: dict) -> dict:
     t.place("corner", v1, shape="concave" if side > 0 else "convex",
             angle_deg=round(float(p["angle"]), 3))
     w["truth"] = t
+    # точка на биссектрисе со стороны дрона: внутренний угол — на d от ОБЕИХ граней
+    # (масштаб 1/sin(θ/2)); внешний — на d от вершины (ближайшая точка стен)
+    n1, n2 = (-out1[0], -out1[1]), (-out2[0], -out2[1])
+    bl = math.hypot(n1[0] + n2[0], n1[1] + n2[1])
+    bis = ((n1[0] + n2[0]) / bl, (n1[1] + n2[1]) / bl)
+    scale = 1.0 / math.sin(ang / 2.0) if side > 0 else 1.0
+    w["corner_spawns"] = [(v1, bis, scale)]
     return w
 
 
@@ -584,6 +678,9 @@ def build_room(spec: dict) -> dict:
         t.edge(d, left, "opening")
         t.edge(d, right, "opening")
     wld["truth"] = t
+    r2 = 1.0 / math.sqrt(2.0)
+    wld["corner_spawns"] = [((0.0, 0.0), (r2, r2), math.sqrt(2.0)), ((0.0, h), (r2, -r2), math.sqrt(2.0)),
+                            ((w, 0.0), (-r2, r2), math.sqrt(2.0)), ((w, h), (-r2, -r2), math.sqrt(2.0))]
     return wld
 
 
@@ -612,6 +709,9 @@ def build_hall(spec: dict) -> dict:
     for cx, cy, r in cols:
         t.edge(t.place("column", (cx, cy), radius=r), centre, "crossing")
     wld["truth"] = t
+    r2 = 1.0 / math.sqrt(2.0)
+    wld["corner_spawns"] = [((0.0, 0.0), (r2, r2), math.sqrt(2.0)), ((0.0, h), (r2, -r2), math.sqrt(2.0)),
+                            ((w, 0.0), (-r2, r2), math.sqrt(2.0)), ((w, h), (-r2, -r2), math.sqrt(2.0))]
     return wld
 
 
@@ -721,6 +821,21 @@ def _seg_len(sg) -> float:
     return math.hypot(sg["p2"][0] - sg["p1"][0], sg["p2"][1] - sg["p1"][1])
 
 
+def _base(world: dict) -> list[dict]:
+    """Ведомая линия стены БЕЗ рельефа, по ходу движения. Для миров без рельефа это те же
+    словари, что и первые поверхности (цепочка follow.chain)."""
+    if "base" not in world:
+        surf = world["surfaces"]
+        n = world["poly_n"] or sum(1 for o in surf if o["type"] == "segment")
+        world["base"] = surf[:n]
+        world["n_chain"] = n
+        world["loop"] = bool(world["poly_n"])
+        world["relief"] = []
+    elif not world["relief"]:
+        world["base"] = world["surfaces"][:world["n_chain"]]       # те же объекты, не копии
+    return world["base"]
+
+
 def _follow(world: dict) -> dict:
     """Задача «вести стену»: цепочка поверхностей ПО ХОДУ движения, сторона стены, длина,
     старт и финиш по пути. Индексы — в списки segments/circles файла geometry."""
@@ -739,10 +854,10 @@ def _follow(world: dict) -> dict:
                 "start_s": 0.0, "finish_s": round(length, 3), "loop": True,
                 "spawn_dist_m": round(abs(c["radius"] - math.hypot(rx, ry)), 3),
                 "spawn_yaw": round(yaw, 4)}
-    n = world["poly_n"] or len(seg_idx)          # замкнутые: ведём внешний контур (первые n)
-    chain = list(range(n))                       # номера в списке segments (сегменты идут первыми)
-    segs = [surf[seg_idx[i]] for i in chain]
-    loop = bool(world["poly_n"])
+    segs = list(_base(world))                    # ведомая линия без рельефа
+    n = len(segs)
+    chain = list(range(n))                       # номера в segments (без рельефа они идут первыми)
+    loop = bool(world["loop"])
 
     def proj(sg):
         ax, ay, bx, by = *sg["p1"], *sg["p2"]
@@ -766,7 +881,8 @@ def _follow(world: dict) -> dict:
     f = segs[0] if loop else min(segs, key=lambda sg: proj(sg)[0])
     tx, ty = f["p2"][0] - f["p1"][0], f["p2"][1] - f["p1"][1]
     cross = tx * (sy - f["p1"][1]) - ty * (sx - f["p1"][0])          # >0: дрон слева от хода
-    return {"kind": "segments", "chain": chain,
+    return {"kind": "segments", "chain": None if world["relief"] else chain,
+            "base_segments": [[*sg["p1"], *sg["p2"]] for sg in segs],
             "side": "right" if cross > 0 else "left",                 # с какой стороны СТЕНА
             "length_m": round(length, 3), "start_s": round(start_s, 3),
             "finish_s": round(start_s + length if loop else length - FINISH_BACKOFF, 3),
@@ -798,8 +914,8 @@ def _reverse_follow(world: dict) -> None:
     if f["kind"] == "circle":
         a["spawn"][2] = _wrap(a["spawn"][2] + math.pi)
         return
-    n = len(f["chain"])
-    segs = surf[:n]
+    segs = list(_base(world))
+    n = len(segs)
     if not f["loop"]:
         sx, sy = a["spawn"][0], a["spawn"][1]
         (px, py), (tx, ty) = _point_on_chain(segs, f["length_m"] - f["start_s"])
@@ -811,9 +927,110 @@ def _reverse_follow(world: dict) -> None:
                       _wrap(math.atan2(-ty, -tx))]
     for sg in segs:
         sg["p1"], sg["p2"] = sg["p2"], sg["p1"]
-    surf[:n] = segs[::-1]
-    a["followable"] = a["obstacles"] = surf
+    world["base"] = segs[::-1]
+    if not world["relief"]:                      # без рельефа цепочка = первые поверхности
+        surf[:n] = world["base"]
+        a["followable"] = a["obstacles"] = surf
+    else:
+        a["followable"] = world["base"]
     world["reversed"] = True
+
+
+def _nearest_on_chain(world: dict, pt):
+    """Ближайшая точка ведомой цепочки к pt: (точка, расстояние)."""
+    best = None
+    for sg in _base(world):
+        ax, ay, bx, by = *sg["p1"], *sg["p2"]
+        t = max(0.0, min(1.0, ((pt[0] - ax) * (bx - ax) + (pt[1] - ay) * (by - ay)) /
+                         ((bx - ax) ** 2 + (by - ay) ** 2)))
+        q = (ax + t * (bx - ax), ay + t * (by - ay))
+        d = math.hypot(pt[0] - q[0], pt[1] - q[1])
+        if best is None or d < best[1]:
+            best = (q, d)
+    return best
+
+
+def _apply_spawn_params(world: dict, spec: dict) -> None:
+    """spawn_at: corner и spawn_dist (канонический кадр, до поворота мира)."""
+    p, a = spec["params"], world["arena"]
+    d = p.get("spawn_dist")
+    if p.get("spawn_at") == "corner":
+        dist = float(d) if d is not None else 0.8
+        cand = world.get("corner_spawns") or []
+        if not cand:
+            raise ValueError("spawn_at: corner — у мира нет подходящих углов")
+        rng = np.random.default_rng([0 if spec["seed"] is None else int(spec["seed"]), 5])
+        order = list(rng.permutation(len(cand)))
+        for i in order:
+            v, (bx, by), scale = cand[i]             # вершина, единичная биссектриса внутрь
+            pt = (round(v[0] + bx * dist * scale, 3), round(v[1] + by * dist * scale, 3))
+            clear = min((abs(math.hypot(pt[0] - c[0], pt[1] - c[1]) - c[2]) for c in world["columns"]),
+                        default=9.9)
+            if clear >= SPAWN_CLEAR:
+                a["spawn"] = [pt[0], pt[1], a["spawn"][2]]
+                a["spawn_note"] = (f"у вершины угла, {dist} м от обеих стен")
+                world["spawn_corner"] = {"vertex": [round(v[0], 4), round(v[1], 4)], "dist": dist}
+                return
+        raise ValueError("spawn_at: corner — все углы заняты колоннами")
+    if d is not None and world["surfaces"] and world["surfaces"][0]["type"] == "segment":
+        _base(world)
+        d = float(d)
+        x, y = a["spawn"][0], a["spawn"][1]
+        for _ in range(12):
+            # грани ближе d отталкивают (у угла их две), затем ближайшая подтягивает до d
+            moved = False
+            for sg in world["base"]:
+                ax, ay, bx, by = *sg["p1"], *sg["p2"]
+                t = max(0.0, min(1.0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) /
+                                 ((bx - ax) ** 2 + (by - ay) ** 2)))
+                qx, qy = ax + t * (bx - ax), ay + t * (by - ay)
+                cur = math.hypot(x - qx, y - qy)
+                if 1e-6 < cur < d - 0.002:
+                    x, y = qx + (x - qx) * d / cur, qy + (y - qy) * d / cur
+                    moved = True
+            q, cur = _nearest_on_chain(world, (x, y))
+            if cur > d + 0.002:
+                x, y = q[0] + (x - q[0]) * d / cur, q[1] + (y - q[1]) * d / cur
+                moved = True
+            if not moved:
+                break
+        a["spawn"] = [round(x, 3), round(y, 3), a["spawn"][2]]
+        a["spawn_note"] = f"зазор центра от ведомой стены {d} м (spawn_dist)"
+
+
+def _wall_ends(world: dict) -> None:
+    """Открытая стена: места wall_end на концах цепочки и связи wall_follow вдоль неё
+    (конец — углы по порядку — конец) с length_m по прямой и path_m вдоль стены."""
+    surf = world["surfaces"]
+    if world["closed"] or not surf or surf[0]["type"] != "segment":
+        return
+    t = world["truth"]
+    segs = list(_base(world))
+    acc, cum = 0.0, []
+    for sg in segs:
+        cum.append(acc)
+        acc += _seg_len(sg)
+
+    def arc(xy) -> float:
+        best = None
+        for sg, c0 in zip(segs, cum):
+            ax, ay, bx, by = *sg["p1"], *sg["p2"]
+            L2 = (bx - ax) ** 2 + (by - ay) ** 2
+            u = max(0.0, min(1.0, ((xy[0] - ax) * (bx - ax) + (xy[1] - ay) * (by - ay)) / L2))
+            d = math.hypot(xy[0] - ax - u * (bx - ax), xy[1] - ay - u * (by - ay))
+            if best is None or d < best[0]:
+                best = (d, c0 + u * math.sqrt(L2))
+        return best[1]
+    corners = [i for i, pl in enumerate(t.places) if pl["type"] == "corner"]
+    t.edges = [e for e in t.edges if not (e["kind"] == "wall_follow" and e["a"] in corners
+                                          and e["b"] in corners)]
+    e0 = t.place("wall_end", segs[0]["p1"])
+    e1 = t.place("wall_end", segs[-1]["p2"])
+    seq = [(0.0, e0)] + sorted((arc((t.places[i]["x"], t.places[i]["y"])), i) for i in corners) \
+        + [(acc, e1)]
+    for (sa, ia), (sb, ib) in zip(seq, seq[1:]):
+        t.edge(ia, ib, "wall_follow")
+        t.edges[-1]["path_m"] = round(sb - sa, 3)
 
 
 def _finalize(world: dict, spec: dict) -> dict:
@@ -824,8 +1041,11 @@ def _finalize(world: dict, spec: dict) -> dict:
     identity = th == 0.0 and dx == 0.0 and dy == 0.0
     a = world["arena"]
     world["reversed"] = False
+    world.setdefault("truth", _Truth())
+    _wall_ends(world)                                # до разворота хода: граф от стороны не зависит
     if p.get("follow_side") and _follow(world)["side"] != p["follow_side"]:
         _reverse_follow(world)
+    _apply_spawn_params(world, spec)
     t = world.setdefault("truth", _Truth())
     canon_spawn = tuple(a["spawn"][:2])
     if not any(pl["type"] == "start" for pl in t.places):
@@ -838,11 +1058,18 @@ def _finalize(world: dict, spec: dict) -> dict:
                 o["p1"], o["p2"] = list(_xf(o["p1"], th, dx, dy)), list(_xf(o["p2"], th, dx, dy))
             else:
                 o["center"] = list(_xf(o["center"], th, dx, dy))
-        a["followable"] = a["obstacles"] = world["surfaces"]
+        if world.get("relief"):                   # ведомая линия — отдельные словари
+            for o in world["base"]:
+                o["p1"], o["p2"] = list(_xf(o["p1"], th, dx, dy)), list(_xf(o["p2"], th, dx, dy))
+            a["followable"], a["obstacles"] = world["base"], world["surfaces"]
+        else:
+            a["followable"] = a["obstacles"] = world["surfaces"]
         sx, sy = _xf(a["spawn"][:2], th, dx, dy)
         a["spawn"] = [sx, sy, _wrap(a["spawn"][2] + th)]
         if a["finish"]["type"] == "point":
             a["finish"]["x"], a["finish"]["y"] = _xf((a["finish"]["x"], a["finish"]["y"]), th, dx, dy)
+        if world.get("spawn_corner"):
+            world["spawn_corner"]["vertex"] = list(_xf(world["spawn_corner"]["vertex"], th, dx, dy))
         world["boxes"] = [(*_xf((cx, cy), th, dx, dy), ln, yaw + th, col)
                           for cx, cy, ln, yaw, col in world["boxes"]]
         world["columns"] = [(*_xf((cx, cy), th, dx, dy), r) for cx, cy, r in world["columns"]]
@@ -927,6 +1154,14 @@ def geometry_doc(world: dict, spec: dict) -> dict:
                    round(occ["origin"][1] + occ["shape"][0] * RES, 4)],
         "wall_height": WALL_H,
         "follow": {k: v for k, v in world["follow"].items() if k != "spawn_yaw"},
+        "relief": ({"depth_m": float(spec["params"]["relief_depth"]),
+                    "width_m": float(spec["params"]["relief_width"]),
+                    "step_m": float(spec["params"]["relief_step"]),
+                    "elements": [{"kind": e["kind"], "depth_m": e["depth"],
+                                  "segments": list(range(e["first"], e["first"] + e["count"]))}
+                                 for e in world.get("relief", [])]}
+                   if float(spec["params"]["relief_depth"]) > 0 else None),
+        "spawn_corner": world.get("spawn_corner"),
         "world_pose": {"yaw": spec["params"]["world_yaw"], "dx": spec["params"]["world_dx"],
                        "dy": spec["params"]["world_dy"]},
         "conventions": {
@@ -944,7 +1179,12 @@ def geometry_doc(world: dict, spec: dict) -> dict:
             },
             "follow_side": "параметр мира: left|right — с какой стороны вести стену; по seed "
                            "пополам. Смена стороны = та же стена в обратную сторону",
-            "follow": "kind=segments: chain — номера в segments ПО ХОДУ движения (p1→p2); "
+            "relief": "elements[].segments — номера в segments, образующие выступ (protrusion, к "
+                      "дрону) или нишу (niche, от дрона): две перемычки и дно. Лучи и столкновения "
+                      "считаются по ВСЕМ segments; отступ и продвижение — от follow.base_segments",
+            "follow": "base_segments — ведомая линия стены БЕЗ рельефа, по ходу движения "
+                      "([x1,y1,x2,y2], p1→p2), есть всегда; chain = null, если у мира есть рельеф. "
+                      "kind=segments: chain — номера в segments ПО ХОДУ движения (p1→p2); "
                       "kind=circle: circle — номер в circles, direction ccw|cw. side — с какой "
                       "стороны от дрона стена (left|right). start_s — проекция спавна на "
                       "цепочку, finish_s — путь до финиша; loop=true — замкнутый обход "
@@ -965,21 +1205,25 @@ def truth_doc(world: dict, spec: dict) -> dict:
         counts[pl["type"]] = counts.get(pl["type"], 0) + 1
     return {
         "format": "worldgen_truth_v1", "name": world["name"], "kind": spec["kind"],
-        "seed": spec["seed"], "semantics": "cartograf/docs/SEMANTICS.md v0.1 (черновик)",
+        "seed": spec["seed"], "semantics": "cartograf/docs/SEMANTICS.md v0.2 (черновик)",
         "counts": dict(sorted(counts.items())),
         "places": places,
         "edges": [{"a": ids[e["a"]], "b": ids[e["b"]], "kind": e["kind"],
-                   "length_m": e["length_m"]} for e in t.edges],
+                   "length_m": e["length_m"],
+                   **({"path_m": e.get("path_m", e["length_m"])} if e["kind"] == "wall_follow" else {})}
+                  for e in t.edges],
         "conventions": {
             "frame": "мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)",
             "corner.shape": "concave — внутренний угол (вершина дальше от дрона, как угол комнаты); "
                             "convex — внешний (вершина выступает к дрону, стену огибают)",
             "edge.kind": "wall_follow — вдоль стены между приметами; crossing — по прямой через "
                          "свободное место; opening — через проём (проём ↔ помещение)",
-            "edge.length_m": "длина по прямой между местами (для wall_follow вдоль прямой стены "
-                             "совпадает с путём)",
-            "not_modelled": "junction и anomaly в нынешних видах миров не возникают; концы "
-                            "открытой стены типа не имеют (в SEMANTICS 0.1 его нет)",
+            "edge.length_m": "длина по прямой между местами",
+            "edge.path_m": "только у wall_follow: путь ВДОЛЬ стены между местами (на волнистой "
+                           "стене длиннее length_m); рельеф стены в путь не входит",
+            "wall_end": "конец открытой стены без продолжения (SEMANTICS 0.2)",
+            "not_modelled": "junction и anomaly в нынешних видах миров не возникают; рельеф "
+                            "стены (выступы и ниши) в граф не входит",
         },
     }
 

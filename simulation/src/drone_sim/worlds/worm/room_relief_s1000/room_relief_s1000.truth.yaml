@@ -1,0 +1,162 @@
+format: worldgen_truth_v1
+name: room_relief_s1000
+kind: room
+seed: 1000
+semantics: cartograf/docs/SEMANTICS.md v0.2 (черновик)
+counts:
+  corner: 8
+  hall: 2
+  opening: 2
+  start: 1
+places:
+- id: N001
+  type: hall
+  x: 3.8473
+  y: 2.351
+  w: 3.275
+  h: 6.415
+  note: левая половина
+- id: N002
+  type: hall
+  x: 6.8772
+  y: 2.633
+  w: 2.661
+  h: 6.415
+  note: правая половина
+- id: N003
+  type: corner
+  x: 2.4767
+  y: -0.9979
+  shape: concave
+  angle_deg: 90.0
+- id: N004
+  type: corner
+  x: 5.7376
+  y: -0.6944
+  shape: concave
+  angle_deg: 90.0
+- id: N005
+  type: corner
+  x: 5.1432
+  y: 5.693
+  shape: concave
+  angle_deg: 90.0
+- id: N006
+  type: corner
+  x: 1.8822
+  y: 5.3895
+  shape: concave
+  angle_deg: 90.0
+- id: N007
+  type: corner
+  x: 5.887
+  y: -0.6805
+  shape: concave
+  angle_deg: 90.0
+- id: N008
+  type: corner
+  x: 8.5365
+  y: -0.4339
+  shape: concave
+  angle_deg: 90.0
+- id: N009
+  type: corner
+  x: 7.9421
+  y: 5.9535
+  shape: concave
+  angle_deg: 90.0
+- id: N010
+  type: corner
+  x: 5.2925
+  y: 5.7069
+  shape: concave
+  angle_deg: 90.0
+- id: N011
+  type: opening
+  x: 5.7039
+  y: 0.4775
+  width: 1.0
+  note: дверной проём в перегородке
+- id: N012
+  type: opening
+  x: 5.3832
+  y: 3.9226
+  width: 1.0
+  note: дверной проём в перегородке
+- id: N013
+  type: start
+  x: 3.1991
+  y: -0.1272
+edges:
+- a: N003
+  b: N004
+  kind: wall_follow
+  length_m: 3.275
+  path_m: 3.275
+- a: N004
+  b: N005
+  kind: wall_follow
+  length_m: 6.415
+  path_m: 6.415
+- a: N005
+  b: N006
+  kind: wall_follow
+  length_m: 3.275
+  path_m: 3.275
+- a: N006
+  b: N003
+  kind: wall_follow
+  length_m: 6.415
+  path_m: 6.415
+- a: N007
+  b: N008
+  kind: wall_follow
+  length_m: 2.661
+  path_m: 2.661
+- a: N008
+  b: N009
+  kind: wall_follow
+  length_m: 6.415
+  path_m: 6.415
+- a: N009
+  b: N010
+  kind: wall_follow
+  length_m: 2.661
+  path_m: 2.661
+- a: N010
+  b: N007
+  kind: wall_follow
+  length_m: 6.415
+  path_m: 6.415
+- a: N011
+  b: N001
+  kind: opening
+  length_m: 2.638
+- a: N011
+  b: N002
+  kind: opening
+  length_m: 2.454
+- a: N012
+  b: N001
+  kind: opening
+  length_m: 2.198
+- a: N012
+  b: N002
+  kind: opening
+  length_m: 1.974
+- a: N013
+  b: N003
+  kind: crossing
+  length_m: 1.131
+conventions:
+  frame: мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)
+  corner.shape: concave — внутренний угол (вершина дальше от дрона, как угол комнаты);
+    convex — внешний (вершина выступает к дрону, стену огибают)
+  edge.kind: wall_follow — вдоль стены между приметами; crossing — по прямой через
+    свободное место; opening — через проём (проём ↔ помещение)
+  edge.length_m: длина по прямой между местами
+  edge.path_m: 'только у wall_follow: путь ВДОЛЬ стены между местами (на волнистой
+    стене длиннее length_m); рельеф стены в путь не входит'
+  wall_end: конец открытой стены без продолжения (SEMANTICS 0.2)
+  not_modelled: junction и anomaly в нынешних видах миров не возникают; рельеф стены
+    (выступы и ниши) в граф не входит

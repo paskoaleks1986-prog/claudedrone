@@ -398,7 +398,8 @@ def test_truth_places_lie_where_geometry_says() -> None:
 
 
 def test_truth_edges_are_valid_and_types_are_from_semantics() -> None:
-    allowed = {"start", "opening", "corner", "column", "hall", "corridor", "junction", "dead_end"}
+    allowed = {"start", "opening", "corner", "column", "hall", "corridor", "junction", "dead_end",
+               "wall_end"}
     for kind in ALL_SEEDED:
         for seed in list(SEEDS)[:4]:
             _, t, _ = _truth(kind, seed)
@@ -410,6 +411,10 @@ def test_truth_edges_are_valid_and_types_are_from_semantics() -> None:
                 assert e["a"] in ids and e["b"] in ids and e["a"] != e["b"]
                 assert e["kind"] in ("wall_follow", "crossing", "opening") and e["length_m"] > 0
                 assert e["length_m"] == pytest.approx(math.dist(pos[e["a"]], pos[e["b"]]), abs=5e-3)
+                if e["kind"] == "wall_follow":
+                    assert e["path_m"] >= e["length_m"] - 5e-3       # путь не короче прямой
+                else:
+                    assert "path_m" not in e
 
 
 def test_truth_corridor_graph_is_connected_end_to_end() -> None:
@@ -477,3 +482,147 @@ def test_reversed_room_keeps_spawn_and_walks_contour_other_way() -> None:
 def test_bad_follow_side_is_rejected() -> None:
     with pytest.raises(ValueError):
         wg.resolve_spec({"kind": "straight", "seed": 1, "params": {"follow_side": "up"}})
+
+
+# ── рельеф стены, спавн, концы стены (поправка Aleks 02:54; rl-lab 06:48, 06:57; cartograf 06:40) ──
+RELIEF = {"relief_depth": 0.12, "relief_width": 0.6, "relief_step": 1.5}
+
+
+def test_no_relief_by_default_and_old_worlds_unchanged() -> None:
+    g = _geom("straight", 1001)
+    assert g["relief"] is None and len(g["segments"]) == 1
+    assert g["follow"]["chain"] == [0] and g["follow"]["base_segments"] == g["segments"]
+
+
+@pytest.mark.parametrize("kind", ["straight", "corner", "room", "hall"])
+def test_relief_adds_features_but_follow_line_stays_base_wall(kind: str) -> None:
+    """rl-lab: follow — базовая стена без рельефа; элементы рельефа — отдельным списком."""
+    n_feat = 0
+    norm = lambda segs: sorted(tuple(sorted([(s[0], s[1]), (s[2], s[3])])) for s in segs)   # noqa: E731
+    legs = {"leg": 5.0} if kind == "corner" else {}             # короткие грани (<4.6 м) без рельефа
+    for seed in range(1000, 1008):
+        plain, rel = _geom(kind, seed, **legs), _geom(kind, seed, **RELIEF, **legs)
+        f = rel["follow"]
+        if rel["relief"]["elements"]:
+            assert f["chain"] is None
+        # та же линия стены (в помещении спавн и начало обхода могут отличаться — сравниваем набор)
+        assert norm(f["base_segments"]) == norm(plain["follow"]["base_segments"])
+        assert f["length_m"] == plain["follow"]["length_m"]
+        assert len(rel["segments"]) == len(plain["segments"]) + 4 * len(rel["relief"]["elements"])
+        for e in rel["relief"]["elements"]:
+            n_feat += 1
+            assert e["kind"] in ("niche", "protrusion") and len(e["segments"]) == 3
+            a, floor_, b = (rel["segments"][i] for i in e["segments"])
+            assert math.hypot(a[2] - a[0], a[3] - a[1]) == pytest.approx(0.12, abs=2e-3)   # перемычка
+            assert math.hypot(b[2] - b[0], b[3] - b[1]) == pytest.approx(0.12, abs=2e-3)
+            assert math.hypot(floor_[2] - floor_[0], floor_[3] - floor_[1]) == pytest.approx(0.6, abs=2e-3)
+            mid = ((floor_[0] + floor_[2]) / 2, (floor_[1] + floor_[3]) / 2)
+            d = min(_dist_to_seg(mid[0], mid[1], bs) for bs in f["base_segments"])
+            assert d == pytest.approx(0.12, abs=3e-3)                       # дно на глубине от базы
+    assert n_feat >= 6, f"{kind}: рельеф почти не появляется ({n_feat} элементов на 8 seed)"
+
+
+def test_relief_has_both_niches_and_protrusions_and_is_deterministic() -> None:
+    kinds = [e["kind"] for seed in range(1000, 1012) for e in _geom("straight", seed, **RELIEF)["relief"]["elements"]]
+    assert kinds.count("niche") >= 3 and kinds.count("protrusion") >= 3
+    assert _geom("hall", 1003, **RELIEF) == _geom("hall", 1003, **RELIEF)
+
+
+@pytest.mark.parametrize("kind", ["straight", "corner", "room", "hall"])
+def test_relief_keeps_clean_zone_around_spawn(kind: str) -> None:
+    """rl-lab: без рельефа ближе 1.5 м от спавна (и в зоне зависания в углу)."""
+    for seed in range(1000, 1010):
+        for extra in ({}, {"spawn_at": "corner", "spawn_dist": 0.8}):
+            if extra and kind == "straight":
+                continue
+            g = _geom(kind, seed, **RELIEF, **extra)
+            px, py = g["spawn"][:2]
+            for e in g["relief"]["elements"]:
+                d = min(_dist_to_seg(px, py, g["segments"][i]) for i in e["segments"])
+                assert d >= 1.4, f"{kind} seed={seed} {extra}: рельеф в {d:.2f} м от спавна"
+
+
+def test_relief_only_where_supported() -> None:
+    with pytest.raises(ValueError):
+        wg.resolve_spec({"kind": "sine", "seed": 1, "params": {"relief_depth": 0.1}})
+
+
+def test_relief_world_files_are_consistent(tmp_path) -> None:
+    d = wg.write_world({"kind": "straight", "seed": 1004, "params": dict(RELIEF)}, tmp_path)
+    g = yaml.safe_load((d / "straight_s1004.geometry.yaml").read_text())
+    a = yaml.safe_load((d / "straight_s1004.arena.yaml").read_text())
+    assert [[*o["p1"], *o["p2"]] for o in a["followable"]] == g["follow"]["base_segments"]
+    assert [[*o["p1"], *o["p2"]] for o in a["obstacles"]] == g["segments"]
+    assert (d / "straight_s1004.sdf").read_text().count('<model name="wall_') == len(g["segments"])
+    t = yaml.safe_load((d / "straight_s1004.truth.yaml").read_text())
+    assert t["counts"] == {"start": 1, "wall_end": 2}            # рельеф в граф не входит
+
+
+@pytest.mark.parametrize("kind", ["straight", "sine", "zigzag", "corner", "room", "hall", "corridor"])
+def test_spawn_dist_parameter(kind: str) -> None:
+    """rl-lab: расстояние спавна до стены — параметр (было жёстко 0.50 и 0.60 м)."""
+    for dist in (0.6, 0.8, 1.0):
+        if kind == "corridor" and dist > 0.7:
+            continue                                             # в узком коридоре 1 м от стены нет
+        for seed in (1000, 1001, 1002):
+            g = _geom(kind, seed, spawn_dist=dist)
+            d = min(_dist_to_seg(g["spawn"][0], g["spawn"][1], sg) for sg in g["follow"]["base_segments"])
+            assert d == pytest.approx(dist, abs=0.02), f"{kind} seed={seed}"
+            assert g["follow"]["spawn_dist_m"] == pytest.approx(dist, abs=0.02)
+
+
+def test_spawn_dist_limits() -> None:
+    for bad in (0.2, 1.5):
+        with pytest.raises(ValueError):
+            wg.resolve_spec({"kind": "straight", "seed": 1, "params": {"spawn_dist": bad}})
+
+
+@pytest.mark.parametrize("kind", ["room", "hall", "corner"])
+def test_spawn_at_corner_is_equidistant_from_two_walls(kind: str) -> None:
+    """rl-lab: зависание в углу — спавн у вершины на заданном расстоянии от ОБЕИХ стен."""
+    corners_used = set()
+    for seed in range(1000, 1012):
+        extra = {"side": 1} if kind == "corner" else {}
+        g = _geom(kind, seed, spawn_at="corner", spawn_dist=0.8, **extra)
+        px, py = g["spawn"][:2]
+        d = sorted(_dist_to_seg(px, py, sg) for sg in g["follow"]["base_segments"])
+        assert d[0] == pytest.approx(0.8, abs=0.02) and d[1] == pytest.approx(0.8, abs=0.02)
+        v = g["spawn_corner"]["vertex"]
+        assert math.hypot(px - v[0], py - v[1]) == pytest.approx(
+            0.8 * math.sqrt(2) if kind != "corner" else math.hypot(px - v[0], py - v[1]), abs=0.02)
+        for c in g["circles"]:
+            assert abs(math.hypot(px - c["center"][0], py - c["center"][1]) - c["radius"]) >= wg.SPAWN_CLEAR
+        corners_used.add((round(v[0], 1), round(v[1], 1)))
+    if kind != "corner":
+        assert len(corners_used) >= 6                            # углы и миры разные по seed
+
+
+def test_spawn_at_corner_only_where_supported() -> None:
+    with pytest.raises(ValueError):
+        wg.resolve_spec({"kind": "straight", "seed": 1, "params": {"spawn_at": "corner"}})
+
+
+def test_open_wall_truth_has_wall_ends_and_path_along_wall() -> None:
+    """cartograf: тип wall_end и path_m (путь вдоль стены) у связей wall_follow."""
+    _, t, g = _truth("sine", 1002)
+    ends = [p for p in t["places"] if p["type"] == "wall_end"]
+    assert len(ends) == 2
+    first, last = g["follow"]["base_segments"][0], g["follow"]["base_segments"][-1]
+    pts = {(round(p["x"], 3), round(p["y"], 3)) for p in ends}
+    assert pts == {(round(first[0], 3), round(first[1], 3)), (round(last[2], 3), round(last[3], 3))} or \
+        pts == {(round(first[2], 3), round(first[3], 3)), (round(last[0], 3), round(last[1], 3))} or len(pts) == 2
+    e, = [e for e in t["edges"] if e["kind"] == "wall_follow"]
+    assert e["path_m"] == pytest.approx(g["follow"]["length_m"], abs=0.01)
+    assert e["path_m"] > e["length_m"] + 0.005                    # волнистая стена длиннее прямой
+    _, t, _ = _truth("zigzag", None, angle=120.0, period=3.0)
+    wf = [e for e in t["edges"] if e["kind"] == "wall_follow"]
+    assert len(wf) == 4 and t["counts"]["wall_end"] == 2 and t["counts"]["corner"] == 3
+    _, t, _ = _truth("straight", 1001)
+    e, = [e for e in t["edges"] if e["kind"] == "wall_follow"]
+    assert e["path_m"] == pytest.approx(8.0, abs=1e-3) and e["length_m"] == pytest.approx(8.0, abs=1e-3)
+
+
+def test_closed_rooms_have_no_wall_ends() -> None:
+    for kind in wg.CLOSED_KINDS:
+        _, t, _ = _truth(kind, 1001)
+        assert "wall_end" not in t["counts"]

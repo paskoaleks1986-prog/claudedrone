@@ -6,6 +6,12 @@ worlds:
     set: ''
     group: null
     dir: hall_s17
+  room_relief_s1000:
+    kind: room
+    seed: 1000
+    set: ''
+    group: null
+    dir: room_relief_s1000
   sine_s1003:
     kind: sine
     seed: 1003
