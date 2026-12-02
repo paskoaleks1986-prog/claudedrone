@@ -33,8 +33,9 @@ def test_same_seed_gives_identical_files(kind: str, tmp_path) -> None:
     b = wg.write_world({"kind": kind, "seed": 17}, tmp_path / "b")
     fa, fb = _files(a), _files(b)
     assert set(fa) == {f"{kind}_s17.{e}" for e in
-                       ("spec.yaml", "sdf", "arena.yaml", "occupancy.npz", "geometry.yaml")}
-    assert fa == fb                                           # все пять файлов байт-в-байт
+                       ("spec.yaml", "sdf", "arena.yaml", "occupancy.npz", "geometry.yaml",
+                        "truth.yaml")}
+    assert fa == fb                                           # все шесть файлов байт-в-байт
 
 
 @pytest.mark.parametrize("kind", ["hall", "room", "corridor", "corner"])
@@ -354,3 +355,84 @@ def test_rotation_is_rigid_for_closed_rooms(kind: str) -> None:
         assert ln(g0) == pytest.approx(ln(g1), abs=1e-3)       # координаты округлены до 0.1 мм
         assert g0["follow"]["spawn_dist_m"] == pytest.approx(g1["follow"]["spawn_dist_m"], abs=3e-3)
         assert g0["follow"]["chain"] == g1["follow"]["chain"] and g0["follow"]["side"] == g1["follow"]["side"]
+
+
+# ── истинный граф (дополнение DESKTOP-1 2026-12-02, п.8) ────────────────────
+def _truth(kind: str, seed, **params) -> tuple[dict, dict, dict]:
+    spec, w = wg.generate({"kind": kind, "seed": seed, "params": params})
+    return spec, wg.truth_doc(w, spec), wg.geometry_doc(w, spec)
+
+
+def test_truth_columns_and_openings_match_world_params() -> None:
+    """Задание: число колонн и проёмов в файле совпадает с параметрами мира."""
+    for seed in SEEDS:
+        spec, t, _ = _truth("hall", seed)
+        assert t["counts"].get("column", 0) == spec["params"]["columns"]
+        assert t["counts"]["hall"] == 1 and t["counts"]["corner"] == 4 and t["counts"]["start"] == 1
+        spec, t, _ = _truth("room", seed)
+        assert t["counts"]["opening"] == spec["params"]["doors"] == len(spec["params"]["door_spans"])
+        assert t["counts"]["hall"] == 2 and t["counts"]["corner"] == 8
+        spec, t, _ = _truth("corridor", seed)
+        assert t["counts"]["corridor"] == spec["params"]["turns"] + 1
+        assert t["counts"]["dead_end"] == 2 and t["counts"]["corner"] == 2 * spec["params"]["turns"]
+
+
+def test_truth_places_lie_where_geometry_says() -> None:
+    """Места графа согласованы с геометрией ПОСЛЕ поворота мира."""
+    for seed in list(SEEDS)[:6]:
+        _, t, g = _truth("hall", seed)
+        cols = sorted((round(c["center"][0], 3), round(c["center"][1], 3), c["radius"]) for c in g["circles"])
+        tc = sorted((round(p["x"], 3), round(p["y"], 3), p["radius"]) for p in t["places"] if p["type"] == "column")
+        assert cols == pytest.approx(tc, abs=2e-3)
+        start = next(p for p in t["places"] if p["type"] == "start")
+        assert (start["x"], start["y"]) == pytest.approx(g["spawn"][:2], abs=1e-3)
+        ends = [(s[0], s[1]) for s in g["segments"][:4]]
+        for p in (p for p in t["places"] if p["type"] == "corner"):
+            assert min(math.hypot(p["x"] - x, p["y"] - y) for x, y in ends) < 2e-3
+        _, t, g = _truth("room", seed)
+        part = g["segments"][4:]                              # контуры кусков перегородки
+        for p in (p for p in t["places"] if p["type"] == "opening"):
+            d = sorted(_dist_to_seg(p["x"], p["y"], s) for s in part)
+            assert d[0] == pytest.approx(p["width"] / 2, abs=0.01)   # до косяка — полпроёма
+            assert p["width"] == pytest.approx(wg.DOOR_W)
+
+
+def test_truth_edges_are_valid_and_types_are_from_semantics() -> None:
+    allowed = {"start", "opening", "corner", "column", "hall", "corridor", "junction", "dead_end"}
+    for kind in ALL_SEEDED:
+        for seed in list(SEEDS)[:4]:
+            _, t, _ = _truth(kind, seed)
+            ids = {p["id"] for p in t["places"]}
+            assert len(ids) == len(t["places"]) and {p["type"] for p in t["places"]} <= allowed
+            assert all(p.get("shape") in ("convex", "concave") for p in t["places"] if p["type"] == "corner")
+            pos = {p["id"]: (p["x"], p["y"]) for p in t["places"]}
+            for e in t["edges"]:
+                assert e["a"] in ids and e["b"] in ids and e["a"] != e["b"]
+                assert e["kind"] in ("wall_follow", "crossing", "opening") and e["length_m"] > 0
+                assert e["length_m"] == pytest.approx(math.dist(pos[e["a"]], pos[e["b"]]), abs=5e-3)
+
+
+def test_truth_corridor_graph_is_connected_end_to_end() -> None:
+    for seed in list(SEEDS)[:6]:
+        _, t, _ = _truth("corridor", seed)
+        adj: dict[str, set] = {}
+        for e in t["edges"]:
+            adj.setdefault(e["a"], set()).add(e["b"])
+            adj.setdefault(e["b"], set()).add(e["a"])
+        ends = [p["id"] for p in t["places"] if p["type"] == "dead_end"]
+        seen, stack = {ends[0]}, [ends[0]]
+        while stack:
+            for nb in adj.get(stack.pop(), ()):
+                if nb not in seen:
+                    seen.add(nb)
+                    stack.append(nb)
+        assert ends[1] in seen and len(seen) == len(t["places"])
+
+
+def test_truth_zigzag_and_corner_shapes() -> None:
+    _, t, _ = _truth("zigzag", None, angle=120.0, period=3.0)
+    shapes = [p["shape"] for p in t["places"] if p["type"] == "corner"]
+    assert len(shapes) == 3 and shapes == ["convex", "concave", "convex"]
+    for side, shape in ((1, "concave"), (-1, "convex")):
+        _, t, _ = _truth("corner", 7, side=side)
+        assert [p["shape"] for p in t["places"] if p["type"] == "corner"] == [shape]

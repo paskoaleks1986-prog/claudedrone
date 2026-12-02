@@ -8,6 +8,9 @@ Gazebo и для быстрой учебной среды:
     <name>.arena.yaml      дескриптор для wall_gt_node (followable/obstacles/spawn/finish)
     <name>.occupancy.npz   растр препятствий (0.1 м/клетку)
     <name>.geometry.yaml   геометрия для учебной среды: отрезки и окружности ПОВЕРХНОСТЕЙ
+    <name>.truth.yaml      ИСТИННЫЙ ГРАФ: места (start, opening, corner, column, hall, corridor,
+                           dead_end) с координатами и связи с длиной — эталон для песочницы
+                           картографа (типы — /data/git/cartograf/docs/SEMANTICS.md, черновик 0.1)
 
 Описание:
     kind: hall            # вид мира
@@ -139,6 +142,7 @@ def _from_legacy(built, spec: dict, boxes, floor) -> dict:
     name, sdf, arena, occ = built
     surfaces = [dict(o) for o in arena["obstacles"]]
     return {"name": name, "sdf": sdf, "arena": arena, "occ": occ, "surfaces": surfaces,
+            "truth": _Truth(),
             "closed": arena["finish"]["type"] == "loop_angle", "boxes": boxes, "columns": [],
             "floor": floor, "poly_n": 0}
 
@@ -176,9 +180,11 @@ def build_straight(spec: dict) -> dict:
     grid, nx, ny = legacy._rasterize([(wall_cx, y0, wall_cx, y1)], half_x, half_y)
     occ = dict(occupancy=grid, resolution=RES, origin=[-half_x, -half_y], shape=[ny, nx],
                cy="south_iy0")
-    return _from_legacy((name, sdf, arena, occ), spec,
-                        [(wall_cx, (y0 + y1) / 2, length, math.pi / 2, (0.85, 0.12, 0.12))],
-                        (0.0, 0.0, 2 * half_x, 2 * half_y))
+    w = _from_legacy((name, sdf, arena, occ), spec,
+                     [(wall_cx, (y0 + y1) / 2, length, math.pi / 2, (0.85, 0.12, 0.12))],
+                     (0.0, 0.0, 2 * half_x, 2 * half_y))
+    w["truth"] = _Truth()
+    return w
 
 
 def build_circle(spec: dict) -> dict:
@@ -214,8 +220,10 @@ def build_circle(spec: dict) -> dict:
                cy="south_iy0")
     boxes = [(R * math.cos(2 * math.pi * k / nseg), R * math.sin(2 * math.pi * k / nseg), seg_len,
               2 * math.pi * k / nseg + math.pi / 2, (0.78, 0.78, 0.82)) for k in range(nseg)]
-    return _from_legacy((name, sdf, arena, occ), spec, boxes,
-                        (0.0, 0.0, 2 * R + 1.5, 2 * R + 1.5))
+    w = _from_legacy((name, sdf, arena, occ), spec, boxes, (0.0, 0.0, 2 * R + 1.5, 2 * R + 1.5))
+    w["truth"] = _Truth()
+    w["truth"].place("hall", (0.0, 0.0), radius=face_r, note="круглое помещение, дрон внутри")
+    return w
 
 
 def build_sine(spec: dict) -> dict:
@@ -244,9 +252,19 @@ def build_zigzag(spec: dict) -> dict:
             surf.append((ax + t * (bx - ax), ay + t * (by - ay)))
     surf.append(verts[-1])
     col = (0.85, 0.45, 0.12)
-    return _from_legacy(legacy._poly_arena(spec["name"], "P4", surf, y_spawn=-L + T / 4.0,
-                                           finish_y=L - 0.5, color=col), spec,
-                        _chain_boxes(surf, col), (0.0, 0.0, 10.0, 12.0))
+    w = _from_legacy(legacy._poly_arena(spec["name"], "P4", surf, y_spawn=-L + T / 4.0,
+                                        finish_y=L - 0.5, color=col), spec,
+                     _chain_boxes(surf, col), (0.0, 0.0, 10.0, 12.0))
+    t = _Truth()
+    ang = float(p["angle"])
+    # дрон со стороны −x: вершина дальше от дрона (+A) — внутренний угол (concave),
+    # вершина к дрону (−A) — внешний (convex). Крайние вершины — концы стены, не углы.
+    ids = [t.place("corner", v, shape="concave" if k % 2 == 0 else "convex", angle_deg=ang)
+           for k, v in enumerate(verts) if 0 < k < len(verts) - 1]
+    for a_, b_ in zip(ids, ids[1:]):
+        t.edge(a_, b_, "wall_follow")
+    w["truth"] = t
+    return w
 
 
 def build_serrated(spec: dict) -> dict:
@@ -451,6 +469,39 @@ def _bounds(points, margin: float = 1.0):
             round(snap(max(xs) + margin, True), 4), round(snap(max(ys) + margin, True), 4))
 
 
+# ══════════════════════════ истинный граф ══════════════════════════════
+class _Truth:
+    """Сборка истинного графа в КАНОНИЧЕСКОМ кадре мира (поворот применит _finalize)."""
+
+    def __init__(self) -> None:
+        self.places: list[dict] = []
+        self.edges: list[dict] = []
+
+    def place(self, typ: str, xy, **extra) -> int:
+        self.places.append({"type": typ, "x": float(xy[0]), "y": float(xy[1]), **extra})
+        return len(self.places) - 1
+
+    def edge(self, a: int, b: int, kind: str, length: float | None = None) -> None:
+        if length is None:
+            pa, pb = self.places[a], self.places[b]
+            length = math.hypot(pa["x"] - pb["x"], pa["y"] - pb["y"])
+        self.edges.append({"a": a, "b": b, "kind": kind, "length_m": round(float(length), 3)})
+
+    def ring(self, ids: list[int], kind: str = "wall_follow") -> None:
+        for a, b in zip(ids, ids[1:] + ids[:1]):
+            self.edge(a, b, kind)
+
+
+def _attach_start(t: _Truth, spawn) -> None:
+    """Место start + связь crossing до ближайшего другого места (если оно есть)."""
+    others = list(range(len(t.places)))
+    s_id = t.place("start", spawn)
+    if others:
+        near = min(others, key=lambda i: math.hypot(t.places[i]["x"] - spawn[0],
+                                                    t.places[i]["y"] - spawn[1]))
+        t.edge(s_id, near, "crossing")
+
+
 # ══════════════════════════ новые виды ═════════════════════════════════
 def build_corner(spec: dict) -> dict:
     """Угол: стена вдоль +Y, в вершине поворот; angle — внутренний угол между гранями со
@@ -474,8 +525,14 @@ def build_corner(spec: dict) -> dict:
             round(v2[1] - out2[1] * off - math.sin(hd) * 0.5, 3))
     b = _bounds([v0, v1, v2, spawn, goal], margin=1.5)
     spec["params"]["side"] = side
-    return _assemble(spec, stage="corner", faces=faces, bounds=b, inside_pt=spawn, closed=False,
-                     spawn=spawn, goal=goal)
+    w = _assemble(spec, stage="corner", faces=faces, bounds=b, inside_pt=spawn, closed=False,
+                  spawn=spawn, goal=goal)
+    t = _Truth()
+    # side=+1: стена поворачивает К дрону — внутренний угол; −1: ОТ дрона — внешний
+    t.place("corner", v1, shape="concave" if side > 0 else "convex",
+            angle_deg=round(float(p["angle"]), 3))
+    w["truth"] = t
+    return w
 
 
 def build_room(spec: dict) -> dict:
@@ -502,8 +559,25 @@ def build_room(spec: dict) -> dict:
         parts.append(((px, y_prev), (px, h)))
     spec["params"].update({"doors": doors, "partition_x": px,
                            "door_spans": [[round(a, 2), round(b, 2)] for a, b in gaps]})
-    return _assemble(spec, stage="room", faces=_polygon_faces(poly), partitions=parts,
-                     bounds=_bounds(poly), inside_pt=(px / 2, h / 2), closed=True, poly_n=len(poly))
+    wld = _assemble(spec, stage="room", faces=_polygon_faces(poly), partitions=parts,
+                    bounds=_bounds(poly), inside_pt=(px / 2, h / 2), closed=True, poly_n=len(poly))
+    t = _Truth()
+    half = WALL_HALF
+    left = t.place("hall", (px / 2, h / 2), w=round(px - half, 3), h=h, note="левая половина")
+    right = t.place("hall", ((px + w) / 2, h / 2), w=round(w - px - half, 3), h=h,
+                    note="правая половина")
+    # углы каждой половины (внутренние; у перегородки — её грань)
+    t.ring([t.place("corner", c, shape="concave", angle_deg=90.0) for c in
+            ((0.0, 0.0), (px - half, 0.0), (px - half, h), (0.0, h))])
+    t.ring([t.place("corner", c, shape="concave", angle_deg=90.0) for c in
+            ((px + half, 0.0), (w, 0.0), (w, h), (px + half, h))])
+    for g0, g1 in gaps:
+        d = t.place("opening", (px, (g0 + g1) / 2), width=round(g1 - g0, 3),
+                    note="дверной проём в перегородке")
+        t.edge(d, left, "opening")
+        t.edge(d, right, "opening")
+    wld["truth"] = t
+    return wld
 
 
 def build_hall(spec: dict) -> dict:
@@ -523,8 +597,15 @@ def build_hall(spec: dict) -> dict:
             cols.append((cx, cy, r))
     spec["params"].update({"columns": len(cols), "column_list": [list(c) for c in cols]})
     free_pt = (0.7, 0.7)
-    return _assemble(spec, stage="hall", faces=_polygon_faces(poly), columns=cols,
-                     bounds=_bounds(poly), inside_pt=free_pt, closed=True, poly_n=len(poly))
+    wld = _assemble(spec, stage="hall", faces=_polygon_faces(poly), columns=cols,
+                    bounds=_bounds(poly), inside_pt=free_pt, closed=True, poly_n=len(poly))
+    t = _Truth()
+    centre = t.place("hall", (w / 2, h / 2), w=w, h=h)
+    t.ring([t.place("corner", c, shape="concave", angle_deg=90.0) for c in poly])
+    for cx, cy, r in cols:
+        t.edge(t.place("column", (cx, cy), radius=r), centre, "crossing")
+    wld["truth"] = t
+    return wld
 
 
 def build_corridor(spec: dict) -> dict:
@@ -577,8 +658,35 @@ def build_corridor(spec: dict) -> dict:
     spawn = (round(pts[0][0], 3), round(pts[0][1], 3))
     goal = (round(pts[-1][0], 3), round(pts[-1][1], 3))
     spec["params"].update({"turns": turns, "centerline": [list(q) for q in pts]})
-    return _assemble(spec, stage="corridor", faces=_polygon_faces(poly), bounds=_bounds(poly),
-                     inside_pt=spawn, closed=True, spawn=spawn, goal=goal, poly_n=len(poly))
+    wld = _assemble(spec, stage="corridor", faces=_polygon_faces(poly), bounds=_bounds(poly),
+                    inside_pt=spawn, closed=True, spawn=spawn, goal=goal, poly_n=len(poly))
+    t = _Truth()
+    prev = t.place("dead_end", (pts[0][0] - dirv(pts[0], pts[1])[0] * hw,
+                                pts[0][1] - dirv(pts[0], pts[1])[1] * hw), note="торец у старта")
+    for i in range(len(pts) - 1):
+        a, b = pts[i], pts[i + 1]
+        leg = t.place("corridor", ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), width=wd,
+                      length=round(math.hypot(b[0] - a[0], b[1] - a[1]), 3))
+        t.edge(prev, leg, "wall_follow")
+        prev = leg
+        if i < len(pts) - 2:                      # поворот в вершине b: внутренний и внешний угол
+            d_in, d_out = dirv(a, b), dirv(b, pts[i + 2])
+            n_in, n_out = (-d_in[1], d_in[0]), (-d_out[1], d_out[0])
+            lpt = (b[0] + (n_in[0] + n_out[0]) * hw, b[1] + (n_in[1] + n_out[1]) * hw)
+            rpt = (b[0] - (n_in[0] + n_out[0]) * hw, b[1] - (n_in[1] + n_out[1]) * hw)
+            turn_left = d_in[0] * d_out[1] - d_in[1] * d_out[0] > 0
+            inner, outer = (lpt, rpt) if turn_left else (rpt, lpt)
+            cv = t.place("corner", inner, shape="convex", angle_deg=90.0,
+                         turn="left_90" if turn_left else "right_90")
+            cc = t.place("corner", outer, shape="concave", angle_deg=90.0)
+            t.edge(prev, cv, "wall_follow")
+            t.edge(cv, cc, "crossing")
+            prev = cv
+    end = t.place("dead_end", (pts[-1][0] + dirv(pts[-2], pts[-1])[0] * hw,
+                               pts[-1][1] + dirv(pts[-2], pts[-1])[1] * hw), note="дальний торец")
+    t.edge(prev, end, "wall_follow")
+    wld["truth"] = t
+    return wld
 
 
 _FLOOR_YAW = """    <model name="floor">
@@ -665,6 +773,12 @@ def _finalize(world: dict, spec: dict) -> dict:
     th, dx, dy = float(p["world_yaw"]), float(p["world_dx"]), float(p["world_dy"])
     identity = th == 0.0 and dx == 0.0 and dy == 0.0
     a = world["arena"]
+    t = world.setdefault("truth", _Truth())
+    canon_spawn = tuple(a["spawn"][:2])
+    if not any(pl["type"] == "start" for pl in t.places):
+        _attach_start(t, canon_spawn)
+    for pl in t.places:
+        pl["x"], pl["y"] = _xf((pl["x"], pl["y"]), th, dx, dy)
     if not identity:
         for o in world["surfaces"]:
             if o["type"] == "segment":
@@ -785,6 +899,36 @@ def geometry_doc(world: dict, spec: dict) -> dict:
     }
 
 
+def truth_doc(world: dict, spec: dict) -> dict:
+    """Истинный граф мира: места и связи. Эталон для картографа; пилоту НЕ выдаётся (R3)."""
+    t = world["truth"]
+    ids = [f"N{i + 1:03d}" for i in range(len(t.places))]
+    places = [{"id": ids[i], **{k: (round(v, 4) if isinstance(v, float) else v)
+                                for k, v in pl.items()}} for i, pl in enumerate(t.places)]
+    counts: dict[str, int] = {}
+    for pl in places:
+        counts[pl["type"]] = counts.get(pl["type"], 0) + 1
+    return {
+        "format": "worldgen_truth_v1", "name": world["name"], "kind": spec["kind"],
+        "seed": spec["seed"], "semantics": "cartograf/docs/SEMANTICS.md v0.1 (черновик)",
+        "counts": dict(sorted(counts.items())),
+        "places": places,
+        "edges": [{"a": ids[e["a"]], "b": ids[e["b"]], "kind": e["kind"],
+                   "length_m": e["length_m"]} for e in t.edges],
+        "conventions": {
+            "frame": "мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)",
+            "corner.shape": "concave — внутренний угол (вершина дальше от дрона, как угол комнаты); "
+                            "convex — внешний (вершина выступает к дрону, стену огибают)",
+            "edge.kind": "wall_follow — вдоль стены между приметами; crossing — по прямой через "
+                         "свободное место; opening — через проём (проём ↔ помещение)",
+            "edge.length_m": "длина по прямой между местами (для wall_follow вдоль прямой стены "
+                             "совпадает с путём)",
+            "not_modelled": "junction и anomaly в нынешних видах миров не возникают; концы "
+                            "открытой стены типа не имеют (в SEMANTICS 0.1 его нет)",
+        },
+    }
+
+
 def generate(spec_in: dict) -> tuple[dict, dict]:
     """Описание → (полное описание, мир). Чистая функция: без записи на диск."""
     spec = resolve_spec(spec_in)
@@ -804,6 +948,7 @@ def write_world(spec_in: dict, out_root: Path) -> Path:
     (d / f"{name}.arena.yaml").write_text(dump(world["arena"]))
     (d / f"{name}.occupancy.npz").write_bytes(_npz_bytes(world["occ"]))
     (d / f"{name}.geometry.yaml").write_text(dump(geometry_doc(world, spec)))
+    (d / f"{name}.truth.yaml").write_text(dump(truth_doc(world, spec)))
     return d
 
 
