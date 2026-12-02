@@ -5,8 +5,10 @@
     goal_check_sim.py R2 [--dump <файл .parm>]     # тяга = тяга (часть simulation в R2)
 
 Проверка читает ДАМП ДЕЙСТВУЮЩИХ параметров автопилота, снятый при последнем запуске стенда
-(help_scripts/dump_ap_params.py, панель apparams в launch.sh), а не текст .parm-файла и не
-документ: ArduPilot молча игнорирует неизвестные имена, а SITL сам подменяет часть значений.
+В ПРОФИЛЕ БЕЗ GPS (launch.sh --worm → <session>-ap-params.worm.parm; help_scripts/
+dump_ap_params.py, панель apparams), а не текст .parm-файла и не документ: ArduPilot молча
+игнорирует неизвестные имена, а SITL сам подменяет часть значений. Запуски стенда в других
+профилях (--krot-train) результат не меняют: у них свой дамп (.gps.parm).
 Код возврата: 0 — требование выполнено, 1 — нет (первая строка вывода — причина), 2 — нет дампа.
 """
 from __future__ import annotations
@@ -63,10 +65,10 @@ def main(argv: list[str]) -> int:
     log_dir = Path(os.environ.get("LOG_DIR", DEFAULT_LOG_DIR))
     session = os.environ.get("SIM_SESSION", "sim")
     dump = Path(argv[argv.index("--dump") + 1]) if "--dump" in argv else \
-        log_dir / f"{session}-ap-params.parm"
+        log_dir / f"{session}-ap-params.worm.parm"
     if not dump.is_file():
-        print(f"нет дампа действующих параметров: {dump} — подними стенд (launch.sh --worm), "
-              "дамп снимается при старте")
+        print(f"нет дампа действующих параметров профиля без GPS: {dump} — подними стенд "
+              "(launch.sh --worm), дамп снимается при старте")
         return 2
     params = parse_parm(dump.read_text())
     meta_path = dump.with_name(dump.name.replace(".parm", ".meta.json"))
@@ -76,8 +78,8 @@ def main(argv: list[str]) -> int:
         print(f"{req} FAIL: {bad[0]}")
         for line in bad[1:]:
             print(f"  ещё: {line}")
-        print(f"  дамп: {dump} (снят {taken}, {len(params)} параметров). Профиль без GPS — "
-              "launch.sh --worm; последний запуск был в другом профиле?")
+        print(f"  дамп: {dump} (снят {taken}, {len(params)} параметров) — это дамп запуска "
+              "launch.sh --worm")
         return 1
     print(f"{req} PASS: дамп {dump} (снят {taken}, {len(params)} параметров)")
     return 0

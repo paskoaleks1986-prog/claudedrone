@@ -120,6 +120,9 @@ def main() -> int:
     ap.add_argument("--out-dir", default="/tmp/sim-logs")
     ap.add_argument("--source-parm", default="", help="исходный .parm стенда (сверка)")
     ap.add_argument("--wait", type=float, default=240.0, help="ждать SITL, с")
+    ap.add_argument("--profile", default="", help="профиль стенда (gps | worm): дамп дополнительно "
+                    "сохраняется как <session>-ap-params.<profile>.parm — проверки цели читают "
+                    "дамп СВОЕГО профиля, а не последнего запуска")
     a = ap.parse_args()
 
     url = a.url or f"tcp:127.0.0.1:{5762 + 10 * a.instance}"
@@ -139,6 +142,7 @@ def main() -> int:
     (hist / f"{a.session}-{stamp}.parm").write_text(text)
 
     meta = {"taken": time.strftime("%F %T"), "url": url, "count": len(params),
+            "profile": a.profile,
             "firmware": version, "source_parm": a.source_parm,
             "history_copy": str(hist / f"{a.session}-{stamp}.parm")}
     if a.source_parm and Path(a.source_parm).is_file():
@@ -151,6 +155,10 @@ def main() -> int:
             print(f"[apparams] ⚠ значения отличаются от файла: {d['value_differs']}")
     (out_dir / f"{a.session}-ap-params.meta.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+    if a.profile:
+        (out_dir / f"{a.session}-ap-params.{a.profile}.parm").write_text(text)
+        (out_dir / f"{a.session}-ap-params.{a.profile}.meta.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
     print(f"[apparams] ✅ {len(params)} параметров → {latest} (+ копия в {hist.name}/)")
     return 0
 

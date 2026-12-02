@@ -486,7 +486,7 @@ cmd_apparams() {
     cat <<EOF
 mkdir -p '$LOG_DIR'
 echo "[apparams] жду SITL (instance=$SITL_INSTANCE) → $LOG_DIR/${SESSION}-ap-params.parm"
-python3 '$SCRIPT_DIR/dump_ap_params.py' --instance $SITL_INSTANCE --session '$SESSION' --out-dir '$LOG_DIR' --source-parm '$PARAMS_CHECK' 2>&1 | tee -a '$LOG_DIR/${SESSION}-apparams.log'
+python3 '$SCRIPT_DIR/dump_ap_params.py' --instance $SITL_INSTANCE --session '$SESSION' --out-dir '$LOG_DIR' --source-parm '$PARAMS_CHECK' --profile $( (( WORM )) && echo worm || echo gps ) 2>&1 | tee -a '$LOG_DIR/${SESSION}-apparams.log'
 sleep 30
 EOF
 }

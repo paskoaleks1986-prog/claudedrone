@@ -65,3 +65,21 @@ def test_launch_sh_worm_profile_wiring() -> None:
     text = (SIM / "help_scripts" / "launch.sh").read_text()
     assert "--worm)" in text and "worm.parm" in text and "<no_time_sync>0</no_time_sync>" in text
     assert "--add-param-file='$PARAMS' $WORM_PARM_ARG" in text
+
+
+def test_check_reads_worm_profile_dump_not_last_run(tmp_path, monkeypatch) -> None:
+    """rl-lab 07:44: R1 менялся PASS→FAIL после запуска стенда в профиле с GPS. Проверка читает
+    дамп профиля worm; запуск в другом профиле пишет свой файл и результат не трогает."""
+    from dump_ap_params import format_params
+    (tmp_path / "sim-ap-params.worm.parm").write_text(format_params({k: float(v) for k, v in WORM.items()}))
+    (tmp_path / "sim-ap-params.gps.parm").write_text(format_params({k: float(v) for k, v in GPS.items()}))
+    (tmp_path / "sim-ap-params.parm").write_text(format_params({k: float(v) for k, v in GPS.items()}))  # последний запуск — GPS
+    monkeypatch.setenv("LOG_DIR", str(tmp_path))
+    assert gc.main(["R1"]) == 0 and gc.main(["R2"]) == 0
+    (tmp_path / "sim-ap-params.worm.parm").unlink()
+    assert gc.main(["R1"]) == 2                                # нет дампа профиля — не PASS
+
+
+def test_launch_sh_tags_dump_with_profile() -> None:
+    text = (SIM / "help_scripts" / "launch.sh").read_text()
+    assert "--profile $( (( WORM )) && echo worm || echo gps )" in text
