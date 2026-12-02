@@ -33,6 +33,7 @@ class Harness:
         self.t = 100.0
         node._now = lambda: self.t
         node.ready_pub, node.gate_pub, node.sp_pub = PubStub(), PubStub(), PubStub()
+        node.phase_pub = PubStub()
         node.mode_srv, node.arm_srv = SrvStub(), SrvStub()
         node.cmd_srv, node.takeoff_srv = SrvStub(), SrvStub()
         self.set_pose_calls: list = []
@@ -217,3 +218,15 @@ def test_hold_alt_param_reread_on_every_reset(h: Harness) -> None:
     h.state(armed=False)
     h.reset()
     assert h.n.hold_alt == pytest.approx(1.3)
+
+
+def test_every_phase_transition_is_published(h: Harness) -> None:
+    """B1-7: /krot/reset_phase — полная последовательность фаз успешного сброса."""
+    _drive_to_climb(h)
+    h.step()
+    h.n.pz = 0.95
+    for _ in range(40):
+        if h.step() == "idle":
+            break
+    assert [m.data for m in h.n.phase_pub.msgs] == [
+        "disarm", "ground_settle", "set_mode", "settle_arm", "climb", "hover_stab", "idle"]

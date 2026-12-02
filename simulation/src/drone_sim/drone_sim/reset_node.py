@@ -13,6 +13,10 @@
        setpoint'ов давит NAV_TAKEOFF — память project_takeoff_before_mux_order),
        true по готовности.
 
+       /krot/reset_phase    std_msgs/String — имя фазы при КАЖДОМ переходе автомата
+       (disarm → ground_settle → set_mode → settle_arm → climb → hover_stab → idle);
+       по нему паспорт стенда меряет длительность фаз (WORM1 B1-7). Аддитивно.
+
 Последовательность (FSM, все тайминги — параметры):
   1. gate=false (mux тихий) → FORCE disarm (CommandLong 400, param2=21196 —
      обычный disarm в полёте AP откажет)
@@ -48,7 +52,7 @@ from geometry_msgs.msg import Pose2D, PoseStamped
 from mavros_msgs.msg import State
 from mavros_msgs.srv import CommandBool, CommandLong, CommandTOL, SetMode
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, String
 
 from drone_sim.takeoff_node import HoverStabilityMonitor
 
@@ -104,6 +108,7 @@ class ResetNode(Node):
         self.create_subscription(Pose2D, "/krot/episode_reset", self._reset_cb, 10)
         self.ready_pub = self.create_publisher(Bool, "/krot/episode_ready", 10)
         self.gate_pub = self.create_publisher(Bool, "/krot/mux_gate", 10)
+        self.phase_pub = self.create_publisher(String, "/krot/reset_phase", 20)
         self.sp_pub = self.create_publisher(PoseStamped, "/mavros/setpoint_position/local", 10)
 
         self.mode_srv = self.create_client(SetMode, "/mavros/set_mode")
@@ -152,6 +157,7 @@ class ResetNode(Node):
     def _to(self, phase, note=""):
         self.get_logger().info(f"reset: {self.phase} → {phase}" + (f" ({note})" if note else ""))
         self.phase = phase
+        self.phase_pub.publish(String(data=phase))     # измеримость фаз (паспорт стенда)
         self.last_cmd_t = 0.0
         self.phase_t0 = self._now()
 
