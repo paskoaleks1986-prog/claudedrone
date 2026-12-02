@@ -875,6 +875,10 @@ def cmd_diff(old: str, new: str, threshold: float) -> int:
             print(f"- {key}: {va} {a[key].get('unit', '')}  (исчезло)")
             changed += 1
         elif isinstance(va, (int, float)) and isinstance(vb, (int, float)):
+            if va == 0 and vb != 0:
+                print(f"~ {key}: 0 → {vb} {b[key].get('unit', '')}  (было 0)")
+                changed += 1
+                continue
             base = max(abs(va), 1e-9)
             rel = abs(vb - va) / base
             if rel > threshold:
@@ -958,6 +962,14 @@ def main() -> int:
         ap.add_argument("--threshold", type=float, default=0.10)
         a = ap.parse_args()
         return cmd_diff(a.diff[0], a.diff[1], a.threshold)
+    if len(sys.argv) > 1 and sys.argv[1] == "live":
+        try:
+            from stand_passport_live import main as live_main   # режим 2 — отдельный модуль (ROS)
+        except ImportError as e:
+            print(f"[passport] режим 2 (live) недоступен: {e} — нужен source ROS/install",
+                  file=sys.stderr)
+            return 2
+        return live_main(sys.argv[2:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="mode", required=True)
     r = sub.add_parser("records", help="режим 1 — по записям, стенд не нужен")
@@ -973,19 +985,9 @@ def main() -> int:
     r.add_argument("--max-rows", type=int, default=600_000)
     r.add_argument("--bin-max-mb", type=float, default=500.0)
     r.add_argument("--out", default="")
-    live = sub.add_parser("live", help="режим 2 — на живом стенде")
-    live.add_argument("rest", nargs=argparse.REMAINDER)
+    sub.add_parser("live", help="режим 2 — на живом стенде (см. stand_passport_live.py -h)")
     a = ap.parse_args()
-    if a.mode == "records":
-        return cmd_records(a)
-    try:
-        from stand_passport_live import main as live_main  # режим 2 — отдельный модуль (ROS)
-    except ImportError:
-        print("[passport] режим 2 (live) ещё не реализован: help_scripts/stand_passport_live.py "
-              "отсутствует — пишется и отлаживается на живом стенде (B1-7, TASK-120)",
-              file=sys.stderr)
-        return 2
-    return live_main(a.rest)
+    return cmd_records(a)
 
 
 if __name__ == "__main__":

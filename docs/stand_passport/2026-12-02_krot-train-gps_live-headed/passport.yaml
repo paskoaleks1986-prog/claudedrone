@@ -1,0 +1,932 @@
+meta:
+  profile: krot-train-gps
+  mode: live (режим 2, живой стенд, headed)
+  taken: '2026-12-02 01:54:30'
+  git_sha: 35070d8
+  sources:
+  - живой стенд, мир v5_p0_straight, headed
+  - GZ_PARTITION=sim ROS_DOMAIN_ID=0
+startup:
+  launch_to_first_episode_ready:
+    value: 39.0
+    unit: с (wall)
+    method: от записи lock стенда (launch.sh, поле started, точность 1 с) до первого сообщения reset_node «эпизод
+      готов» по системным меткам лога панели krot; сброс подан на 7.8 с после старта (раньше, чем поднялся автопилот
+      — reset_node дождался сам); одно измерение
+    source: живой стенд, мир v5_p0_straight, headed
+    n: 1
+  note:
+    value: null
+    not_measured: 'первый замер секундомером через `ros2 topic list` дал 5.1 с и ОТБРОШЕН: список топиков пришёл
+      из кэша ros2-демона от предыдущего стенда'
+useful_flight_share:
+  value: null
+  not_measured: зависит от цикла обучения, в сеансе паспорта не воспроизводится — берётся из режима 1 (flight_logs.*.useful_flight_share,
+    sim-time) и переводится в настенное через time_base.rtf
+reset:
+  attempts:
+    value: 3
+    unit: шт
+    method: подано episode_reset
+    source: живой стенд, мир v5_p0_straight, headed
+  succeeded:
+    value: 3
+    unit: шт
+    method: пришёл episode_ready(true)
+    source: живой стенд, мир v5_p0_straight, headed
+  phases:
+    disarm:
+      sim:
+        value: 1.624
+        unit: с (sim)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+        n: 3
+      wall:
+        value: 1.77494
+        unit: с (wall)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+    ground_settle:
+      sim:
+        value: 2.328
+        unit: с (sim)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+        n: 3
+      wall:
+        value: 2.55532
+        unit: с (wall)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+    set_mode:
+      sim:
+        value: 0.501
+        unit: с (sim)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+        n: 3
+      wall:
+        value: 0.565116
+        unit: с (wall)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+    settle_arm:
+      sim:
+        value: 9.0
+        unit: с (sim)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+        n: 3
+      wall:
+        value: 9.68135
+        unit: с (wall)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+    climb:
+      sim:
+        value: 4.502
+        unit: с (sim)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+        n: 3
+      wall:
+        value: 4.72051
+        unit: с (wall)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+    hover_stab:
+      sim:
+        value: 3.502
+        unit: с (sim)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+        n: 3
+      wall:
+        value: 3.53607
+        unit: с (wall)
+        method: интервал между соседними сообщениями /krot/reset_phase; медиана по сбросам
+        source: живой стенд, мир v5_p0_straight, headed
+  total_sim:
+    value: 21.46
+    unit: с (sim)
+    method: от фазы disarm до idle, медиана
+    source: живой стенд, мир v5_p0_straight, headed
+    n: 3
+  total_wall:
+    value: 22.917
+    unit: с (wall)
+    method: от фазы disarm до idle, медиана
+    source: живой стенд, мир v5_p0_straight, headed
+time_base:
+  rtf:
+    value: 0.990935
+    unit: sim-с / wall-с
+    method: прирост /clock за пассивное окно 20 с / настенное время
+    source: живой стенд, мир v5_p0_straight, headed
+  clock_period_sim:
+    value: 0.001
+    unit: с (sim)
+    method: медианный шаг /clock (разрешение sim-времени в ROS)
+    source: живой стенд, мир v5_p0_straight, headed
+  clock_rate_wall:
+    value: 990.985
+    unit: Гц (wall)
+    method: сообщений /clock в настенную секунду
+    source: живой стенд, мир v5_p0_straight, headed
+  physics_step:
+    value: 0.001
+    unit: с
+    method: 'gz /world/<w>/stats: step_size'
+    source: живой стенд, мир v5_p0_straight, headed
+  rtf_gz_stats:
+    value: 0.990789
+    unit: sim-с / wall-с
+    method: 'gz /world/<w>/stats: Δsim_time/Δreal_time за пассивное окно'
+    source: живой стенд, мир v5_p0_straight, headed
+topics:
+  krot_tof_ring_stamped:
+    rate_sim:
+      value: 20.0
+      unit: Гц (sim)
+      method: 396 сообщений /krot/tof_ring_stamped за пассивное окно; 1/медиана интервала по /clock в момент приёма
+      source: живой стенд, мир v5_p0_straight, headed
+    rate_wall:
+      value: 19.9215
+      unit: Гц (wall)
+      method: 396 сообщений /krot/tof_ring_stamped за пассивное окно; 1/медиана интервала по настенным часам
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_p95:
+      value: 0.052
+      unit: с (sim)
+      method: 396 сообщений /krot/tof_ring_stamped за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_max:
+      value: 0.054
+      unit: с (sim)
+      method: 396 сообщений /krot/tof_ring_stamped за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    age_median:
+      value: 0.0745
+      unit: с (sim)
+      method: 396 сообщений /krot/tof_ring_stamped за пассивное окно; возраст = /clock при приёме − header.stamp
+        (время измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_p95:
+      value: 0.102
+      unit: с (sim)
+      method: 396 сообщений /krot/tof_ring_stamped за пассивное окно; возраст = /clock при приёме − header.stamp
+        (время измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_max:
+      value: 0.102
+      unit: с (sim)
+      method: 396 сообщений /krot/tof_ring_stamped за пассивное окно; возраст = /clock при приёме − header.stamp
+        (время измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+  krot_wall_gt_stamped:
+    rate_sim:
+      value: 20.0
+      unit: Гц (sim)
+      method: 396 сообщений /krot/wall_gt_stamped за пассивное окно; 1/медиана интервала по /clock в момент приёма
+      source: живой стенд, мир v5_p0_straight, headed
+    rate_wall:
+      value: 19.9189
+      unit: Гц (wall)
+      method: 396 сообщений /krot/wall_gt_stamped за пассивное окно; 1/медиана интервала по настенным часам
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_p95:
+      value: 0.051
+      unit: с (sim)
+      method: 396 сообщений /krot/wall_gt_stamped за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_max:
+      value: 0.054
+      unit: с (sim)
+      method: 396 сообщений /krot/wall_gt_stamped за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    age_median:
+      value: 0.0095
+      unit: с (sim)
+      method: 396 сообщений /krot/wall_gt_stamped за пассивное окно; возраст = /clock при приёме − header.stamp
+        (время измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_p95:
+      value: 0.017
+      unit: с (sim)
+      method: 396 сообщений /krot/wall_gt_stamped за пассивное окно; возраст = /clock при приёме − header.stamp
+        (время измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_max:
+      value: 0.018
+      unit: с (sim)
+      method: 396 сообщений /krot/wall_gt_stamped за пассивное окно; возраст = /clock при приёме − header.stamp
+        (время измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+  drone_vl53l0x_ch0:
+    rate_sim:
+      value: 10.0
+      unit: Гц (sim)
+      method: 198 сообщений /drone/vl53l0x/ch0 за пассивное окно; 1/медиана интервала по /clock в момент приёма
+      source: живой стенд, мир v5_p0_straight, headed
+    rate_wall:
+      value: 9.91118
+      unit: Гц (wall)
+      method: 198 сообщений /drone/vl53l0x/ch0 за пассивное окно; 1/медиана интервала по настенным часам
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_p95:
+      value: 0.104
+      unit: с (sim)
+      method: 198 сообщений /drone/vl53l0x/ch0 за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_max:
+      value: 0.106
+      unit: с (sim)
+      method: 198 сообщений /drone/vl53l0x/ch0 за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    age_median:
+      value: 0.004
+      unit: с (sim)
+      method: 198 сообщений /drone/vl53l0x/ch0 за пассивное окно; возраст = /clock при приёме − header.stamp (время
+        измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_p95:
+      value: 0.008
+      unit: с (sim)
+      method: 198 сообщений /drone/vl53l0x/ch0 за пассивное окно; возраст = /clock при приёме − header.stamp (время
+        измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_max:
+      value: 0.01
+      unit: с (sim)
+      method: 198 сообщений /drone/vl53l0x/ch0 за пассивное окно; возраст = /clock при приёме − header.stamp (время
+        измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+  mavros_setpoint_raw_local:
+    rate_sim:
+      value: 20.0
+      unit: Гц (sim)
+      method: 396 сообщений /mavros/setpoint_raw/local за пассивное окно; 1/медиана интервала по /clock в момент
+        приёма
+      source: живой стенд, мир v5_p0_straight, headed
+    rate_wall:
+      value: 19.9319
+      unit: Гц (wall)
+      method: 396 сообщений /mavros/setpoint_raw/local за пассивное окно; 1/медиана интервала по настенным часам
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_p95:
+      value: 0.051
+      unit: с (sim)
+      method: 396 сообщений /mavros/setpoint_raw/local за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_max:
+      value: 0.055
+      unit: с (sim)
+      method: 396 сообщений /mavros/setpoint_raw/local за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    age_median:
+      value: 0.0
+      unit: с (sim)
+      method: 396 сообщений /mavros/setpoint_raw/local за пассивное окно; возраст = /clock при приёме − header.stamp
+        (время измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_p95:
+      value: 0.001
+      unit: с (sim)
+      method: 396 сообщений /mavros/setpoint_raw/local за пассивное окно; возраст = /clock при приёме − header.stamp
+        (время измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_max:
+      value: 0.002
+      unit: с (sim)
+      method: 396 сообщений /mavros/setpoint_raw/local за пассивное окно; возраст = /clock при приёме − header.stamp
+        (время измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+  krot_tof_ring:
+    rate_sim:
+      value: 20.0
+      unit: Гц (sim)
+      method: 396 сообщений /krot/tof_ring за пассивное окно; 1/медиана интервала по /clock в момент приёма
+      source: живой стенд, мир v5_p0_straight, headed
+    rate_wall:
+      value: 19.9038
+      unit: Гц (wall)
+      method: 396 сообщений /krot/tof_ring за пассивное окно; 1/медиана интервала по настенным часам
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_p95:
+      value: 0.051
+      unit: с (sim)
+      method: 396 сообщений /krot/tof_ring за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_max:
+      value: 0.053
+      unit: с (sim)
+      method: 396 сообщений /krot/tof_ring за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+  krot_wall_gt:
+    rate_sim:
+      value: 20.0
+      unit: Гц (sim)
+      method: 396 сообщений /krot/wall_gt за пассивное окно; 1/медиана интервала по /clock в момент приёма
+      source: живой стенд, мир v5_p0_straight, headed
+    rate_wall:
+      value: 19.9099
+      unit: Гц (wall)
+      method: 396 сообщений /krot/wall_gt за пассивное окно; 1/медиана интервала по настенным часам
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_p95:
+      value: 0.051
+      unit: с (sim)
+      method: 396 сообщений /krot/wall_gt за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_max:
+      value: 0.054
+      unit: с (sim)
+      method: 396 сообщений /krot/wall_gt за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+  mavros_local_position_odom:
+    rate_sim:
+      value: 10.0
+      unit: Гц (sim)
+      method: 198 сообщений /mavros/local_position/odom за пассивное окно; 1/медиана интервала по /clock в момент
+        приёма
+      source: живой стенд, мир v5_p0_straight, headed
+    rate_wall:
+      value: 9.97645
+      unit: Гц (wall)
+      method: 198 сообщений /mavros/local_position/odom за пассивное окно; 1/медиана интервала по настенным часам
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_p95:
+      value: 0.107
+      unit: с (sim)
+      method: 198 сообщений /mavros/local_position/odom за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_max:
+      value: 0.108
+      unit: с (sim)
+      method: 198 сообщений /mavros/local_position/odom за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+  gz_dynamic_pose:
+    rate_sim:
+      value: 58.8235
+      unit: Гц (sim)
+      method: 1167 сообщений gz dynamic_pose за пассивное окно; 1/медиана интервала по /clock в момент приёма
+      source: живой стенд, мир v5_p0_straight, headed
+    rate_wall:
+      value: 58.5283
+      unit: Гц (wall)
+      method: 1167 сообщений gz dynamic_pose за пассивное окно; 1/медиана интервала по настенным часам
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_p95:
+      value: 0.019
+      unit: с (sim)
+      method: 1167 сообщений gz dynamic_pose за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    period_sim_max:
+      value: 0.023
+      unit: с (sim)
+      method: 1167 сообщений gz dynamic_pose за пассивное окно
+      source: живой стенд, мир v5_p0_straight, headed
+    age_median:
+      value: 0.0
+      unit: с (sim)
+      method: 1167 сообщений gz dynamic_pose за пассивное окно; возраст = /clock при приёме − header.stamp (время
+        измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_p95:
+      value: 0.002
+      unit: с (sim)
+      method: 1167 сообщений gz dynamic_pose за пассивное окно; возраст = /clock при приёме − header.stamp (время
+        измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+    age_max:
+      value: 0.006
+      unit: с (sim)
+      method: 1167 сообщений gz dynamic_pose за пассивное окно; возраст = /clock при приёме − header.stamp (время
+        измерения); разрешение = период /clock
+      source: живой стенд, мир v5_p0_straight, headed
+steps:
+  velocity_x:
+    count:
+      value: 3
+      unit: шт
+      method: число ступенек
+      source: живой стенд, мир v5_p0_straight, headed
+    amplitude:
+      value: 0.3
+      unit: м/с
+      method: величина команды
+      source: живой стенд, мир v5_p0_straight, headed
+    t10:
+      value: 0.32
+      unit: с (sim)
+      method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 10% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    t50:
+      value: 0.56
+      unit: с (sim)
+      method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 50% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    t90:
+      value: 0.9
+      unit: с (sim)
+      method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 90% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    steady_gain:
+      value: 0.950246
+      unit: доля команды
+      method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); среднее за последние 0.5 с ступеньки / команда'
+      source: живой стенд, мир v5_p0_straight, headed
+    peak_ratio:
+      value: 1.07196
+      unit: доля команды
+      method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); максимум / команда (>1 = перерегулирование)'
+      source: живой стенд, мир v5_p0_straight, headed
+    model:
+      fopdt:
+        total_lag:
+          value: 0.590424
+          unit: с
+          method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК;
+            L+τ (устойчивее к обмену между L и τ, чем каждое по отдельности)'
+          source: живой стенд, мир v5_p0_straight, headed
+        delay:
+          value: 0.32
+          unit: с
+          method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+          resolution_s: 0.02
+        time_constant:
+          value: 0.270424
+          unit: с
+          method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+        gain:
+          value: 1.02946
+          unit: (м/с)/(м/с)
+          method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_rms:
+          value: 0.0193205
+          unit: (м
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_r2:
+          value: 0.991669
+          unit: —
+          method: доля объяснённой дисперсии
+          source: живой стенд, мир v5_p0_straight, headed
+        samples:
+          value: 527
+          unit: точек
+          method: число точек подгонки
+          source: живой стенд, мир v5_p0_straight, headed
+      sopdt:
+        delay:
+          value: 0.12
+          unit: с
+          method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+          resolution_s: 0.04
+        natural_freq:
+          value: 3.24729
+          unit: рад/с
+          method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        damping:
+          value: 0.6
+          unit: —
+          method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        gain:
+          value: 0.980496
+          unit: (м/с)/(м/с)
+          method: 'ступеньки скорость по x мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_rms:
+          value: 0.0140901
+          unit: (м
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headed
+  velocity_y:
+    count:
+      value: 3
+      unit: шт
+      method: число ступенек
+      source: живой стенд, мир v5_p0_straight, headed
+    amplitude:
+      value: 0.3
+      unit: м/с
+      method: величина команды
+      source: живой стенд, мир v5_p0_straight, headed
+    t10:
+      value: 0.34
+      unit: с (sim)
+      method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 10% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    t50:
+      value: 0.56
+      unit: с (sim)
+      method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 50% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    t90:
+      value: 0.86
+      unit: с (sim)
+      method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 90% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    steady_gain:
+      value: 0.953058
+      unit: доля команды
+      method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); среднее за последние 0.5 с ступеньки / команда'
+      source: живой стенд, мир v5_p0_straight, headed
+    peak_ratio:
+      value: 1.07686
+      unit: доля команды
+      method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); максимум / команда (>1 = перерегулирование)'
+      source: живой стенд, мир v5_p0_straight, headed
+    model:
+      fopdt:
+        total_lag:
+          value: 0.567198
+          unit: с
+          method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК;
+            L+τ (устойчивее к обмену между L и τ, чем каждое по отдельности)'
+          source: живой стенд, мир v5_p0_straight, headed
+        delay:
+          value: 0.32
+          unit: с
+          method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+          resolution_s: 0.02
+        time_constant:
+          value: 0.247198
+          unit: с
+          method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+        gain:
+          value: 1.03051
+          unit: (м/с)/(м/с)
+          method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_rms:
+          value: 0.0193657
+          unit: (м
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_r2:
+          value: 0.991801
+          unit: —
+          method: доля объяснённой дисперсии
+          source: живой стенд, мир v5_p0_straight, headed
+        samples:
+          value: 527
+          unit: точек
+          method: число точек подгонки
+          source: живой стенд, мир v5_p0_straight, headed
+      sopdt:
+        delay:
+          value: 0.12
+          unit: с
+          method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+          resolution_s: 0.04
+        natural_freq:
+          value: 3.24729
+          unit: рад/с
+          method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        damping:
+          value: 0.5
+          unit: —
+          method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        gain:
+          value: 0.961857
+          unit: (м/с)/(м/с)
+          method: 'ступеньки скорость по y мира: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_rms:
+          value: 0.0142108
+          unit: (м
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headed
+  yaw_rate:
+    count:
+      value: 3
+      unit: шт
+      method: число ступенек
+      source: живой стенд, мир v5_p0_straight, headed
+    amplitude:
+      value: 0.5
+      unit: рад/с
+      method: величина команды
+      source: живой стенд, мир v5_p0_straight, headed
+    t10:
+      value: 0.04
+      unit: с (sim)
+      method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 10% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    t50:
+      value: 0.1
+      unit: с (sim)
+      method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 50% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    t90:
+      value: 0.22
+      unit: с (sim)
+      method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 90% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    steady_gain:
+      value: 0.999971
+      unit: доля команды
+      method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); среднее за последние 0.5 с ступеньки / команда'
+      source: живой стенд, мир v5_p0_straight, headed
+    peak_ratio:
+      value: 1.02265
+      unit: доля команды
+      method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); максимум / команда (>1 = перерегулирование)'
+      source: живой стенд, мир v5_p0_straight, headed
+    model:
+      fopdt:
+        total_lag:
+          value: 0.0987538
+          unit: с
+          method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК;
+            L+τ (устойчивее к обмену между L и τ, чем каждое по отдельности)'
+          source: живой стенд, мир v5_p0_straight, headed
+        delay:
+          value: 0.04
+          unit: с
+          method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+          resolution_s: 0.02
+        time_constant:
+          value: 0.0587538
+          unit: с
+          method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+        gain:
+          value: 0.996261
+          unit: (рад/с)/(рад/с)
+          method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_rms:
+          value: 0.0169705
+          unit: (рад
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_r2:
+          value: 0.997992
+          unit: —
+          method: доля объяснённой дисперсии
+          source: живой стенд, мир v5_p0_straight, headed
+        samples:
+          value: 451
+          unit: точек
+          method: число точек подгонки
+          source: живой стенд, мир v5_p0_straight, headed
+      sopdt:
+        delay:
+          value: 0.0
+          unit: с
+          method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+          resolution_s: 0.04
+        natural_freq:
+          value: 21.0898
+          unit: рад/с
+          method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        damping:
+          value: 1.0
+          unit: —
+          method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        gain:
+          value: 0.996834
+          unit: (рад/с)/(рад/с)
+          method: 'ступеньки скорость рыскания: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+            — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по
+            /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_rms:
+          value: 0.0172359
+          unit: (рад
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headed
+  vertical_velocity:
+    count:
+      value: 3
+      unit: шт
+      method: число ступенек
+      source: живой стенд, мир v5_p0_straight, headed
+    amplitude:
+      value: 0.3
+      unit: м/с
+      method: величина команды
+      source: живой стенд, мир v5_p0_straight, headed
+    t10:
+      value: 0.16
+      unit: с (sim)
+      method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 10% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    t50:
+      value: 0.3
+      unit: с (sim)
+      method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 50% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    t90:
+      value: 0.54
+      unit: с (sim)
+      method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); до 90% команды, медиана'
+      source: живой стенд, мир v5_p0_straight, headed
+      n: 3
+    steady_gain:
+      value: 0.998963
+      unit: доля команды
+      method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); среднее за последние 0.5 с ступеньки / команда'
+      source: живой стенд, мир v5_p0_straight, headed
+    peak_ratio:
+      value: 1.02001
+      unit: доля команды
+      method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт), отклик
+        — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки по /clock
+        (включает доставку ROS→MAVROS→AP); максимум / команда (>1 = перерегулирование)'
+      source: живой стенд, мир v5_p0_straight, headed
+    model:
+      fopdt:
+        total_lag:
+          value: 0.348818
+          unit: с
+          method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт),
+            отклик — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки
+            по /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК;
+            L+τ (устойчивее к обмену между L и τ, чем каждое по отдельности)'
+          source: живой стенд, мир v5_p0_straight, headed
+        delay:
+          value: 0.16
+          unit: с
+          method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт),
+            отклик — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки
+            по /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+          resolution_s: 0.02
+        time_constant:
+          value: 0.188818
+          unit: с
+          method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт),
+            отклик — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки
+            по /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+        gain:
+          value: 1.01784
+          unit: (м/с)/(м/с)
+          method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт),
+            отклик — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки
+            по /clock (включает доставку ROS→MAVROS→AP); модель задержка+1-й порядок, сетка L шаг 20 мс, K по МНК'
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_rms:
+          value: 0.0153265
+          unit: (м
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_r2:
+          value: 0.993675
+          unit: —
+          method: доля объяснённой дисперсии
+          source: живой стенд, мир v5_p0_straight, headed
+        samples:
+          value: 375
+          unit: точек
+          method: число точек подгонки
+          source: живой стенд, мир v5_p0_straight, headed
+      sopdt:
+        delay:
+          value: 0.04
+          unit: с
+          method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт),
+            отклик — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки
+            по /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+          resolution_s: 0.04
+        natural_freq:
+          value: 5.40911
+          unit: рад/с
+          method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт),
+            отклик — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки
+            по /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        damping:
+          value: 0.7
+          unit: —
+          method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт),
+            отклик — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки
+            по /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        gain:
+          value: 0.980376
+          unit: (м/с)/(м/с)
+          method: 'ступеньки вертикальная скорость: команда PositionTarget 20 Гц напрямую в MAVROS (mux закрыт),
+            отклик — производная истинной позы Gazebo (сетка 20 мс, сглаживание 60 мс); t от первой команды ступеньки
+            по /clock (включает доставку ROS→MAVROS→AP); модель задержка+2-й порядок, сетка L шаг 40 мс'
+          source: живой стенд, мир v5_p0_straight, headed
+        fit_rms:
+          value: 0.0143703
+          unit: (м
+          method: rms остатка модели
+          source: живой стенд, мир v5_p0_straight, headed

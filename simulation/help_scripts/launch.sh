@@ -472,8 +472,10 @@ export GZ_PARTITION='$GZ_PARTITION'
 export ROS_DOMAIN_ID='$ROS_DOMAIN_ID'
 export DEFAULT_WORLD='$WORLD'
 if [[ -f install/setup.bash ]]; then source install/setup.bash; fi
+# --no-daemon: кэш ros2-демона от ПРЕДЫДУЩЕГО стенда отдаёт /mavros/state мгновенно
+# (поймано паспортом стенда 2026-12-02) — тогда мосты стартуют раньше автопилота.
 echo "[krot] жду /mavros/state …"
-for _i in \$(seq 1 90); do ros2 topic list 2>/dev/null | grep -q '^/mavros/state\$' && break; sleep 2; done
+for _i in \$(seq 1 90); do ros2 topic list --no-daemon 2>/dev/null | grep -q '^/mavros/state\$' && break; sleep 2; done
 echo "[krot] krot_bridges world=$WORLD run_id=${KROT_RUN_ID:-<auto>} hold_alt=${KROT_HOLD_ALT:-1.0}"
 exec ros2 launch drone_sim krot_bridges.launch.py $kargs
 EOF
