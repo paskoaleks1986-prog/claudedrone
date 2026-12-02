@@ -3,11 +3,21 @@
 Запускать ПОВЕРХ launch.sh (gz+SITL+mavros+gz_bridge уже подняты). Поднимает:
     tof_ring_node     — /drone/vl53l0x/ch0..5 → /krot/tof_ring (obs-фид RL)
                         + /krot/tof_ring_raw (физ. 2.0м, картограф/GUI — TASK-097)
-    wall_gt_node      — поза(odom)+arena → /krot/wall_gt (privileged GT критик+reward)
+    wall_gt_node      — поза(gz-истина | odom)+arena → /krot/wall_gt (privileged GT критик+reward)
     yaw_slave_node    — wall_gt t̂ → /krot/yaw_cmd (нос слейв)
     vel_setpoint_mux  — /krot/cmd_vel_world(RL)+yaw → /mavros/setpoint_raw/local
     contacts_bridge   — gz /drone/crash_contacts → ROS (crash-ring, TASK-099)
     collision_node    — contacts → /krot/collision Bool (краш-детект обучения)
+
+WORM1 B1-6:
+    use_sim_time:=true (default) — ВСЕ узлы krot считают время по /clock (таймаут команды
+        mux 0.2с, таймеры reset_node, устаревание ToF) → верно при RTF ≠ 1.
+        false = прежние настенные часы (только отладка).
+    gt_source:=gz (default) — wall_gt считает по ИСТИННОЙ позе Gazebo (ground truth для
+        записи/reward); gt_source:=odom — прежний источник (EKF-одометрия, НЕ GT).
+    tof_seed:=N — seed шума ToF (≥0 воспроизводимо; −1 энтропия ОС).
+    Новые топики с метками времени: /krot/tof_ring_stamped, /krot/tof_ring_stale,
+        /krot/wall_gt_stamped (старые /krot/* без изменений).
 
 Arena-дескриптор резолвится по DEFAULT_WORLD (или аргумент arena:=<path>).
 ⚠ GZ_PARTITION обязан совпадать со стеком (launch.sh ставит его из .env_simulation,
@@ -75,6 +85,21 @@ def generate_launch_description():
     train_log_arg = DeclareLaunchArgument(
         'train_log', default_value='',
         description='путь к логам обучения rl-lab этого рана → index.jsonl (связка с интерфейсом)')
+    sim_time_arg = DeclareLaunchArgument(
+        'use_sim_time', default_value='true',
+        description='true=все узлы krot на времени симуляции (/clock) — таймауты и таймеры '
+                    'верны при RTF≠1 (B1-6 п.2). false=настенные часы (прежнее, отладка).')
+    gt_source_arg = DeclareLaunchArgument(
+        'gt_source', default_value='gz',
+        description='источник позы wall_gt: gz=истинная поза Gazebo (ground truth, основной '
+                    'для записи/reward); odom=EKF-одометрия MAVROS (НЕ ground truth).')
+    tof_seed_arg = DeclareLaunchArgument(
+        'tof_seed', default_value='-1',
+        description='seed шума ToF: ≥0 воспроизводимо, -1 энтропия ОС')
+    sim_time = {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
+                                               value_type=bool)}
+    gt_source = LaunchConfiguration('gt_source')
+    tof_seed = LaunchConfiguration('tof_seed')
     record = LaunchConfiguration('record')
     run_id = LaunchConfiguration('run_id')
     model = LaunchConfiguration('model')
@@ -89,32 +114,42 @@ def generate_launch_description():
     return LaunchDescription([
         arena_arg, follow_dir_arg, hold_alt_arg, latch_alt_arg, tof_noise_arg, tof_pdrop_arg,
         record_arg, run_id_arg, model_arg, train_log_arg,
+        sim_time_arg, gt_source_arg, tof_seed_arg,
         Node(package='drone_sim', executable='tof_ring_node',
              name='tof_ring_node', output='screen',
-             parameters=[{'noise_sigma_frac': ParameterValue(tof_noise, value_type=float),
-                          'p_dropout': ParameterValue(tof_pdrop, value_type=float)}]),
+             parameters=[sim_time,
+                         {'noise_sigma_frac': ParameterValue(tof_noise, value_type=float),
+                          'p_dropout': ParameterValue(tof_pdrop, value_type=float),
+                          'seed': ParameterValue(tof_seed, value_type=int)}]),
         Node(package='drone_sim', executable='wall_gt_node',
              name='wall_gt_node', output='screen',
-             parameters=[{'arena': arena}]),
+             parameters=[sim_time,
+                         {'arena': arena,
+                          'pose_source': ParameterValue(gt_source, value_type=str),
+                          'world': world}]),
         Node(package='drone_sim', executable='yaw_slave_node',
              name='yaw_slave_node', output='screen',
-             parameters=[{'follow_dir': ParameterValue(follow_dir, value_type=int)}]),
+             parameters=[sim_time,
+                         {'follow_dir': ParameterValue(follow_dir, value_type=int)}]),
         Node(package='drone_sim', executable='vel_setpoint_mux',
              name='vel_setpoint_mux', output='screen',
-             parameters=[{'hold_alt': ParameterValue(hold_alt, value_type=float),
+             parameters=[sim_time,
+                         {'hold_alt': ParameterValue(hold_alt, value_type=float),
                           'latch_alt_from_odom': ParameterValue(latch_alt, value_type=bool)}]),
         # crash-детект (TASK-099): gz contact-sensor → ROS → /krot/collision
         Node(package='ros_gz_bridge', executable='parameter_bridge',
              name='crash_contacts_bridge', output='screen',
              arguments=['/drone/crash_contacts@ros_gz_interfaces/msg/Contacts[gz.msgs.Contacts']),
         Node(package='drone_sim', executable='collision_node',
-             name='collision_node', output='screen', respawn=True, respawn_delay=2.0),
+             name='collision_node', output='screen', respawn=True, respawn_delay=2.0,
+             parameters=[sim_time]),
         # reset эпизода (TASK-100): /krot/episode_reset → переспавн+взлёт → /krot/episode_ready
         # respawn — страховка автономного трейна: упавший reset_node поднимается сам
         # (живой-но-глухой случай закрыт discovery на loopback + gz CLI killpg)
         Node(package='drone_sim', executable='reset_node',
              name='reset_node', output='screen', respawn=True, respawn_delay=2.0,
-             parameters=[{'world': os.environ.get('DEFAULT_WORLD', ''),
+             parameters=[sim_time,
+                         {'world': os.environ.get('DEFAULT_WORLD', ''),
                           'hold_alt_m': ParameterValue(hold_alt, value_type=float)}]),
         # полётные логи (TASK-104): gt/odom/cmd/tof/events per эпизод, t = sim-time
         # (/clock бриджится базовым стеком drone.launch; топики /krot/* без header —
@@ -122,8 +157,8 @@ def generate_launch_description():
         Node(package='drone_sim', executable='flight_recorder',
              name='flight_recorder', output='screen',
              condition=IfCondition(record),
-             parameters=[{'use_sim_time': True,
-                          'world': os.environ.get('DEFAULT_WORLD', ''),
+             parameters=[sim_time,
+                         {'world': os.environ.get('DEFAULT_WORLD', ''),
                           'run_id': ParameterValue(run_id, value_type=str),
                           'model': ParameterValue(model, value_type=str),
                           'train_log': ParameterValue(train_log, value_type=str),

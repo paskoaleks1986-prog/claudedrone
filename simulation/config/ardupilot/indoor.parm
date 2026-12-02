@@ -1,4 +1,9 @@
-# Claude Drone indoor params (no GPS).
+# Claude Drone indoor SITL params. GPS IS ON here (SITL fake GPS):
+# GPS1_TYPE 1 + SIM_GPS1_ENABLE 1, EKF position source = GPS.
+# This is NOT a no-GPS profile (old header said "no GPS" - it was wrong).
+# The no-GPS profile is a separate file (WORM1 B1-9, launch.sh --worm).
+# Effective params of every stand start are dumped next to the launch
+# logs: LOG_DIR/<session>-ap-params.parm (help_scripts/dump_ap_params.py).
 # IMPORTANT: ASCII only, lines <80 chars. Long lines or Cyrillic break the
 # ArduPilot defaults parser (100-byte fgets buffer + line[0]=='#' comment
 # check) -> tail of long line parsed as bogus param name -> done_all_default

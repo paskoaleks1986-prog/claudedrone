@@ -79,6 +79,7 @@ Presets:
   --krot-train    = --full --mavros --no-safety-guard + панель krot (krot_bridges:
                   tof/wall_gt/mux/collision/reset + flight_recorder; run_id из env
                   KROT_RUN_ID=<sprint>/<model>/<session>) — тренинг-профиль v5-krot.
+                  scan_points в этом профиле ВЫКЛ (вернуть: KROT_SCAN_POINTS=1).
                   Окно Gazebo: БЕЗ --headless (headed), обучение: с --headless.
                   (G-0018: safety_guard стримит avoidance 50Гц у стены 0.3-0.5м —
                   штатной зоны wall-follow — срывает NAV_TAKEOFF reset-цикла и
@@ -380,6 +381,9 @@ cmd_ros() {
     # v5-krot: autoscan-нода срезана (stage-1 пилот) — drone.launch.py больше НЕ
     # объявляет autoscan:=; флаги --autoscan/--no-autoscan = deprecated no-op.
     if (( NO_SAFETY_GUARD )); then extra_args+=" safety_guard:=false"; fi
+    # WORM1 B1-6 п.6: в тренинг-профиле scan_points (точки веера для GUI) не нужен —
+    # выключен. Вернуть для headed-демо: KROT_SCAN_POINTS=1.
+    if (( KROT )) && [[ "${KROT_SCAN_POINTS:-0}" != "1" ]]; then extra_args+=" scan_points:=false"; fi
     cat <<EOF
 cd '$WS_DIR'
 source '$ROS_SETUP'
@@ -437,6 +441,18 @@ export ROS_DOMAIN_ID='$ROS_DOMAIN_ID'
 if [[ -f install/setup.bash ]]; then source install/setup.bash; fi
 echo "[auto] ros2 run $LAUNCH_PKG $node domain=$ROS_DOMAIN_ID"
 exec ros2 run '$LAUNCH_PKG' '$node'
+EOF
+}
+
+cmd_apparams() {
+    # WORM1 B1-6 п.8: полный дамп ДЕЙСТВУЮЩИХ параметров ArduPilot на каждый старт
+    # стенда — рядом с логами запуска ($LOG_DIR). Отдельный порт SITL SERIAL1
+    # (5762+10·I), MAVProxy/MAVROS не задевает. Панель завершается сама.
+    cat <<EOF
+mkdir -p '$LOG_DIR'
+echo "[apparams] жду SITL (instance=$SITL_INSTANCE) → $LOG_DIR/${SESSION}-ap-params.parm"
+python3 '$SCRIPT_DIR/dump_ap_params.py' --instance $SITL_INSTANCE --session '$SESSION' --out-dir '$LOG_DIR' --source-parm '$PARAMS' 2>&1 | tee -a '$LOG_DIR/${SESSION}-apparams.log'
+sleep 30
 EOF
 }
 
@@ -642,6 +658,7 @@ PANES=()
 [[ -n "$AUTO_NODE" ]] && PANES+=("auto|$(cmd_auto "$AUTO_NODE")")
 (( TELEOP ))      && PANES+=("teleop|$(cmd_auto teleop)")
 (( KROT ))        && PANES+=("krot|$(cmd_krot)")
+(( WANT_SITL ))   && PANES+=("apparams|$(cmd_apparams)")
 
 FIRST_NAME="${PANES[0]%%|*}"
 FIRST_BODY="${PANES[0]#*|}"
