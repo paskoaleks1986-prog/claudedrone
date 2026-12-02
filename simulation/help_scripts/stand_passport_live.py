@@ -97,6 +97,11 @@ class Probe:
         self.gate_pub = n.create_publisher(Bool, "/krot/mux_gate", 10)
         self.sp_pub = n.create_publisher(PositionTarget, "/mavros/setpoint_raw/local", 10)
         self.att_pub = n.create_publisher(AttitudeTarget, "/mavros/setpoint_raw/attitude", 10)
+        from mavros_msgs.srv import CommandBool, CommandLong, SetMode
+        self.SetMode, self.CommandBool, self.CommandLong = SetMode, CommandBool, CommandLong
+        self.cmd_srv = n.create_client(CommandLong, "/mavros/cmd/command")
+        self.mode_srv = n.create_client(SetMode, "/mavros/set_mode")
+        self.arm_srv = n.create_client(CommandBool, "/mavros/cmd/arming")
 
         from gz.msgs10.pose_v_pb2 import Pose_V
         from gz.msgs10.world_stats_pb2 import WorldStatistics
@@ -178,8 +183,8 @@ class Probe:
         self.sp_pub.publish(m)
 
     def send_att(self, roll: float, pitch: float, yaw: float, thrust: float = 0.5) -> None:
-        """Команда наклона (рад, кадр тела ROS FLU / мир ENU). thrust 0.5 = в GUIDED ArduCopter
-        нулевая вертикальная скорость (тяга трактуется как climb rate, GUID_OPTIONS по умолчанию)."""
+        """Команда наклона (рад, кадр тела ROS FLU / мир ENU) и поле thrust. При GUID_OPTIONS 0
+        thrust — скорость набора (0.5 = ноль); при GUID_OPTIONS 8 (профиль worm) — тяга 0…1."""
         AT = self.AT
         m = AT()
         ns = self.sim_ns
@@ -193,6 +198,39 @@ class Probe:
         m.orientation.z = cr * cp * sy - sr * spi * cy
         m.thrust = thrust
         self.att_pub.publish(m)
+
+    def set_mode(self, mode: str, timeout: float = 20.0) -> bool:
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if self.state.mode == mode:
+                return True
+            if self.mode_srv.service_is_ready():
+                self.mode_srv.call_async(self.SetMode.Request(custom_mode=mode))
+            time.sleep(1.0)
+        return self.state.mode == mode
+
+    def arm(self, value: bool, timeout: float = 20.0) -> bool:
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if bool(self.state.armed) == value:
+                return True
+            if self.arm_srv.service_is_ready():
+                self.arm_srv.call_async(self.CommandBool.Request(value=value))
+            time.sleep(1.0)
+        return bool(self.state.armed) == value
+
+    def truth_vel(self, window: float = 0.1):
+        """Истинная скорость (vx, vy, vz) по последним позам Gazebo за окно, с."""
+        with self.lock:
+            tr = self.truth[-12:]
+        if len(tr) < 3:
+            return 0.0, 0.0, 0.0
+        b = tr[-1]
+        a = next((q for q in tr if b[0] - q[0] <= window), tr[0])
+        dt_ = b[0] - a[0]
+        if dt_ <= 1e-6:
+            return 0.0, 0.0, 0.0
+        return (b[1] - a[1]) / dt_, (b[2] - a[2]) / dt_, (b[3] - a[3]) / dt_
 
     def reset(self, x: float, y: float, yaw: float, timeout_wall: float = 240.0) -> bool:
         end = time.monotonic() + 15.0                 # discovery: reset_node должен нас увидеть
@@ -346,6 +384,13 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--no-steps", action="store_true", help="только пассивные замеры и сбросы")
     ap.add_argument("--tilt-only", action="store_true",
                     help="только ступеньки наклона (дописать в существующий passport.yaml в --out)")
+    ap.add_argument("--worm", action="store_true",
+                    help="профиль без GPS (launch.sh --worm): GUIDED_NOGPS, взлёт тягой, тяга "
+                         "висения, отклик по тяге, наклон; без сбросов reset_node")
+    ap.add_argument("--thrust-step", type=float, default=0.05)
+    ap.add_argument("--worm-shift", default="-1.5,0.5",
+                    help="dx,dy (м, мир): после взлёта отойти от места спавна на свободное место — "
+                         "дублеты наклона сносят дрон на ~0.5 м, у стены это столкновение")
     ap.add_argument("--tilt-deg", type=float, default=5.0)
     ap.add_argument("--tilt-s", type=float, default=1.0, help="длительность полуволны дублета, с")
     ap.add_argument("--startup-s", type=float, default=None,
@@ -385,6 +430,15 @@ def main(argv: list[str]) -> int:
                   file=sys.stderr)
             return 1
 
+        if a.worm:
+            passport["worm"] = run_worm(p, a, src, out)
+            (out / "passport.yaml").write_text(yaml.safe_dump(passport, allow_unicode=True,
+                                                              sort_keys=False, width=110))
+            sp.write_md(passport, out / "passport.md", [
+                "python3 help_scripts/stand_passport.py live " + " ".join(argv),
+                "python3 help_scripts/stand_passport.py --diff <старый> <новый> --threshold 0.10"])
+            print(f"[live] ✅ {out}/passport.yaml, passport.md")
+            return 0
         if a.tilt_only:
             if not p.reset(sx, sy, syaw):
                 print("[live] ❌ сброс не удался", file=sys.stderr)
@@ -554,6 +608,253 @@ def run_steps(p: Probe, a, src: str, out: Path) -> dict:
     return res
 
 
+G = 9.80665
+
+
+class WormHover:
+    """Измерительный контур удержания в профиле БЕЗ GPS: высота и место держатся по ИСТИННОЙ
+    позе Gazebo (это стенд-измеритель, не пилот: пилоту истина запрещена, R3). Команды —
+    AttitudeTarget: наклон + тяга 0…1 (GUID_OPTIONS 8)."""
+
+    def __init__(self, p: Probe, z_ref: float, thrust0: float = 0.30) -> None:
+        self.p, self.z_ref = p, z_ref
+        self.th_i = thrust0                       # интегратор = текущая оценка тяги висения
+        pose = p.pose()
+        self.x_ref, self.y_ref, self.yaw_ref = pose[1], pose[2], pose[4]
+        self.thrust_override: float | None = None
+        self.tilt_override: tuple[float, float] | None = None
+        self.hold_xy = True
+        self.last_thrust = thrust0
+        self.log: list[tuple[float, float, float, float]] = []   # sim_t, thrust, roll, pitch
+        self.crashed = False
+
+    def tick(self) -> None:
+        p = self.p
+        t, x, y, z, yaw = p.pose()[:5]
+        roll_t, pitch_t = p.pose()[5], p.pose()[6]
+        if abs(roll_t) > 0.6 or abs(pitch_t) > 0.6 or z < -0.5:
+            self.crashed = True                      # опрокинулся/упал: моторы в ноль
+            p.send_att(0.0, 0.0, self.yaw_ref, 0.0)
+            return
+        vx, vy, vz = p.truth_vel()
+        dt_ = 0.02
+        if self.thrust_override is None:
+            err = self.z_ref - z
+            self.th_i = min(0.6, max(0.15, self.th_i + 0.04 * err * dt_ * 5))
+            thrust = self.th_i + 0.25 * err - 0.12 * vz
+        else:
+            thrust = self.thrust_override
+        thrust = min(0.75, max(0.05, thrust))
+        if self.tilt_override is not None:
+            roll, pitch = self.tilt_override
+        elif self.hold_xy:
+            ax = 0.8 * (self.x_ref - x) - 1.2 * vx          # желаемое ускорение в мире
+            ay = 0.8 * (self.y_ref - y) - 1.2 * vy
+            c, s_ = math.cos(yaw), math.sin(yaw)
+            axb, ayb = ax * c + ay * s_, -ax * s_ + ay * c   # в кадр тела (x вперёд, y влево)
+            lim = math.radians(6.0)
+            pitch = max(-lim, min(lim, axb / G))             # FLU: +pitch = нос вниз = вперёд
+            roll = max(-lim, min(lim, -ayb / G))             # FLU: +roll = правый борт вниз
+        else:
+            roll = pitch = 0.0
+        self.last_thrust = thrust
+        self.log.append((p.sim_t(), thrust, roll, pitch))
+        p.send_att(roll, pitch, self.yaw_ref, thrust)
+
+
+def run_worm(p: Probe, a, src: str, out: Path) -> dict:
+    """Профиль без GPS: GUIDED_NOGPS → арм → взлёт тягой → тяга висения → ступеньки тяги →
+    дублеты наклона → посадка. Всё по истинной позе Gazebo."""
+    res: dict = {}
+    print("[live] worm: режим GUIDED_NOGPS, арм …", flush=True)
+    end = time.monotonic() + 60
+    while not p.state.connected and time.monotonic() < end:
+        time.sleep(0.5)
+    ok_mode = p.set_mode("GUIDED_NOGPS")
+    res["mode_guided_nogps"] = sp.num(int(ok_mode), "0/1", "MAVROS set_mode GUIDED_NOGPS принят "
+                                      "(по /mavros/state)", src)
+    if not ok_mode:
+        return res
+    z0 = p.pose()[3]
+    h = WormHover(p, z_ref=z0 + a.hold_alt - 0.2)
+    ok_arm = p.arm(True)
+    res["arm_without_position"] = sp.num(int(ok_arm), "0/1", "арм в GUIDED_NOGPS без GPS и без "
+                                         "оценки положения (ARMING_SKIPCHK 1)", src)
+    if not ok_arm:
+        return res
+    try:
+        t_to = p.sim_t()
+        p.wait_sim(8.0, tick=h.tick, period=0.02)             # взлёт и установление
+        z = p.pose()[3]
+        climbed = z - z0
+        res["takeoff_by_thrust"] = {
+            "climbed": sp.num(climbed, "м", "набор высоты за 8 с sim после арма командами тяги "
+                              "(контур высоты измерителя по истинной позе)", src),
+            "ok": sp.num(int(climbed > 0.5), "0/1", "взлетел (набор > 0.5 м)", src)}
+        if climbed <= 0.5:
+            return res
+        dx_, dy_ = (float(v) for v in a.worm_shift.split(","))
+        h.x_ref, h.y_ref = h.x_ref + dx_, h.y_ref + dy_       # отойти от стены на свободное место
+        p.wait_sim(8.0, tick=h.tick, period=0.02)
+        pose = p.pose()
+        off = math.hypot(pose[1] - h.x_ref, pose[2] - h.y_ref)
+        res["hold_position_error"] = sp.num(off, "м", "расстояние до заданной точки через 8 с после "
+                                            f"команды отойти на ({dx_}, {dy_}) м — удержание места "
+                                            "измерителем по истинной позе", src)
+        if off > 0.4:
+            res["aborted"] = sp.not_measured(f"дрон не вышел в точку замеров (ошибка {off:.2f} м) — "
+                                             f"ступеньки не снимались ({src})")
+            return res
+        tail = [r[1] for r in h.log if r[0] >= p.sim_t() - 2.0]
+        zs = [q[3] for q in p.truth if q[0] >= p.sim_t() - 2.0]
+        hover = float(np.mean(tail))
+        res["hover_thrust"] = {
+            "value": sp.num(hover, "доля 0–1", "средняя команда тяги (SET_ATTITUDE_TARGET.thrust, "
+                            "GUID_OPTIONS 8) за последние 2 с висения на постоянной высоте", src,
+                            n=len(tail)),
+            "thrust_std": sp.num(float(np.std(tail)), "доля 0–1", "СКО команды тяги за те же 2 с",
+                                 src),
+            "altitude_std": sp.num(float(np.std(zs)), "м", "СКО истинной высоты за те же 2 с", src)}
+
+        # ── ступеньки тяги ──
+        print("[live] worm: ступеньки тяги …", flush=True)
+        marks = []
+        for k in range(a.repeats * 2):
+            sign = 1.0 if k % 2 == 0 else -1.0
+            base = float(np.mean([r[1] for r in h.log if r[0] >= p.sim_t() - 1.0]))
+            h.thrust_override = base + sign * a.thrust_step
+            t0 = p.sim_t()
+            p.wait_sim(0.6, tick=h.tick, period=0.02)
+            t1 = p.sim_t()
+            h.thrust_override = None
+            marks.append((t0, t1, sign * a.thrust_step, base))
+            p.wait_sim(3.5, tick=h.tick, period=0.02)
+        with p.lock:
+            truth = np.array(p.truth)
+        res["thrust_step"] = thrust_entries(truth, marks, a, src, out)
+
+        # ── дублеты наклона ──
+        marks_t: dict[str, list] = {"roll": [], "pitch": []}
+        th = math.radians(a.tilt_deg)
+        for axis in ("roll", "pitch"):
+            print(f"[live] worm: наклон {axis} ±{a.tilt_deg:.0f}° …", flush=True)
+            for k in range(a.repeats):
+                sign = 1.0 if k % 2 == 0 else -1.0
+                ang = (sign * th, 0.0) if axis == "roll" else (0.0, sign * th)
+                t0 = p.sim_t()
+                h.tilt_override = ang
+                p.wait_sim(a.tilt_s, tick=h.tick, period=0.02)
+                t1 = p.sim_t()
+                h.tilt_override = (-ang[0], -ang[1])
+                p.wait_sim(a.tilt_s, tick=h.tick, period=0.02)
+                t2 = p.sim_t()
+                h.tilt_override = None
+                marks_t[axis].append((t0, t1, t2, sign * th))
+                p.wait_sim(4.0, tick=h.tick, period=0.02)
+        with p.lock:
+            truth = np.array(p.truth)
+        cmd = np.array(h.log)                                 # sim_t, thrust, roll, pitch
+        for axis, col, ccol in (("roll", 5, 2), ("pitch", 6, 3)):
+            resps = []
+            for t0, t1, t2, amp in marks_t[axis]:
+                m = (truth[:, 0] >= t0 - 0.7) & (truth[:, 0] <= t2 + 0.1)
+                tr = truth[m]
+                if len(tr) < 30:
+                    continue
+                t = np.arange(t0 - 0.5, t2, TILT_DT)
+                y = np.interp(t, tr[:, 0], tr[:, col])
+                # вход — ФАКТИЧЕСКИ отправленная команда наклона (до дублета удержание места
+                # уже наклоняет дрон: идеальный «ноль до ступеньки» неверен)
+                idx = np.clip(np.searchsorted(cmd[:, 0], t, side="right") - 1, 0, len(cmd) - 1)
+                u = cmd[idx, ccol]
+                resps.append({"t": t - t0, "u": u, "y": y, "amp": amp, "t1": t1 - t0})
+            res[f"tilt_{axis}"] = tilt_entries(
+                resps, axis, a, src, out,
+                mode="GUIDED_NOGPS без GPS; тяга (GUID_OPTIONS 8) держит высоту контуром "
+                     "измерителя; вход модели — фактически отправленная команда наклона")
+        res["crashed"] = sp.num(int(h.crashed), "0/1", "за сеанс крен/тангаж превышал 0.6 рад или "
+                                "дрон упал ниже пола (1 = замеры недействительны)", src)
+        res["flight_time"] = sp.num(p.sim_t() - t_to, "с (sim)", "время в воздухе за сеанс "
+                                    "(удержание места — измерителем по истинной позе)", src)
+    finally:
+        print("[live] worm: посадка …", flush=True)
+        h.tilt_override = None
+        z_now = p.pose()[3]
+        for k in range(60):                                   # плавное снижение ~6 с
+            h.z_ref = max(0.0, z_now - (z_now + 0.1) * (k + 1) / 60)
+            p.wait_sim(0.1, tick=h.tick, period=0.02)
+            if p.pose()[3] < 0.28:
+                break
+        h.thrust_override = 0.0
+        p.wait_sim(1.0, tick=h.tick, period=0.02)
+        if not p.arm(False, timeout=6.0):
+            # обычный disarm автопилот отклоняет, пока не признал посадку (без оценки положения
+            # детектор посадки срабатывает не всегда) — принудительный, как в reset_node
+            for _ in range(5):
+                p.cmd_srv.call_async(p.CommandLong.Request(command=400, param1=0.0, param2=21196.0))
+                time.sleep(1.0)
+                if not p.state.armed:
+                    break
+        res["disarmed_after_landing"] = sp.num(int(not p.state.armed), "0/1",
+                                               "моторы выключены после посадки (обычный disarm, "
+                                               "при отказе — принудительный 21196)", src)
+    return res
+
+
+def thrust_entries(truth: np.ndarray, marks: list, a, src: str, out: Path) -> dict:
+    """Отклик «ступенька тяги → вертикальное ускорение» по истинной высоте Gazebo."""
+    resps = []
+    for t0, t1, amp, base in marks:
+        m = (truth[:, 0] >= t0 - 0.8) & (truth[:, 0] <= t1 + 0.1)
+        tr = truth[m]
+        if len(tr) < 30:
+            continue
+        t = np.arange(t0 - 0.5, t1, STEP_DT)
+        z = np.interp(t, tr[:, 0], tr[:, 3])
+        vz = np.gradient(z, STEP_DT)
+        k = int(0.08 / STEP_DT)
+        az = np.convolve(np.gradient(vz, STEP_DT), np.ones(k) / k, mode="same")
+        az = az - np.mean(az[(t < t0) & (t > t0 - 0.4)])      # ноль = ускорение до ступеньки
+        resps.append({"t": t - t0, "u": np.where(t >= t0, amp, 0.0), "az": az, "amp": amp,
+                      "base": base, "dv": float(np.interp(t1, t, vz) - np.interp(t0, t, vz)),
+                      "hold": t1 - t0})
+    if not resps:
+        return {"count": sp.not_measured(f"ступеньки тяги не сняты ({src})")}
+    how = (f"ступеньки тяги ±{a.thrust_step} вокруг тяги висения на 0.6 с (контур высоты "
+           "измерителя на это время отключён), команда SET_ATTITUDE_TARGET.thrust 50 Гц; отклик — "
+           f"вторая производная истинной высоты Gazebo (сетка {STEP_DT * 1e3:.0f} мс, сглаживание "
+           "80 мс); t от первой команды ступеньки по /clock")
+    gains = [r["dv"] / r["hold"] / r["amp"] for r in resps]
+    e = {"count": sp.num(len(resps), "шт", "число ступенек (вверх и вниз поровну)", src),
+         "amplitude": sp.num(a.thrust_step, "доля тяги", "величина ступеньки", src),
+         "accel_per_thrust": sp.num(float(np.median(gains)), "(м/с²) на единицу тяги",
+                                    how + "; усиление = Δvz за ступеньку / длительность / Δтяги, "
+                                    "медиана", src, n=len(gains)),
+         "accel_per_thrust_up": sp.num(float(np.median([g for g, r in zip(gains, resps) if r["amp"] > 0])),
+                                       "(м/с²) на единицу тяги", how + "; только ступеньки вверх", src),
+         "accel_per_thrust_down": sp.num(float(np.median([g for g, r in zip(gains, resps) if r["amp"] < 0])),
+                                         "(м/с²) на единицу тяги", how + "; только ступеньки вниз", src)}
+    fo = sp.fit_fopdt([(r["u"], r["az"]) for r in resps], STEP_DT, l_max=0.4, tau_range=(0.01, 0.5))
+    e["model"] = sp.response_entries(fo, None, "(м/с²)/(ед. тяги)", how, src)
+    plt = sp._mpl()
+    fig, ax = plt.subplots(figsize=(7.5, 4))
+    for r in resps:
+        ax.plot(r["t"], r["az"] / r["amp"], lw=0.9, alpha=0.7)
+    if fo and fo["r2"] >= sp.R2_MIN:
+        tt = resps[0]["t"]
+        ax.plot(tt, fo["K"] * (1 - np.exp(-np.clip(tt - fo["L"], 0, None) / fo["tau"])) * (tt >= 0),
+                "r", lw=1.6, label=f"модель L={fo['L'] * 1e3:.0f}мс τ={fo['tau'] * 1e3:.0f}мс "
+                                   f"K={fo['K']:.1f}")
+        ax.legend(fontsize=8)
+    ax.set(xlabel="время от ступеньки, с (sim)", ylabel="ускорение / Δтяги, (м/с²)/ед.",
+           title=f"Ступеньки тяги ({len(resps)} шт)")
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(out / "live_step_thrust.png", dpi=110)
+    plt.close(fig)
+    return e
+
+
 TILT_DT = 0.01
 
 
@@ -606,7 +907,8 @@ def run_tilt(p: Probe, a, src: str, out: Path) -> dict:
     return res
 
 
-def tilt_entries(resps: list[dict], axis: str, a, src: str, out: Path) -> dict:
+def tilt_entries(resps: list[dict], axis: str, a, src: str, out: Path,
+                 mode: str = "GUIDED (thrust 0.5 = нулевая вертикальная скорость), mux закрыт") -> dict:
     if not resps:
         return {"count": sp.not_measured(f"ступеньки наклона {axis} не сняты ({src})")}
     # знак: кадры команды (ROS FLU через MAVROS) и истины (gz) могут отличаться знаком оси
@@ -614,8 +916,8 @@ def tilt_entries(resps: list[dict], axis: str, a, src: str, out: Path) -> dict:
     sgn = 1.0 if corr >= 0 else -1.0
     pairs = [(r["u"], sgn * r["y"]) for r in resps]
     how = (f"дублет наклона {axis} ±{a.tilt_deg:.0f}° (по {a.tilt_s:.1f} с), команда "
-           "/mavros/setpoint_raw/attitude 50 Гц в GUIDED (thrust 0.5 = нулевая вертикальная "
-           f"скорость), mux закрыт; отклик — истинный {axis} из позы Gazebo ~59 Гц (шаг 17 мс), "
+           f"/mavros/setpoint_raw/attitude 50 Гц; режим: {mode}; "
+           f"отклик — истинный {axis} из позы Gazebo ~59 Гц (шаг 17 мс), "
            f"сетка {TILT_DT * 1e3:.0f} мс; t от первой команды по /clock (включает доставку "
            "ROS→MAVROS→автопилот)")
     e = {"count": sp.num(len(resps), "шт", "число дублетов", src),

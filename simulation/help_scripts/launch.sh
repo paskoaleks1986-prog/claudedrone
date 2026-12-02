@@ -37,6 +37,7 @@ NO_SAFETY_GUARD=0   # SITL-RL: safety_guard:=false для fine-tune (парит�
 AUTO_NODE=""
 RESTART_SITL=0  # gz-alive hard_reset: рестарт ТОЛЬКО sitl+mavros панелей живой сессии
 TELEOP=0        # панель teleop_node — владелец /drone/* (TASK-094)
+WORM=0          # профиль claude-drone-worm: без GPS, настоящий EKF3, тяга как тяга (--worm)
 KROT=0          # панель krot_bridges (tof/wall_gt/mux/collision/reset/recorder) — --krot-train
 
 usage() {
@@ -88,6 +89,14 @@ Presets:
                   перехватывает управление у политики; в тренинге guard ВЫКЛ,
                   паритет с train-env. Деплой = guard ON.)
 
+  --worm          = --krot-train + профиль claude-drone-worm (цель R1/R2):
+                  поверх indoor.parm накладывается config/ardupilot/worm.parm — GPS выключен,
+                  настоящий EKF3 (AHRS_EKF_TYPE 3) без источника положения, GUID_OPTIONS 8
+                  (тяга как тяга); в копии модели включена синхронизация времени с SITL.
+                  Полёт — только GUIDED_NOGPS командами наклона и тяги; reset_node с
+                  NAV_TAKEOFF в этом профиле НЕ взлетит (нет положения).
+                  Факты и замеры: docs/worm/nogps_profile.md
+
 Env:
   ENV_FILE        override path to .env_simulation
 EOF
@@ -128,6 +137,8 @@ while [[ $# -gt 0 ]]; do
         --full)      WANT_GZ=1; GZ_RUN=1; WANT_SITL=1; WANT_BRIDGE=1; WANT_ROS=1; shift ;;
         --krot-train) WANT_GZ=1; GZ_RUN=1; WANT_SITL=1; WANT_BRIDGE=1; WANT_ROS=1
                       MAVROS=1; NO_SAFETY_GUARD=1; KROT=1; shift ;;
+        --worm)       WANT_GZ=1; GZ_RUN=1; WANT_SITL=1; WANT_BRIDGE=1; WANT_ROS=1
+                      MAVROS=1; NO_SAFETY_GUARD=1; KROT=1; WORM=1; shift ;;
         -h|--help)   usage; exit 0 ;;
         *) echo "Unknown flag: $1" >&2; usage; exit 2 ;;
     esac
@@ -278,6 +289,15 @@ if (( ASK_PARAMS )); then
     PARAMS="$PARAMS_DIR/$pick"
 fi
 [[ -z "$PARAMS" ]] && PARAMS="$DEFAULT_PARAMS"
+# профиль worm: файл-надстройка поверх основного (позже в списке = главнее)
+WORM_PARM="$PARAMS_DIR/worm.parm"
+WORM_PARM_ARG=""
+PARAMS_CHECK="$PARAMS"          # с чем сверяет дамп действующих параметров
+if (( WORM )); then
+    [[ -f "$WORM_PARM" ]] || { echo "ERROR: нет $WORM_PARM (профиль --worm)" >&2; exit 1; }
+    WORM_PARM_ARG="--add-param-file='$WORM_PARM'"
+    PARAMS_CHECK="$WORM_PARM"
+fi
 # v2 fix (2026-06-06): cmd_sitl делает `cd $ARDUPILOT_DIR/ArduCopter`, поэтому
 # относительный -p там «не существует» и sim_vehicle молча умирает. Резолвим
 # в абсолютный путь здесь, пока cwd ещё каталог вызова.
@@ -301,7 +321,7 @@ if (( WANT_GZ && ! RESTART_SITL )); then
         echo "  Другой SITL_INSTANCE (+GZ_PARTITION/ROS_DOMAIN_ID) в ENV_FILE, либо погасить свой стенд." >&2
         exit 1
     fi
-    if (( SITL_INSTANCE != 0 )); then
+    if (( SITL_INSTANCE != 0 || WORM )); then
         MODEL_SRC="$WS_DIR/src/drone_sim/models/iris_claudedrone"
         MODEL_OVR="$STAND_LOCK_DIR/models-$SESSION"
         rm -rf "$MODEL_OVR"; mkdir -p "$MODEL_OVR"
@@ -311,8 +331,17 @@ if (( WANT_GZ && ! RESTART_SITL )); then
             "$MODEL_SRC/model.sdf" > "$MODEL_OVR/iris_claudedrone/model.sdf"
         grep -q "<fdm_port_in>$FDM_PORT<" "$MODEL_OVR/iris_claudedrone/model.sdf" \
             || { echo "ERROR: не смог выставить fdm_port_in=$FDM_PORT в копии модели" >&2; exit 1; }
+        if (( WORM )); then
+            # настоящий EKF3 требует синхронизации времени SITL↔Gazebo (иначе SIM_JSON сам
+            # ставит AHRS_EKF_TYPE 10 — «оценка = истина симулятора»)
+            sed -i "s|<no_time_sync>1</no_time_sync>|<no_time_sync>0</no_time_sync>|" \
+                "$MODEL_OVR/iris_claudedrone/model.sdf"
+            grep -q "<no_time_sync>0<" "$MODEL_OVR/iris_claudedrone/model.sdf" \
+                || { echo "ERROR: не смог включить time sync в копии модели (worm)" >&2; exit 1; }
+            echo "[launch] WORM: копия модели с no_time_sync=0 ($MODEL_OVR)"
+        fi
         GZ_RESOURCE_EXTRA="$MODEL_OVR${GZ_RESOURCE_EXTRA:+:$GZ_RESOURCE_EXTRA}"
-        echo "[launch] SITL_INSTANCE=$SITL_INSTANCE → модель с fdm_port_in=$FDM_PORT ($MODEL_OVR)"
+        (( SITL_INSTANCE != 0 )) && echo "[launch] SITL_INSTANCE=$SITL_INSTANCE → модель с fdm_port_in=$FDM_PORT ($MODEL_OVR)"
     fi
 fi
 
@@ -353,10 +382,10 @@ cmd_sitl() {
     # timeout'ы). 10 Hz выравнивает odom с bridge loop rate.
     cat <<EOF
 cd '$ARDUPILOT_DIR/ArduCopter'
-echo "[sitl] params=$PARAMS instance=$SITL_INSTANCE port=$MAVLINK_PORT streamrate=10"
+echo "[sitl] params=$PARAMS $WORM_PARM_ARG instance=$SITL_INSTANCE port=$MAVLINK_PORT streamrate=10"
 exec sim_vehicle.py -v ArduCopter -f gazebo-iris --model JSON -w \\
     -I $SITL_INSTANCE \\
-    --add-param-file='$PARAMS' \\
+    --add-param-file='$PARAMS' $WORM_PARM_ARG \\
     -m '--streamrate=10'
 EOF
 }
@@ -453,7 +482,7 @@ cmd_apparams() {
     cat <<EOF
 mkdir -p '$LOG_DIR'
 echo "[apparams] жду SITL (instance=$SITL_INSTANCE) → $LOG_DIR/${SESSION}-ap-params.parm"
-python3 '$SCRIPT_DIR/dump_ap_params.py' --instance $SITL_INSTANCE --session '$SESSION' --out-dir '$LOG_DIR' --source-parm '$PARAMS' 2>&1 | tee -a '$LOG_DIR/${SESSION}-apparams.log'
+python3 '$SCRIPT_DIR/dump_ap_params.py' --instance $SITL_INSTANCE --session '$SESSION' --out-dir '$LOG_DIR' --source-parm '$PARAMS_CHECK' 2>&1 | tee -a '$LOG_DIR/${SESSION}-apparams.log'
 sleep 30
 EOF
 }

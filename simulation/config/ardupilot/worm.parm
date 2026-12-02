@@ -1,0 +1,26 @@
+# claude-drone-worm profile: NO GPS (goal R1). Applied ON TOP of indoor.parm
+# by launch.sh --worm (second --add-param-file; later file wins).
+# ASCII only, lines <80 chars (ArduPilot defaults parser, see indoor.parm).
+# Facts and measurements: docs/worm/nogps_profile.md
+
+# No GPS driver and no simulated GPS.
+GPS1_TYPE 0
+SIM_GPS1_ENABLE 0
+
+# Real EKF3 as the AHRS source. Without this line SITL JSON forces
+# AHRS_EKF_TYPE 10 (simulator truth as the estimate) because the gazebo
+# plugin runs with no_time_sync (libraries/SITL/SIM_JSON.cpp:413).
+# launch.sh --worm also turns time sync ON in the model copy.
+AHRS_EKF_TYPE 3
+
+# EKF3 sources: no horizontal position/velocity source at all.
+# Height from barometer. Yaw from compass.
+EK3_SRC1_POSXY 0
+EK3_SRC1_VELXY 0
+EK3_SRC1_POSZ 1
+EK3_SRC1_VELZ 0
+EK3_SRC1_YAW 1
+
+# SET_ATTITUDE_TARGET thrust field is THRUST 0..1, not climb rate
+# (bit 3, ArduCopter/mode.h:1205). Goal R2: policy commands thrust.
+GUID_OPTIONS 8
