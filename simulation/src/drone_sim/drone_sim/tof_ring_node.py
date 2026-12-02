@@ -18,6 +18,24 @@ v5-krot Этап-1. Sim-сторона obs-фида: собирает 6 луче
 PARITY: порядок лучей = sensor_angles_deg из drone_geometry.yaml. RL обязан читать в ЭТОМ
 порядке. Клип/sentinel — единая конвенция sim↔rl (контракт §2: no-return→1.0 после норм).
 RL-канал считается из raw при публикации: min(raw, tof_clip) — поведение не изменилось.
+
+WORM1 B1-6 (ревью DESKTOP-1, находки 3/4/5) — АДДИТИВНО, канон-топики те же:
+  • ШУМ накладывается в _scan_cb — ОДИН раз на ИЗМЕРЕНИЕ сенсора (10 Гц), а не на каждую
+    публикацию (20 Гц): раньше одно удержанное измерение выходило дважды с разным шумом.
+  • seed (param): ≥0 → детерминированный генератор шума; −1 (default) → энтропия ОС.
+  • УСТАРЕВШИЙ КАНАЛ: нет скана дольше stale_periods периодов сенсора (sensor_rate_hz)
+    → канал отдаёт sentinel (no-hit) и поднят флаг. Раньше последнее значение
+    публиковалось бесконечно. Возраст — по времени ПРИЁМА (часы узла).
+  • МЕТКИ ВРЕМЕНИ — параллельные топики (старые без заголовка остаются):
+    /krot/tof_ring_stamped   sensor_msgs/LaserScan:
+        header.stamp   = время ИЗМЕРЕНИЯ самого СТАРОГО свежего канала (header.stamp
+                         исходного gz-скана = sim-time), не время публикации;
+        ranges[6]      = RAW-дальности (физ. клип, как /krot/tof_ring_raw);
+                         канон RL = min(ranges[i], tof_clip);
+        intensities[6] = сдвиг времени измерения канала от header.stamp, с (≥0);
+                         −1.0 = канал УСТАРЕЛ (в ranges sentinel);
+        angle_min=0, angle_increment=60° (канон-порядок), range_min/max = физ. пределы.
+    /krot/tof_ring_stale     std_msgs/UInt8MultiArray, 6 флагов (1 = канал устарел).
 """
 from __future__ import annotations
 
@@ -27,13 +45,76 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
 from sensor_msgs.msg import LaserScan
-from std_msgs.msg import Float32MultiArray, MultiArrayDimension, Empty
+from std_msgs.msg import Float32MultiArray, MultiArrayDimension, Empty, UInt8MultiArray
 
 from drone_sim.geometry import DroneGeometry
 
 import random
 
 N_BEAMS = 6
+
+
+def clip_measurement(d: float, tof_min: float, range_max: float) -> float:
+    """Сырой отсчёт gz → физический клип. no-hit (inf/nan/> max) → sentinel range_max."""
+    if math.isnan(d) or not math.isfinite(d) or d > range_max:
+        return range_max
+    return tof_min if d < tof_min else d
+
+
+class TofNoiseModel:
+    """ToF sim2real шум (канон research dev-log/83) с ЯВНЫМ генератором (seed).
+
+    Применяется ОДИН раз на измерение: dropout → sentinel(range_max); иначе
+    +bias(per-episode) + Гаусс σ=max(floor, frac·d); результат в [tof_min, range_max].
+    seed < 0 → генератор от энтропии ОС (недетерминированно); seed ≥ 0 → воспроизводимо.
+    """
+
+    def __init__(self, *, sigma_frac: float, sigma_floor_m: float, p_dropout: float,
+                 bias_max_m: float, tof_min: float, range_max: float, seed: int = -1) -> None:
+        self.sigma_frac = sigma_frac
+        self.sigma_floor = sigma_floor_m
+        self.p_dropout = p_dropout
+        self.bias_max = bias_max_m
+        self.tof_min = tof_min
+        self.range_max = range_max
+        self.seed = seed
+        self._rng = random.Random(seed) if seed >= 0 else random.Random()
+        self.bias = 0.0
+        self.resample_bias()
+
+    @property
+    def enabled(self) -> bool:
+        return self.sigma_frac > 0.0 or self.p_dropout > 0.0 or self.bias_max > 0.0
+
+    def resample_bias(self) -> None:
+        self.bias = (self._rng.uniform(-self.bias_max, self.bias_max)
+                     if self.bias_max > 0 else 0.0)
+
+    def apply(self, d: float) -> float:
+        if not self.enabled:
+            return d
+        if self._rng.random() < self.p_dropout:
+            return self.range_max                  # invalid-return → sentinel (no-hit)
+        sigma = max(self.sigma_floor, self.sigma_frac * d)
+        d = d + self.bias + self._rng.gauss(0.0, sigma)
+        if d >= self.range_max:
+            return self.range_max
+        return self.tof_min if d < self.tof_min else d
+
+
+def ring_snapshot(values: list[float], rx_ns: list[int | None], now_ns: int,
+                  stale_timeout_ns: int, sentinel: float) -> tuple[list[float], list[bool]]:
+    """Значения к публикации + флаги устаревания.
+
+    Канал без скана дольше stale_timeout (или без единого скана) → sentinel + флаг.
+    stale_timeout_ns ≤ 0 → проверка выключена (прежнее поведение: держим последнее).
+    """
+    out, stale = [], []
+    for v, rx in zip(values, rx_ns):
+        is_stale = stale_timeout_ns > 0 and (rx is None or (now_ns - rx) > stale_timeout_ns)
+        out.append(sentinel if is_stale else v)
+        stale.append(is_stale)
+    return out, stale
 
 
 class TofRingNode(Node):
@@ -54,21 +135,35 @@ class TofRingNode(Node):
         self.declare_parameter("noise_sigma_floor_m", 0.015)  # research: 15мм
         self.declare_parameter("p_dropout", 0.0)             # research: 0.03, DR[0.03,0.15]→0.3
         self.declare_parameter("bias_max_m", 0.0)            # research: U[−15,+15]мм per-episode
+        # ── WORM1 B1-6: seed шума, устаревший канал, топики с метками времени ──
+        self.declare_parameter("seed", -1)                   # ≥0 детерминированно; −1 энтропия ОС
+        self.declare_parameter("sensor_rate_hz", 10.0)       # update_rate VL53 в model.sdf
+        self.declare_parameter("stale_periods", 5.0)         # нет скана > N периодов → sentinel+флаг; ≤0 выкл
+        self.declare_parameter("stamped_topic", "/krot/tof_ring_stamped")
+        self.declare_parameter("stale_topic", "/krot/tof_ring_stale")
         out_topic = self.get_parameter("out_topic").value
         raw_topic = self.get_parameter("raw_topic").value
         rate = float(self.get_parameter("rate_hz").value)
-        self.noise_frac = float(self.get_parameter("noise_sigma_frac").value)
-        self.noise_floor = float(self.get_parameter("noise_sigma_floor_m").value)
-        self.p_dropout = float(self.get_parameter("p_dropout").value)
-        self.bias_max = float(self.get_parameter("bias_max_m").value)
-        self._noise_on = self.noise_frac > 0.0 or self.p_dropout > 0.0 or self.bias_max > 0.0
-        self._bias = random.uniform(-self.bias_max, self.bias_max) if self.bias_max > 0 else 0.0
+        self.noise = TofNoiseModel(
+            sigma_frac=float(self.get_parameter("noise_sigma_frac").value),
+            sigma_floor_m=float(self.get_parameter("noise_sigma_floor_m").value),
+            p_dropout=float(self.get_parameter("p_dropout").value),
+            bias_max_m=float(self.get_parameter("bias_max_m").value),
+            tof_min=self.tof_min, range_max=self.range_max,
+            seed=int(self.get_parameter("seed").value))
+        self.sensor_rate = float(self.get_parameter("sensor_rate_hz").value)
+        stale_periods = float(self.get_parameter("stale_periods").value)
+        self._stale_timeout_ns = (int(stale_periods / self.sensor_rate * 1e9)
+                                  if stale_periods > 0 and self.sensor_rate > 0 else 0)
         # per-episode bias: resample по сигналу (rl шлёт Empty на reset эпизода). Иначе = per-run.
         self.create_subscription(Empty, "/krot/noise_reset", self._resample_bias, 10)
 
-        # храним RAW (физический клип); no-hit инициализация = range_max
-        # (сенсор жив, чисто до физического предела)
+        # храним RAW (физический клип, УЖЕ с шумом измерения); no-hit инициализация =
+        # range_max (до первого скана канал помечен устаревшим)
         self._beams_raw = [self.range_max] * N_BEAMS
+        self._meas_ns: list[int | None] = [None] * N_BEAMS   # время ИЗМЕРЕНИЯ (stamp скана)
+        self._rx_ns: list[int | None] = [None] * N_BEAMS     # время ПРИЁМА (часы узла)
+        self._stale_prev = [False] * N_BEAMS                 # edge-детект для лога
 
         sensor_qos = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT,
@@ -81,42 +176,41 @@ class TofRingNode(Node):
             )
         self._pub = self.create_publisher(Float32MultiArray, out_topic, 10)
         self._pub_raw = self.create_publisher(Float32MultiArray, raw_topic, 10)
+        self._pub_stamped = self.create_publisher(
+            LaserScan, self.get_parameter("stamped_topic").value, 10)
+        self._pub_stale = self.create_publisher(
+            UInt8MultiArray, self.get_parameter("stale_topic").value, 10)
         self.create_timer(1.0 / rate, self._publish)
         self.get_logger().info(
             f"tof_ring_node: /drone/vl53l0x/ch0..5 → {out_topic} (clip {self.clip}m) "
             f"+ {raw_topic} (физ. {self.range_max}m) @ {rate:.0f}Hz "
             f"(canon {g.sensor_angles_deg}"
-            + (f"; NOISE σfrac={self.noise_frac} σfloor={self.noise_floor} "
-               f"p_drop={self.p_dropout} bias_max={self.bias_max} (canon dev-log/83))"
-               if self._noise_on else ")")
+            + (f"; NOISE per-measurement σfrac={self.noise.sigma_frac} "
+               f"σfloor={self.noise.sigma_floor} p_drop={self.noise.p_dropout} "
+               f"bias_max={self.noise.bias_max} seed={self.noise.seed} (canon dev-log/83))"
+               if self.noise.enabled else ")")
+            + f"; stale > {self._stale_timeout_ns / 1e9:.2f}с → sentinel+флаг"
+            + f"; use_sim_time={self.get_parameter('use_sim_time').value}"
         )
+
+    def _now_ns(self) -> int:
+        return self.get_clock().now().nanoseconds
 
     def _resample_bias(self, _msg: Empty) -> None:
         """per-episode bias resample (rl шлёт на reset эпизода) — канон dev-log/83."""
-        if self.bias_max > 0:
-            self._bias = random.uniform(-self.bias_max, self.bias_max)
-
-    def _noisy(self, d: float) -> float:
-        """ToF sim2real (канон dev-log/83) на RAW-уровне: dropout→SENTINEL(range_max);
-        иначе +bias +Гаусс σ=max(floor,frac·d). Канон-канал клипнет до tof_clip сам —
-        dropout в нём остаётся прежним sentinel'ом clip (LOST-рефлекс не задет)."""
-        if random.random() < self.p_dropout:
-            return self.range_max                  # invalid-return → sentinel (no-hit)
-        sigma = max(self.noise_floor, self.noise_frac * d)
-        d = d + self._bias + random.gauss(0.0, sigma)
-        if d >= self.range_max:
-            return self.range_max
-        return self.tof_min if d < self.tof_min else d
+        self.noise.resample_bias()
 
     def _scan_cb(self, msg: LaserScan, ch: int) -> None:
         if not msg.ranges:
             return
-        d = float(msg.ranges[0])
-        if math.isnan(d) or not math.isfinite(d) or d > self.range_max:
-            d = self.range_max     # no-hit → sentinel «чисто до физического предела»
-        elif d < self.tof_min:
-            d = self.tof_min
-        self._beams_raw[ch] = d
+        d = clip_measurement(float(msg.ranges[0]), self.tof_min, self.range_max)
+        # шум — ОДИН раз на измерение (B1-6 п.4), не на каждую публикацию
+        self._beams_raw[ch] = self.noise.apply(d)
+        now_ns = self._now_ns()
+        self._rx_ns[ch] = now_ns
+        st = msg.header.stamp
+        meas_ns = int(st.sec) * 1_000_000_000 + int(st.nanosec)
+        self._meas_ns[ch] = meas_ns if meas_ns > 0 else now_ns
 
     @staticmethod
     def _make_msg(beams: list[float]) -> Float32MultiArray:
@@ -129,13 +223,47 @@ class TofRingNode(Node):
         msg.data = [float(b) for b in beams]
         return msg
 
+    def _make_stamped(self, raw: list[float], stale: list[bool], now_ns: int) -> LaserScan:
+        """LaserScan с временем ИЗМЕРЕНИЯ (формат — docstring модуля)."""
+        fresh = [m for m, st in zip(self._meas_ns, stale) if not st and m is not None]
+        t0 = min(fresh) if fresh else now_ns
+        msg = LaserScan()
+        msg.header.stamp.sec = int(t0 // 1_000_000_000)
+        msg.header.stamp.nanosec = int(t0 % 1_000_000_000)
+        msg.header.frame_id = "base_link"
+        msg.angle_min = 0.0
+        msg.angle_increment = 2.0 * math.pi / N_BEAMS
+        msg.angle_max = msg.angle_increment * (N_BEAMS - 1)
+        msg.scan_time = 1.0 / self.sensor_rate if self.sensor_rate > 0 else 0.0
+        msg.range_min = float(self.tof_min)
+        msg.range_max = float(self.range_max)
+        msg.ranges = [float(b) for b in raw]
+        msg.intensities = [
+            -1.0 if st or m is None else float((m - t0) * 1e-9)
+            for m, st in zip(self._meas_ns, stale)]
+        return msg
+
     def _publish(self) -> None:
-        raw = self._beams_raw if not self._noise_on \
-            else [self._noisy(b) for b in self._beams_raw]
+        now_ns = self._now_ns()
+        raw, stale = ring_snapshot(self._beams_raw, self._rx_ns, now_ns,
+                                   self._stale_timeout_ns, self.range_max)
+        for ch, (st, prev) in enumerate(zip(stale, self._stale_prev)):
+            # до первого скана молчим (старт стенда), логируем только потерю живого канала
+            if st and not prev and self._rx_ns[ch] is not None:
+                self.get_logger().warn(
+                    f"ToF ch{ch}: нет скана > {self._stale_timeout_ns / 1e9:.2f}с → "
+                    "sentinel + флаг stale")
+            elif prev and not st:
+                self.get_logger().info(f"ToF ch{ch}: скан восстановлен")
+        self._stale_prev = stale
         # канон (RL): min(raw, clip) — бит-в-бит прежнее поведение (>clip → sentinel clip)
         canon = [min(b, self.clip) for b in raw]
         self._pub.publish(self._make_msg(canon))
         self._pub_raw.publish(self._make_msg(raw))
+        self._pub_stamped.publish(self._make_stamped(raw, stale, now_ns))
+        fl = UInt8MultiArray()
+        fl.data = [1 if st else 0 for st in stale]
+        self._pub_stale.publish(fl)
 
 
 def main() -> None:
