@@ -27,6 +27,17 @@ flyaway в стену на гэпе. N=200мс = 4× периода RL (control_
 VX/VY/VZ) дрон ЛЕТИТ + z держится. Контракт §3 «высота через position.z» физически
 неисполним → высоту держим velocity.z (функц. эквивалент: z пинится к hold_alt).
 v_max берётся из drone_geometry.yaml (единый источник).
+
+ODOM-TIMEOUT FAILSAFE (WORM1 B1-6 п.1): alt-hold (vz) и yaw-hold (yaw_rate) считаются
+по z/yaw из /mavros/local_position/odom. Если одометрия замолчала дольше odom_timeout_s,
+эти контуры считали бы по СТАРЫМ z/yaw бесконечно → при пропаже odom mux шлёт НУЛЕВЫЕ
+скорости (vx=vy=vz=0, yaw_rate=0) и пишет предупреждение; AP держит ноль своим контуром.
+Возраст odom меряется по времени ПРИЁМА (часы узла), не по header.stamp MAVROS
+(MAVROS штампует своим временем, не sim-time).
+
+ЧАСЫ (B1-6 п.2): узел запускается с use_sim_time:=true (krot_bridges.launch.py) —
+таймер публикации и оба таймаута идут по времени симуляции (верно при RTF ≠ 1).
+header.stamp в PositionTarget заполнен (B1-6 п.3) — возраст setpoint'а измерим.
 """
 from __future__ import annotations
 
@@ -54,6 +65,48 @@ TYPE_MASK = (PT.IGNORE_PX | PT.IGNORE_PY | PT.IGNORE_PZ |
              PT.IGNORE_AFX | PT.IGNORE_AFY | PT.IGNORE_AFZ | PT.IGNORE_YAW)
 
 
+def clip_speed(vx: float, vy: float, v_max: float) -> tuple[float, float]:
+    """Клип |v| ≤ v_max с сохранением направления."""
+    sp = math.hypot(vx, vy)
+    if sp > v_max and sp > 1e-9:
+        k = v_max / sp
+        return vx * k, vy * k
+    return vx, vy
+
+
+def is_stale(now_ns: int, last_ns: int | None, timeout_ns: int) -> bool:
+    """True, если события ещё не было (last_ns None) или оно старше timeout."""
+    return last_ns is None or (now_ns - last_ns) > timeout_ns
+
+
+def compute_setpoint(*, now_ns: int,
+                     cmd_vx: float, cmd_vy: float,
+                     last_cmd_ns: int | None, cmd_timeout_ns: int,
+                     last_odom_ns: int | None, odom_timeout_ns: int,
+                     z: float, hold_alt: float, alt_kp: float, vz_max: float,
+                     yaw_cmd: float | None, yaw_odom: float,
+                     yaw_kp: float, yaw_rate_max: float) -> dict:
+    """Чистая логика mux: (vx, vy, vz, yaw_rate) + флаги таймаутов. Без ROS — под юнит-тест.
+
+    odom stale → ВСЁ ноль (vz/yaw_rate иначе считались бы по старым z/yaw);
+    cmd stale  → латераль ноль, alt/yaw-hold работают.
+    """
+    odom_stale = is_stale(now_ns, last_odom_ns, odom_timeout_ns)
+    cmd_stale = is_stale(now_ns, last_cmd_ns, cmd_timeout_ns)
+    if odom_stale:
+        return {"vx": 0.0, "vy": 0.0, "vz": 0.0, "yaw_rate": 0.0,
+                "cmd_stale": cmd_stale, "odom_stale": True}
+    vx, vy = (0.0, 0.0) if cmd_stale else (cmd_vx, cmd_vy)
+    vz = max(-vz_max, min(vz_max, alt_kp * (hold_alt - z)))
+    if yaw_cmd is None:
+        yaw_rate = 0.0
+    else:
+        err = (yaw_cmd - yaw_odom + math.pi) % (2 * math.pi) - math.pi
+        yaw_rate = max(-yaw_rate_max, min(yaw_rate_max, yaw_kp * err))
+    return {"vx": vx, "vy": vy, "vz": vz, "yaw_rate": yaw_rate,
+            "cmd_stale": cmd_stale, "odom_stale": False}
+
+
 class VelSetpointMux(Node):
     def __init__(self) -> None:
         super().__init__("vel_setpoint_mux")
@@ -70,6 +123,9 @@ class VelSetpointMux(Node):
         self.declare_parameter("yaw_kp", 2.0)      # P-gain yaw-hold (yaw_rate = kp·wrap(err))
         self.declare_parameter("yaw_rate_max", 1.0)  # клип |yaw_rate|, рад/с
         self.declare_parameter("cmd_timeout_s", 0.2)  # failsafe: гэп cmd_vel > N → vx=vy=0 (rl-lab b)
+        # failsafe одометрии (B1-6 п.1): odom молчит > N → ВСЕ скорости 0 + warning.
+        # 0.5с = 5 периодов odom при --streamrate=10 (10 Гц, замер dev-log 54).
+        self.declare_parameter("odom_timeout_s", 0.5)
         # gate-топик (TASK-100): false = полная ТИШИНА setpoint'ов (reset_node глушит mux
         # на время переспавна/NAV_TAKEOFF — стрим давит climb, память takeoff_before_mux).
         # Никто не шлёт → true (прежнее поведение, аддитивно).
@@ -83,8 +139,11 @@ class VelSetpointMux(Node):
         self.yaw_kp = float(self.get_parameter("yaw_kp").value)
         self.yaw_rate_max = float(self.get_parameter("yaw_rate_max").value)
         self._cmd_timeout_ns = int(float(self.get_parameter("cmd_timeout_s").value) * 1e9)
+        self._odom_timeout_ns = int(float(self.get_parameter("odom_timeout_s").value) * 1e9)
         self._last_cmd_ns = None    # None = команды ещё не было → латераль 0
+        self._last_odom_ns = None   # время ПРИЁМА последней odom (часы узла)
         self._failsafe_active = False  # edge-детект для лога
+        self._odom_failsafe_active = False
 
         self._vx = self._vy = 0.0
         self._yaw = 0.0
@@ -111,17 +170,17 @@ class VelSetpointMux(Node):
         self.create_timer(1.0 / rate, self._publish)
         self.get_logger().info(
             f"vel_setpoint_mux: cmd_vel(world)+yaw → setpoint_raw/local @ {rate:.0f}Hz, "
-            f"v_max={self.v_max}, hold_alt={'odom-latch' if self._latch else self.hold_alt}"
+            f"v_max={self.v_max}, hold_alt={'odom-latch' if self._latch else self.hold_alt}, "
+            f"cmd_timeout={self._cmd_timeout_ns / 1e9:.2f}с odom_timeout={self._odom_timeout_ns / 1e9:.2f}с, "
+            f"use_sim_time={self.get_parameter('use_sim_time').value}"
         )
 
+    def _now_ns(self) -> int:
+        return self.get_clock().now().nanoseconds
+
     def _vel_cb(self, m: Twist) -> None:
-        vx, vy = float(m.linear.x), float(m.linear.y)
-        sp = math.hypot(vx, vy)
-        if sp > self.v_max and sp > 1e-9:          # клип |v| ≤ v_max
-            k = self.v_max / sp
-            vx, vy = vx * k, vy * k
-        self._vx, self._vy = vx, vy
-        self._last_cmd_ns = self.get_clock().now().nanoseconds
+        self._vx, self._vy = clip_speed(float(m.linear.x), float(m.linear.y), self.v_max)
+        self._last_cmd_ns = self._now_ns()
 
     def _yaw_cb(self, m: Float64) -> None:
         self._yaw = float(m.data)
@@ -144,6 +203,7 @@ class VelSetpointMux(Node):
         self._yaw_odom = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
                                     1.0 - 2.0 * (q.y * q.y + q.z * q.z))
         self._have_odom = True
+        self._last_odom_ns = self._now_ns()
         if not self._alt_latched:
             self.hold_alt = self._z
             self._alt_latched = True
@@ -156,30 +216,41 @@ class VelSetpointMux(Node):
             return
         # cmd-timeout failsafe (rl-lab b): нет свежей cmd_vel > N → зануляем латераль,
         # vz alt-hold держит дрон на месте (НЕ flyaway в стену на разрыве стрима).
-        now_ns = self.get_clock().now().nanoseconds
-        stale = (self._last_cmd_ns is None or
-                 (now_ns - self._last_cmd_ns) > self._cmd_timeout_ns)
-        vx, vy = (0.0, 0.0) if stale else (self._vx, self._vy)
+        # odom-timeout failsafe (B1-6 п.1): нет свежей odom > N → ВСЁ ноль.
+        # alt-hold через velocity.z (position.z НЕ работает с velocity-xy на AP, см. RCA).
+        # yaw-hold P-контуром через yaw_rate (RCA 2026-10-17: абсолютный yaw в маске
+        # глушит латераль). Нет yaw_cmd → держим текущий (rate 0).
+        now = self.get_clock().now()
+        sp = compute_setpoint(
+            now_ns=now.nanoseconds,
+            cmd_vx=self._vx, cmd_vy=self._vy,
+            last_cmd_ns=self._last_cmd_ns, cmd_timeout_ns=self._cmd_timeout_ns,
+            last_odom_ns=self._last_odom_ns, odom_timeout_ns=self._odom_timeout_ns,
+            z=self._z, hold_alt=self.hold_alt, alt_kp=self.alt_kp, vz_max=self.vz_max,
+            yaw_cmd=self._yaw if self._have_yaw else None, yaw_odom=self._yaw_odom,
+            yaw_kp=self.yaw_kp, yaw_rate_max=self.yaw_rate_max)
+        stale = sp["cmd_stale"]
         if stale and not self._failsafe_active and self._last_cmd_ns is not None:
             self._failsafe_active = True
             self.get_logger().warn("cmd_vel timeout → латераль FAILSAFE 0 (стрим прерван)")
         elif not stale and self._failsafe_active:
             self._failsafe_active = False
             self.get_logger().info("cmd_vel восстановлен → failsafe снят")
-        # alt-hold через velocity.z (position.z НЕ работает с velocity-xy на AP, см. RCA).
-        vz = self.alt_kp * (self.hold_alt - self._z)
-        vz = max(-self.vz_max, min(self.vz_max, vz))
+        if sp["odom_stale"] and not self._odom_failsafe_active:
+            self._odom_failsafe_active = True
+            self.get_logger().warn(
+                f"odom timeout (> {self._odom_timeout_ns / 1e9:.2f}с без "
+                "/mavros/local_position/odom) → ВСЕ скорости FAILSAFE 0 "
+                "(vz/yaw_rate по старым z/yaw не считаю)")
+        elif not sp["odom_stale"] and self._odom_failsafe_active:
+            self._odom_failsafe_active = False
+            self.get_logger().info("odom восстановлена → odom-failsafe снят")
         m = PT()
+        m.header.stamp = now.to_msg()      # B1-6 п.3: возраст setpoint'а измерим
         m.coordinate_frame = PT.FRAME_LOCAL_NED
         m.type_mask = TYPE_MASK
-        m.velocity.x, m.velocity.y, m.velocity.z = vx, vy, vz
-        # yaw-hold P-контуром через yaw_rate (RCA 2026-10-17: абсолютный yaw в маске
-        # глушит латераль). Нет yaw_cmd → держим текущий (rate 0 при err 0).
-        if self._have_yaw:
-            err = (self._yaw - self._yaw_odom + math.pi) % (2 * math.pi) - math.pi
-            m.yaw_rate = max(-self.yaw_rate_max, min(self.yaw_rate_max, self.yaw_kp * err))
-        else:
-            m.yaw_rate = 0.0
+        m.velocity.x, m.velocity.y, m.velocity.z = sp["vx"], sp["vy"], sp["vz"]
+        m.yaw_rate = sp["yaw_rate"]
         self._pub.publish(m)
 
 
