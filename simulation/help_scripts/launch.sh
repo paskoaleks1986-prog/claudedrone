@@ -80,6 +80,8 @@ Presets:
                   tof/wall_gt/mux/collision/reset + flight_recorder; run_id из env
                   KROT_RUN_ID=<sprint>/<model>/<session>) — тренинг-профиль v5-krot.
                   scan_points в этом профиле ВЫКЛ (вернуть: KROT_SCAN_POINTS=1).
+                  wall_gt считает по истинной позе Gazebo. ⚠ Чтобы ВОСПРОИЗВЕСТИ результаты
+                  V5 (обучены и оценены на EKF-позе): KROT_GT_SOURCE=odom.
                   Окно Gazebo: БЕЗ --headless (headed), обучение: с --headless.
                   (G-0018: safety_guard стримит avoidance 50Гц у стены 0.3-0.5м —
                   штатной зоны wall-follow — срывает NAV_TAKEOFF reset-цикла и
@@ -465,6 +467,9 @@ cmd_krot() {
     [[ -n "${KROT_RUN_ID:-}" ]]    && kargs+=" run_id:=${KROT_RUN_ID}"
     [[ -n "${KROT_MODEL:-}" ]]     && kargs+=" model:=${KROT_MODEL}"
     [[ -n "${KROT_TRAIN_LOG:-}" ]] && kargs+=" train_log:=${KROT_TRAIN_LOG}"
+    # источник позы wall_gt: по умолчанию gz (истинная поза Gazebo, WORM1 B1-6).
+    # ВОСПРОИЗВЕДЕНИЕ V5: KROT_GT_SOURCE=odom — модели V5 обучались и оценивались на EKF-позе.
+    [[ -n "${KROT_GT_SOURCE:-}" ]] && kargs+=" gt_source:=${KROT_GT_SOURCE}"
     cat <<EOF
 cd '$WS_DIR'
 source '$ROS_SETUP'

@@ -83,3 +83,10 @@ def test_stand_dumps_ap_params_on_every_sitl_start() -> None:
     text = (SIM / "help_scripts" / "launch.sh").read_text()
     assert re.search(r'\(\( WANT_SITL \)\)\s+&& PANES\+=\("apparams\|', text)
     assert "dump_ap_params.py" in text
+
+
+def test_v5_reproduction_switch_is_exposed_in_launch_sh() -> None:
+    """Ревью блока 1, п.6: для воспроизведения V5 нужен gt_source:=odom — он доступен из launch.sh."""
+    text = (SIM / "help_scripts" / "launch.sh").read_text()
+    assert 'kargs+=" gt_source:=${KROT_GT_SOURCE}"' in text
+    assert "KROT_GT_SOURCE=odom" in text.split("usage()")[1].split("EOF")[1]
