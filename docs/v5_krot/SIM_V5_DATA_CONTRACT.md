@@ -1,3 +1,5 @@
+> УСТАРЕЛО с 2026-12-02. Актуальное: dev-log simulation 49, 52, 55, 56; gz_maps_acceptance_v5.md (частично устарел)
+
 # SIM ↔ RL ↔ INTERFACE — Data contract v5-krot Этап-1 (Sim-сторона)
 
 > **Ветка:** `V5_A1` · **Автор:** simulation · **Дата:** 2026-06-24 · **Канон:** `v5/planing/v5_krot_pilot_stage1_surface_contract_v2.md` (researchbest) + ответ research HANDOFF 12:4x.

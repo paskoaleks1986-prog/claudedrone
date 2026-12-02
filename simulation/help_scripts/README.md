@@ -1,3 +1,5 @@
+> УСТАРЕЛО с 2026-12-02. Актуальное: help_scripts/launch.sh (usage: `launch.sh -h`) и dev-log 53–56
+
 # help_scripts
 
 Build and launch helpers for the `simulation` ROS2 workspace.
