@@ -112,6 +112,13 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# ── высота по нижнему дальномеру для профиля worm (WORM1 B1-9) ──
+install(PROGRAMS
+  drone_sim/height_worm_node.py
+  RENAME height_worm_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # Ресурсы — launch, models, worlds, config
 install(DIRECTORY
   launch

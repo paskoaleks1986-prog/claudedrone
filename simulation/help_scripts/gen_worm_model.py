@@ -51,16 +51,45 @@ def rewrite(sdf: str, tof: dict) -> str:
     return out
 
 
+_DOWN = re.compile(r'(<sensor name="tf_luna_down" type="gpu_lidar">)(.*?)(</sensor>)', re.S)
+
+
+def rewrite_down(sdf: str, down: dict) -> str:
+    """Нижний дальномер tf_luna_down: частота, пределы дальности и СКО шума из tof_model.yaml."""
+    found = []
+
+    def one(m: re.Match) -> str:
+        found.append(1)
+        body = m.group(2)
+        subs = [(r"<update_rate>[^<]*</update_rate>", f"<update_rate>{float(down['rate_hz']):g}</update_rate>"),
+                (r"<min>[^<]*</min>", f"<min>{float(down['range_min_m']):g}</min>"),
+                (r"<max>[^<]*</max>", f"<max>{float(down['range_max_m']):g}</max>"),
+                (r"<stddev>[^<]*</stddev>", f"<stddev>{float(down['noise']['sigma_m']):g}</stddev>")]
+        for pat, rep in subs:
+            body, n = re.subn(pat, rep, body, count=1)
+            if n != 1:
+                raise ValueError(f"tf_luna_down: в блоке датчика нет {pat}")
+        return m.group(1) + body + m.group(3)
+
+    out = _DOWN.sub(one, sdf)
+    if len(found) != 1:
+        raise ValueError(f"ожидался один датчик tf_luna_down, найдено: {len(found)}")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--in", dest="src", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--tof-model", default=str(SIM_ROOT / "config" / "tof_model.yaml"))
     a = ap.parse_args()
-    tof = yaml.safe_load(Path(a.tof_model).read_text())["tof"]
-    Path(a.out).write_text(rewrite(Path(a.src).read_text(), tof))
+    doc = yaml.safe_load(Path(a.tof_model).read_text())
+    tof = doc["tof"]
+    Path(a.out).write_text(rewrite_down(rewrite(Path(a.src).read_text(), tof), doc["down"]))
     print(f"[gen_worm_model] {a.out}: {N_SENSORS} датчиков × {tof['rays']} лучей, конус "
-          f"{tof['fov_deg']}°, {tof['rate_hz']} Гц, дальность {tof['range_min_m']}–{tof['range_max_m']} м")
+          f"{tof['fov_deg']}°, {tof['rate_hz']} Гц, дальность {tof['range_min_m']}–{tof['range_max_m']} м; "
+          f"нижний дальномер {doc['down']['rate_hz']} Гц, {doc['down']['range_min_m']}–"
+          f"{doc['down']['range_max_m']} м")
     return 0
 
 

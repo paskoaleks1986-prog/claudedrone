@@ -36,7 +36,7 @@ def test_every_number_in_model_file_has_a_source_tag() -> None:
     for line in (SIM / "config" / "tof_model.yaml").read_text().splitlines():
         body = line.split("#")[0]
         if re.search(r":\s*-?\d", body) and "count" not in body:
-            assert re.search(r"\[(DS|R83|SIM)\]", line), f"нет источника: {line.strip()}"
+            assert re.search(r"\[(DS|R83|SIM|BW)\]", line), f"нет источника: {line.strip()}"
 
 
 def test_ray_angles_span_the_cone_symmetrically() -> None:
@@ -71,6 +71,12 @@ def test_generated_model_has_cone_on_all_six_sensors_and_nothing_else_changes() 
     assert len(a) == len(b)
     changed = [(x, y) for x, y in zip(a, b) if x != y]
     assert len(changed) == 6 * 4                                        # частота, лучи, углы, дальность
+    full = gwm.rewrite_down(out, yaml.safe_load((SIM / "config" / "tof_model.yaml").read_text())["down"])
+    blk = re.search(r'<sensor name="tf_luna_down".*?</sensor>', full, re.S).group(0)
+    assert "<update_rate>30</update_rate>" in blk and "<min>0.2</min>" in blk
+    assert "<max>8</max>" in blk and "<stddev>0.01</stddev>" in blk
+    diff = [(x, y) for x, y in zip(out.splitlines(), full.splitlines()) if x != y]
+    assert len(diff) == 4                                               # только блок нижнего дальномера
     blocks = re.findall(r'<sensor name="vl53l0x_\d" type="gpu_lidar">.*?</sensor>', out, re.S)
     assert len(blocks) == 6
     for blk in blocks:
@@ -141,3 +147,17 @@ def test_worm_node_takes_cone_minimum_no_v5_clip_model_rate(make_node) -> None:
 def test_bad_ray_reduce_is_rejected(make_node) -> None:
     with pytest.raises(SystemExit):
         make_node(TofRingNode, ray_reduce="max")
+
+
+def test_height_reading_follows_down_sensor_model() -> None:
+    """Нижний дальномер: смещение эпизода и рабочая дальность (слепая зона ближе 0.2 м)."""
+    import math as m
+    from drone_sim.height_worm_node import height_reading
+    assert height_reading(1.0, 0.03, 0.2, 8.0) == pytest.approx(1.03)
+    assert height_reading(0.17, 0.0, 0.2, 8.0) == -m.inf                # ближе слепой зоны
+    assert height_reading(0.245, -0.05, 0.2, 8.0) == -m.inf             # на земле + смещение вниз
+    assert height_reading(m.inf, 0.0, 0.2, 8.0) == m.inf and height_reading(9.0, 0.0, 0.2, 8.0) == m.inf
+    assert m.isnan(height_reading(m.nan, 0.0, 0.2, 8.0))
+    down = yaml.safe_load((SIM / "config" / "tof_model.yaml").read_text())["down"]
+    assert down["range_min_m"] == 0.2 and down["noise"]["bias_max_m"] == 0.06 and down["measures"] == "slant"
+    assert down["mount_z_m"] == 0.05 and down["floor_top_m"] == 0.025   # по замеру на стенде
