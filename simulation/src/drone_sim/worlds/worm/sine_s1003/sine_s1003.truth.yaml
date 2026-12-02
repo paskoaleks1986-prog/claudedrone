@@ -2,22 +2,42 @@ format: worldgen_truth_v1
 name: sine_s1003
 kind: sine
 seed: 1003
-semantics: cartograf/docs/SEMANTICS.md v0.1 (черновик)
+semantics: cartograf/docs/SEMANTICS.md v0.2 (черновик)
 counts:
   start: 1
+  wall_end: 2
 places:
 - id: N001
+  type: wall_end
+  x: 6.0553
+  y: -1.2719
+- id: N002
+  type: wall_end
+  x: 1.1188
+  y: 5.0474
+- id: N003
   type: start
   x: 1.0528
   y: 4.3304
-edges: []
+edges:
+- a: N001
+  b: N002
+  kind: wall_follow
+  length_m: 8.019
+  path_m: 8.207
+- a: N003
+  b: N002
+  kind: crossing
+  length_m: 0.72
 conventions:
   frame: мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)
   corner.shape: concave — внутренний угол (вершина дальше от дрона, как угол комнаты);
     convex — внешний (вершина выступает к дрону, стену огибают)
   edge.kind: wall_follow — вдоль стены между приметами; crossing — по прямой через
     свободное место; opening — через проём (проём ↔ помещение)
-  edge.length_m: длина по прямой между местами (для wall_follow вдоль прямой стены
-    совпадает с путём)
-  not_modelled: junction и anomaly в нынешних видах миров не возникают; концы открытой
-    стены типа не имеют (в SEMANTICS 0.1 его нет)
+  edge.length_m: длина по прямой между местами
+  edge.path_m: 'только у wall_follow: путь ВДОЛЬ стены между местами (на волнистой
+    стене длиннее length_m); рельеф стены в путь не входит'
+  wall_end: конец открытой стены без продолжения (SEMANTICS 0.2)
+  not_modelled: junction и anomaly в нынешних видах миров не возникают; рельеф стены
+    (выступы и ниши) в граф не входит

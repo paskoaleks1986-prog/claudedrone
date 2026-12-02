@@ -2,7 +2,7 @@ format: worldgen_truth_v1
 name: hall_s17
 kind: hall
 seed: 17
-semantics: cartograf/docs/SEMANTICS.md v0.1 (черновик)
+semantics: cartograf/docs/SEMANTICS.md v0.2 (черновик)
 counts:
   column: 4
   corner: 4
@@ -68,18 +68,22 @@ edges:
   b: N003
   kind: wall_follow
   length_m: 9.38
+  path_m: 9.38
 - a: N003
   b: N004
   kind: wall_follow
   length_m: 6.644
+  path_m: 6.644
 - a: N004
   b: N005
   kind: wall_follow
   length_m: 9.38
+  path_m: 9.38
 - a: N005
   b: N002
   kind: wall_follow
   length_m: 6.644
+  path_m: 6.644
 - a: N006
   b: N001
   kind: crossing
@@ -106,7 +110,9 @@ conventions:
     convex — внешний (вершина выступает к дрону, стену огибают)
   edge.kind: wall_follow — вдоль стены между приметами; crossing — по прямой через
     свободное место; opening — через проём (проём ↔ помещение)
-  edge.length_m: длина по прямой между местами (для wall_follow вдоль прямой стены
-    совпадает с путём)
-  not_modelled: junction и anomaly в нынешних видах миров не возникают; концы открытой
-    стены типа не имеют (в SEMANTICS 0.1 его нет)
+  edge.length_m: длина по прямой между местами
+  edge.path_m: 'только у wall_follow: путь ВДОЛЬ стены между местами (на волнистой
+    стене длиннее length_m); рельеф стены в путь не входит'
+  wall_end: конец открытой стены без продолжения (SEMANTICS 0.2)
+  not_modelled: junction и anomaly в нынешних видах миров не возникают; рельеф стены
+    (выступы и ниши) в граф не входит

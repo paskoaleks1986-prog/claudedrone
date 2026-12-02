@@ -8,6 +8,11 @@ params:
   nseg: 48
   A: 0.275
   T: 5.284
+  relief_depth: 0.0
+  relief_width: 0.6
+  relief_step: 1.5
+  spawn_dist: null
+  spawn_at: null
   world_yaw: 0.5946
   world_dx: 1.9303
   world_dy: 0.7674

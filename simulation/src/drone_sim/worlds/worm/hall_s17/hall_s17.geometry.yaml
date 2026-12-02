@@ -64,12 +64,31 @@ follow:
   - 3
   - 0
   - 1
+  base_segments:
+  - - 3.6988
+    - 8.1618
+    - 8.0351
+    - 3.128
+  - - 8.0351
+    - 3.128
+    - 0.9284
+    - -2.994
+  - - 0.9284
+    - -2.994
+    - -3.4079
+    - 2.0398
+  - - -3.4079
+    - 2.0398
+    - 3.6988
+    - 8.1618
   side: left
   length_m: 32.048
   start_s: 0.794
   finish_s: 32.842
   loop: true
   spawn_dist_m: 0.73
+relief: null
+spawn_corner: null
 world_pose:
   yaw: 0.7111
   dx: 0.9284
@@ -88,8 +107,13 @@ conventions:
     follow_s: s — пройти путь s вдоль цепочки follow
   follow_side: 'параметр мира: left|right — с какой стороны вести стену; по seed пополам.
     Смена стороны = та же стена в обратную сторону'
-  follow: 'kind=segments: chain — номера в segments ПО ХОДУ движения (p1→p2); kind=circle:
-    circle — номер в circles, direction ccw|cw. side — с какой стороны от дрона стена
-    (left|right). start_s — проекция спавна на цепочку, finish_s — путь до финиша;
-    loop=true — замкнутый обход (finish_s = start_s + периметр). spawn_dist_m ≤ 1.1
-    — стена в дальности ToF со спавна'
+  relief: 'elements[].segments — номера в segments, образующие выступ (protrusion,
+    к дрону) или нишу (niche, от дрона): две перемычки и дно. Лучи и столкновения
+    считаются по ВСЕМ segments; отступ и продвижение — от follow.base_segments'
+  follow: 'base_segments — ведомая линия стены БЕЗ рельефа, по ходу движения ([x1,y1,x2,y2],
+    p1→p2), есть всегда; chain = null, если у мира есть рельеф. kind=segments: chain
+    — номера в segments ПО ХОДУ движения (p1→p2); kind=circle: circle — номер в circles,
+    direction ccw|cw. side — с какой стороны от дрона стена (left|right). start_s
+    — проекция спавна на цепочку, finish_s — путь до финиша; loop=true — замкнутый
+    обход (finish_s = start_s + периметр). spawn_dist_m ≤ 1.1 — стена в дальности
+    ToF со спавна'
