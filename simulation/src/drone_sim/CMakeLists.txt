@@ -124,6 +124,12 @@ install(FILES
   DESTINATION share/${PROJECT_NAME}/config
 )
 
+# WORM1 B1-6: wall_gt_node (pose_source=gz) — runtime-зависимость от Python-биндингов
+# gz-transport (python3-gz-transport13, python3-gz-msgs10; см. package.xml exec_depend).
+# CMake-пакета у них нет — проверяется импортом при старте узла.
+#
+# Юнит-тесты узлов krot: python3 -m pytest src/drone_sim/test (после source install/setup.bash).
+
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   set(ament_cmake_copyright_FOUND TRUE)
