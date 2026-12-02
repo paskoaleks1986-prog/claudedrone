@@ -90,3 +90,20 @@ def test_v5_reproduction_switch_is_exposed_in_launch_sh() -> None:
     text = (SIM / "help_scripts" / "launch.sh").read_text()
     assert 'kargs+=" gt_source:=${KROT_GT_SOURCE}"' in text
     assert "KROT_GT_SOURCE=odom" in text.split("usage()")[1].split("EOF")[1]
+
+
+def test_worm_tof_node_only_in_worm_profile() -> None:
+    """B1-9: /worm/tof публикует второй экземпляр узла и только при worm:=true."""
+    from launch.actions import DeclareLaunchArgument
+    ld = _description()
+    node = next(e for e in ld.entities if isinstance(e, Node) and e._Node__node_name == "tof_worm_node")
+    ctx = LaunchContext()
+    for e in ld.entities:
+        if isinstance(e, DeclareLaunchArgument):
+            e.execute(ctx)
+    assert node.condition.evaluate(ctx) is False
+    ctx.launch_configurations["worm"] = "true"
+    assert node.condition.evaluate(ctx) is True
+    p = _resolved_params(ld, {"worm": "true"})["tof_worm_node"]
+    assert p["use_tof_model"] is True and p["ray_reduce"] == "min" and p["stamped_topic"] == "/worm/tof"
+    assert p["use_sim_time"] is True

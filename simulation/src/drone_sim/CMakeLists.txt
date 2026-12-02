@@ -121,6 +121,7 @@ install(DIRECTORY
 )
 install(FILES
   ${CMAKE_CURRENT_SOURCE_DIR}/../../config/drone_geometry.yaml
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../config/tof_model.yaml
   DESTINATION share/${PROJECT_NAME}/config
 )
 

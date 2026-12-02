@@ -338,7 +338,11 @@ if (( WANT_GZ && ! RESTART_SITL )); then
                 "$MODEL_OVR/iris_claudedrone/model.sdf"
             grep -q "<no_time_sync>0<" "$MODEL_OVR/iris_claudedrone/model.sdf" \
                 || { echo "ERROR: не смог включить time sync в копии модели (worm)" >&2; exit 1; }
-            echo "[launch] WORM: копия модели с no_time_sync=0 ($MODEL_OVR)"
+            # боковые ToF: конус лучей, частота и дальность — из config/tof_model.yaml
+            python3 "$SCRIPT_DIR/gen_worm_model.py" --in "$MODEL_OVR/iris_claudedrone/model.sdf" \
+                --out "$MODEL_OVR/iris_claudedrone/model.sdf" \
+                || { echo "ERROR: gen_worm_model.py не смог собрать модель worm" >&2; exit 1; }
+            echo "[launch] WORM: копия модели с no_time_sync=0 и конусом ToF ($MODEL_OVR)"
         fi
         GZ_RESOURCE_EXTRA="$MODEL_OVR${GZ_RESOURCE_EXTRA:+:$GZ_RESOURCE_EXTRA}"
         (( SITL_INSTANCE != 0 )) && echo "[launch] SITL_INSTANCE=$SITL_INSTANCE → модель с fdm_port_in=$FDM_PORT ($MODEL_OVR)"
@@ -499,6 +503,8 @@ cmd_krot() {
     # источник позы wall_gt: по умолчанию gz (истинная поза Gazebo, WORM1 B1-6).
     # ВОСПРОИЗВЕДЕНИЕ V5: KROT_GT_SOURCE=odom — модели V5 обучались и оценивались на EKF-позе.
     [[ -n "${KROT_GT_SOURCE:-}" ]] && kargs+=" gt_source:=${KROT_GT_SOURCE}"
+    (( WORM )) && kargs+=" worm:=true"
+    [[ -n "${KROT_TOF_SEED:-}" ]]  && kargs+=" tof_seed:=${KROT_TOF_SEED}"
     cat <<EOF
 cd '$WS_DIR'
 source '$ROS_SETUP'

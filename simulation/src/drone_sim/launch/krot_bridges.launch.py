@@ -96,6 +96,12 @@ def generate_launch_description():
     tof_seed_arg = DeclareLaunchArgument(
         'tof_seed', default_value='-1',
         description='seed шума ToF: ≥0 воспроизводимо, -1 энтропия ОС')
+    worm_arg = DeclareLaunchArgument(
+        'worm', default_value='false',
+        description='true=профиль claude-drone-worm: второй экземпляр tof_ring_node публикует '
+                    '/worm/tof — конус лучей (минимум по лучам), шум и частота из '
+                    'config/tof_model.yaml. Узлы /krot/* работают как прежде (центральный луч).')
+    worm = LaunchConfiguration('worm')
     sim_time = {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                                value_type=bool)}
     gt_source = LaunchConfiguration('gt_source')
@@ -114,7 +120,14 @@ def generate_launch_description():
     return LaunchDescription([
         arena_arg, follow_dir_arg, hold_alt_arg, latch_alt_arg, tof_noise_arg, tof_pdrop_arg,
         record_arg, run_id_arg, model_arg, train_log_arg,
-        sim_time_arg, gt_source_arg, tof_seed_arg,
+        sim_time_arg, gt_source_arg, tof_seed_arg, worm_arg,
+        Node(package='drone_sim', executable='tof_ring_node',
+             name='tof_worm_node', output='screen', condition=IfCondition(worm),
+             parameters=[sim_time,
+                         {'use_tof_model': True, 'ray_reduce': 'min',
+                          'out_topic': '/worm/tof_array', 'raw_topic': '/worm/tof_array_raw',
+                          'stamped_topic': '/worm/tof', 'stale_topic': '/worm/tof_stale',
+                          'seed': ParameterValue(tof_seed, value_type=int)}]),
         Node(package='drone_sim', executable='tof_ring_node',
              name='tof_ring_node', output='screen',
              parameters=[sim_time,

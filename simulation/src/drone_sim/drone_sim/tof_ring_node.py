@@ -36,10 +36,24 @@ WORM1 B1-6 (ревью DESKTOP-1, находки 3/4/5) — АДДИТИВНО, 
                          −1.0 = канал УСТАРЕЛ (в ranges sentinel);
         angle_min=0, angle_increment=60° (канон-порядок), range_min/max = физ. пределы.
     /krot/tof_ring_stale     std_msgs/UInt8MultiArray, 6 флагов (1 = канал устарел).
+
+WORM1 B1-9 часть B — КОНУС ЛУЧЕЙ и единая модель датчика:
+  • скан датчика может содержать несколько лучей (профиль --worm: 5 лучей в конусе 25°).
+    ray_reduce="center" (default) — берётся ЦЕНТРАЛЬНЫЙ луч (ось датчика): для V5 это тот же
+    единственный луч, что и раньше, топики /krot/* не меняются. ray_reduce="min" — дальность
+    датчика = минимум по лучам конуса.
+  • use_tof_model=true — шум, смещение, пропуски, частота и дальность берутся из
+    config/tof_model.yaml (один файл для стенда и учебной среды); клип 1.2 м НЕ применяется
+    (out_topic = raw). Так запускается второй экземпляр узла в профиле worm:
+        /worm/tof          sensor_msgs/LaserScan — конус, шум, время измерения (формат как
+                           у /krot/tof_ring_stamped)
+        /worm/tof_stale    флаги устаревших каналов
+        /worm/tof_array, /worm/tof_array_raw — те же 6 чисел без заголовка
 """
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import rclpy
 from rclpy.node import Node
@@ -48,10 +62,22 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Float32MultiArray, MultiArrayDimension, Empty, UInt8MultiArray
 
 from drone_sim.geometry import DroneGeometry
+from drone_sim.tof_model import TofModel
 
 import random
 
 N_BEAMS = 6
+
+
+def reduce_rays(ranges: list[float], how: str, tof_min: float, range_max: float) -> float:
+    """Лучи одного датчика → одна дальность (с физическим клипом).
+
+    center — центральный луч (ось датчика; для скана из одного луча — он сам);
+    min    — минимум по конусу (ближайшее препятствие в поле зрения датчика)."""
+    clipped = [clip_measurement(float(r), tof_min, range_max) for r in ranges]
+    if how == "min":
+        return min(clipped)
+    return clipped[len(clipped) // 2]
 
 
 def clip_measurement(d: float, tof_min: float, range_max: float) -> float:
@@ -141,17 +167,29 @@ class TofRingNode(Node):
         self.declare_parameter("stale_periods", 5.0)         # нет скана > N периодов → sentinel+флаг; ≤0 выкл
         self.declare_parameter("stamped_topic", "/krot/tof_ring_stamped")
         self.declare_parameter("stale_topic", "/krot/tof_ring_stale")
+        # ── WORM1 B1-9: конус лучей и единая модель датчика ──
+        self.declare_parameter("ray_reduce", "center")       # center (V5) | min (конус)
+        self.declare_parameter("use_tof_model", False)       # true → числа из config/tof_model.yaml
+        self.ray_reduce = str(self.get_parameter("ray_reduce").value)
+        if self.ray_reduce not in ("center", "min"):
+            raise SystemExit(f"tof_ring_node: ray_reduce={self.ray_reduce!r} — допустимо center | min")
+        self.tof_model = TofModel.load() if bool(self.get_parameter("use_tof_model").value) else None
         out_topic = self.get_parameter("out_topic").value
         raw_topic = self.get_parameter("raw_topic").value
         rate = float(self.get_parameter("rate_hz").value)
-        self.noise = TofNoiseModel(
-            sigma_frac=float(self.get_parameter("noise_sigma_frac").value),
-            sigma_floor_m=float(self.get_parameter("noise_sigma_floor_m").value),
-            p_dropout=float(self.get_parameter("p_dropout").value),
-            bias_max_m=float(self.get_parameter("bias_max_m").value),
-            tof_min=self.tof_min, range_max=self.range_max,
-            seed=int(self.get_parameter("seed").value))
-        self.sensor_rate = float(self.get_parameter("sensor_rate_hz").value)
+        gp = lambda n: float(self.get_parameter(n).value)     # noqa: E731
+        noise = dict(sigma_frac=gp("noise_sigma_frac"), sigma_floor_m=gp("noise_sigma_floor_m"),
+                     p_dropout=gp("p_dropout"), bias_max_m=gp("bias_max_m"))
+        self.sensor_rate = gp("sensor_rate_hz")
+        if self.tof_model is not None:
+            m = self.tof_model
+            noise = dict(sigma_frac=m.sigma_frac, sigma_floor_m=m.sigma_floor_m,
+                         p_dropout=m.p_dropout, bias_max_m=m.bias_max_m)
+            self.sensor_rate = rate = m.rate_hz               # публикуем с частотой датчика
+            self.range_max, self.tof_min = m.range_max_m, m.range_min_m
+            self.clip = m.range_max_m                         # клип 1.2 м — только для V5
+        self.noise = TofNoiseModel(tof_min=self.tof_min, range_max=self.range_max,
+                                   seed=int(self.get_parameter("seed").value), **noise)
         stale_periods = float(self.get_parameter("stale_periods").value)
         self._stale_timeout_ns = (int(stale_periods / self.sensor_rate * 1e9)
                                   if stale_periods > 0 and self.sensor_rate > 0 else 0)
@@ -190,6 +228,8 @@ class TofRingNode(Node):
                f"bias_max={self.noise.bias_max} seed={self.noise.seed} (canon dev-log/83))"
                if self.noise.enabled else ")")
             + f"; stale > {self._stale_timeout_ns / 1e9:.2f}с → sentinel+флаг"
+            + f"; лучи: {self.ray_reduce}"
+            + (f"; модель датчика {Path(self.tof_model.src).name}" if self.tof_model else "")
             + f"; use_sim_time={self.get_parameter('use_sim_time').value}"
         )
 
@@ -203,7 +243,7 @@ class TofRingNode(Node):
     def _scan_cb(self, msg: LaserScan, ch: int) -> None:
         if not msg.ranges:
             return
-        d = clip_measurement(float(msg.ranges[0]), self.tof_min, self.range_max)
+        d = reduce_rays(list(msg.ranges), self.ray_reduce, self.tof_min, self.range_max)
         # шум — ОДИН раз на измерение (B1-6 п.4), не на каждую публикацию
         self._beams_raw[ch] = self.noise.apply(d)
         now_ns = self._now_ns()
