@@ -1,0 +1,14 @@
+format: worldgen_v1
+name: sine_s1003
+kind: sine
+seed: 1003
+params:
+  wall_x: 2.0
+  half_len: 4.0
+  nseg: 48
+  A: 0.275
+  T: 5.284
+  world_yaw: 0.5946
+  world_dx: 1.9303
+  world_dy: 0.7674
+  follow_side: left

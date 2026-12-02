@@ -1,0 +1,14 @@
+format: worldgen_v1
+worlds:
+  hall_s17:
+    kind: hall
+    seed: 17
+    set: ''
+    group: null
+    dir: hall_s17
+  sine_s1003:
+    kind: sine
+    seed: 1003
+    set: ''
+    group: null
+    dir: sine_s1003

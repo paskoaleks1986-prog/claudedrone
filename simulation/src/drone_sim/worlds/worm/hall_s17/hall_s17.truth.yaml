@@ -1,0 +1,112 @@
+format: worldgen_truth_v1
+name: hall_s17
+kind: hall
+seed: 17
+semantics: cartograf/docs/SEMANTICS.md v0.1 (черновик)
+counts:
+  column: 4
+  corner: 4
+  hall: 1
+  start: 1
+places:
+- id: N001
+  type: hall
+  x: 2.3136
+  y: 2.5839
+  w: 9.38
+  h: 6.644
+- id: N002
+  type: corner
+  x: 0.9284
+  y: -2.994
+  shape: concave
+  angle_deg: 90.0
+- id: N003
+  type: corner
+  x: 8.0351
+  y: 3.128
+  shape: concave
+  angle_deg: 90.0
+- id: N004
+  type: corner
+  x: 3.6988
+  y: 8.1618
+  shape: concave
+  angle_deg: 90.0
+- id: N005
+  type: corner
+  x: -3.4079
+  y: 2.0398
+  shape: concave
+  angle_deg: 90.0
+- id: N006
+  type: column
+  x: 0.0944
+  y: 1.8046
+  radius: 0.28
+- id: N007
+  type: column
+  x: 2.9349
+  y: 3.1957
+  radius: 0.33
+- id: N008
+  type: column
+  x: 0.924
+  y: 3.6148
+  radius: 0.18
+- id: N009
+  type: column
+  x: 0.6361
+  y: -0.1573
+  radius: 0.3
+- id: N010
+  type: start
+  x: 3.6639
+  y: 7.0838
+edges:
+- a: N002
+  b: N003
+  kind: wall_follow
+  length_m: 9.38
+- a: N003
+  b: N004
+  kind: wall_follow
+  length_m: 6.644
+- a: N004
+  b: N005
+  kind: wall_follow
+  length_m: 9.38
+- a: N005
+  b: N002
+  kind: wall_follow
+  length_m: 6.644
+- a: N006
+  b: N001
+  kind: crossing
+  length_m: 2.352
+- a: N007
+  b: N001
+  kind: crossing
+  length_m: 0.872
+- a: N008
+  b: N001
+  kind: crossing
+  length_m: 1.73
+- a: N009
+  b: N001
+  kind: crossing
+  length_m: 3.214
+- a: N010
+  b: N004
+  kind: crossing
+  length_m: 1.079
+conventions:
+  frame: мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)
+  corner.shape: concave — внутренний угол (вершина дальше от дрона, как угол комнаты);
+    convex — внешний (вершина выступает к дрону, стену огибают)
+  edge.kind: wall_follow — вдоль стены между приметами; crossing — по прямой через
+    свободное место; opening — через проём (проём ↔ помещение)
+  edge.length_m: длина по прямой между местами (для wall_follow вдоль прямой стены
+    совпадает с путём)
+  not_modelled: junction и anomaly в нынешних видах миров не возникают; концы открытой
+    стены типа не имеют (в SEMANTICS 0.1 его нет)

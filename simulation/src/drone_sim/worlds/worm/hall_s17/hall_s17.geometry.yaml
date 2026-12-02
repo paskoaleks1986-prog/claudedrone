@@ -1,0 +1,95 @@
+format: worldgen_v1
+name: hall_s17
+kind: hall
+seed: 17
+closed: true
+segments:
+- - 0.9284
+  - -2.994
+  - -3.4079
+  - 2.0398
+- - -3.4079
+  - 2.0398
+  - 3.6988
+  - 8.1618
+- - 3.6988
+  - 8.1618
+  - 8.0351
+  - 3.128
+- - 8.0351
+  - 3.128
+  - 0.9284
+  - -2.994
+circles:
+- center:
+  - 0.0944
+  - 1.8046
+  radius: 0.28
+  inside: false
+- center:
+  - 2.9349
+  - 3.1957
+  radius: 0.33
+  inside: false
+- center:
+  - 0.924
+  - 3.6148
+  radius: 0.18
+  inside: false
+- center:
+  - 0.6361
+  - -0.1573
+  radius: 0.3
+  inside: false
+spawn:
+- 3.6639
+- 7.0838
+- -0.8597
+finish:
+  type: point
+  x: 1.0071
+  y: -1.9363
+  radius: 0.5
+  desc: долетел до точки цели
+bounds:
+- -5.0
+- -4.5
+- 9.6
+- 9.7
+wall_height: 4.0
+follow:
+  kind: segments
+  chain:
+  - 2
+  - 3
+  - 0
+  - 1
+  side: left
+  length_m: 32.048
+  start_s: 0.794
+  finish_s: 32.842
+  loop: true
+  spawn_dist_m: 0.73
+world_pose:
+  yaw: 0.7111
+  dx: 0.9284
+  dy: -2.994
+conventions:
+  units: метры, радианы
+  frame: 'мир Gazebo (ENU): x, y в плоскости пола, z вверх'
+  yaw: 0 — вдоль +x, положительное — против часовой стрелки (от +x к +y)
+  spawn: '[x, y, yaw] — центр дрона и курс носа'
+  segments: '[x1, y1, x2, y2] — ПОВЕРХНОСТЬ, которую видит дальномер'
+  circles: center, radius; inside=true — дрон внутри окружности, false — колонна
+  finish_types:
+    point: x, y, radius — долететь до точки (слой карты, не пилот)
+    line_y: y — пересечь линию (только канон V5 без поворота мира)
+    loop_angle: budget_rad — обойти окружность
+    follow_s: s — пройти путь s вдоль цепочки follow
+  follow_side: 'параметр мира: left|right — с какой стороны вести стену; по seed пополам.
+    Смена стороны = та же стена в обратную сторону'
+  follow: 'kind=segments: chain — номера в segments ПО ХОДУ движения (p1→p2); kind=circle:
+    circle — номер в circles, direction ccw|cw. side — с какой стороны от дрона стена
+    (left|right). start_s — проекция спавна на цепочку, finish_s — путь до финиша;
+    loop=true — замкнутый обход (finish_s = start_s + периметр). spawn_dist_m ≤ 1.1
+    — стена в дальности ToF со спавна'

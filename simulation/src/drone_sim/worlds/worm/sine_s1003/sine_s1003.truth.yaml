@@ -1,0 +1,23 @@
+format: worldgen_truth_v1
+name: sine_s1003
+kind: sine
+seed: 1003
+semantics: cartograf/docs/SEMANTICS.md v0.1 (черновик)
+counts:
+  start: 1
+places:
+- id: N001
+  type: start
+  x: 1.0528
+  y: 4.3304
+edges: []
+conventions:
+  frame: мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)
+  corner.shape: concave — внутренний угол (вершина дальше от дрона, как угол комнаты);
+    convex — внешний (вершина выступает к дрону, стену огибают)
+  edge.kind: wall_follow — вдоль стены между приметами; crossing — по прямой через
+    свободное место; opening — через проём (проём ↔ помещение)
+  edge.length_m: длина по прямой между местами (для wall_follow вдоль прямой стены
+    совпадает с путём)
+  not_modelled: junction и anomaly в нынешних видах миров не возникают; концы открытой
+    стены типа не имеют (в SEMANTICS 0.1 его нет)

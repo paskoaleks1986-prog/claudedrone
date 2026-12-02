@@ -1,0 +1,122 @@
+name: hall_s17
+stage: hall
+spawn:
+- 3.6639
+- 7.0838
+- -0.8597
+spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель
+finish:
+  type: point
+  x: 1.0071
+  y: -1.9363
+  radius: 0.5
+  desc: долетел до точки цели
+followable:
+- type: segment
+  p1:
+  - 0.9284
+  - -2.994
+  p2:
+  - -3.4079
+  - 2.0398
+- type: segment
+  p1:
+  - -3.4079
+  - 2.0398
+  p2:
+  - 3.6988
+  - 8.1618
+- type: segment
+  p1:
+  - 3.6988
+  - 8.1618
+  p2:
+  - 8.0351
+  - 3.128
+- type: segment
+  p1:
+  - 8.0351
+  - 3.128
+  p2:
+  - 0.9284
+  - -2.994
+- type: circle
+  center:
+  - 0.0944
+  - 1.8046
+  radius: 0.28
+  inside: false
+- type: circle
+  center:
+  - 2.9349
+  - 3.1957
+  radius: 0.33
+  inside: false
+- type: circle
+  center:
+  - 0.924
+  - 3.6148
+  radius: 0.18
+  inside: false
+- type: circle
+  center:
+  - 0.6361
+  - -0.1573
+  radius: 0.3
+  inside: false
+obstacles:
+- type: segment
+  p1:
+  - 0.9284
+  - -2.994
+  p2:
+  - -3.4079
+  - 2.0398
+- type: segment
+  p1:
+  - -3.4079
+  - 2.0398
+  p2:
+  - 3.6988
+  - 8.1618
+- type: segment
+  p1:
+  - 3.6988
+  - 8.1618
+  p2:
+  - 8.0351
+  - 3.128
+- type: segment
+  p1:
+  - 8.0351
+  - 3.128
+  p2:
+  - 0.9284
+  - -2.994
+- type: circle
+  center:
+  - 0.0944
+  - 1.8046
+  radius: 0.28
+  inside: false
+- type: circle
+  center:
+  - 2.9349
+  - 3.1957
+  radius: 0.33
+  inside: false
+- type: circle
+  center:
+  - 0.924
+  - 3.6148
+  radius: 0.18
+  inside: false
+- type: circle
+  center:
+  - 0.6361
+  - -0.1573
+  radius: 0.3
+  inside: false
+r_usable: 1.2
+note: worldgen hall seed=17; geometry = видимые ПОВЕРХНОСТИ
+path_len_m: 13.0

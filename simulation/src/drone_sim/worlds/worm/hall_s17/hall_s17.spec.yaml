@@ -1,0 +1,26 @@
+format: worldgen_v1
+name: hall_s17
+kind: hall
+seed: 17
+params:
+  column_r: null
+  w: 9.38
+  h: 6.644
+  columns: 4
+  world_yaw: 0.7111
+  world_dx: 0.9284
+  world_dy: -2.994
+  follow_side: left
+  column_list:
+  - - 2.5
+    - 4.18
+    - 0.28
+  - - 5.56
+    - 3.38
+    - 0.33
+  - - 4.31
+    - 5.01
+    - 0.18
+  - - 1.63
+    - 2.34
+    - 0.3
