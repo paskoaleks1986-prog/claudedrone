@@ -556,12 +556,18 @@ def reset_entries(p: Probe, ok: int, total: int, src: str) -> dict:
     for name, v in per.items():
         out["phases"][name] = {
             "sim": sp.num(np.median([x[1] for x in v]), "с (sim)", how, src, n=len(v)),
-            "wall": sp.num(np.median([x[0] for x in v]), "с (wall)", how, src)}
+            "wall": sp.num(np.median([x[0] for x in v]), "с (wall)", how, src),
+            "sim_max": sp.num(max(x[1] for x in v), "с (sim)", how + "; максимум", src)}
     if cycles:
         out["total_sim"] = sp.num(np.median([c[1] for c in cycles]), "с (sim)",
                                   "от фазы disarm до idle, медиана", src, n=len(cycles))
         out["total_wall"] = sp.num(np.median([c[0] for c in cycles]), "с (wall)",
                                    "от фазы disarm до idle, медиана", src)
+        out["total_sim_min"] = sp.num(min(c[1] for c in cycles), "с (sim)",
+                                      "от фазы disarm до idle, самый быстрый сброс", src)
+        out["total_sim_max"] = sp.num(max(c[1] for c in cycles), "с (sim)",
+                                      "от фазы disarm до idle, самый долгий сброс (медиана "
+                                      "скрывает сбросы, где автопилот отказывал в арме)", src)
     return out
 
 

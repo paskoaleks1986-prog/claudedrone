@@ -68,7 +68,68 @@ class Harness:
 
 @pytest.fixture
 def h(make_node) -> Harness:
+    # settle_window_s=0 — только таймер: эти тесты проверяют автомат и верхнюю границу 8 с
+    return Harness(make_node(ResetNode, world="pytest_world", hold_alt_m=1.0, settle_window_s=0.0))
+
+
+@pytest.fixture
+def hc(make_node) -> Harness:
+    """Узел с условием «поза устоялась» (значения по умолчанию)."""
     return Harness(make_node(ResetNode, world="pytest_world", hold_alt_m=1.0))
+
+
+def _odom(h: Harness, x=0.0, y=0.0, z=0.2) -> None:
+    from nav_msgs.msg import Odometry
+    m = Odometry()
+    m.pose.pose.position.x, m.pose.pose.position.y, m.pose.pose.position.z = x, y, z
+    h.n._odom_cb(m)
+
+
+def _to_settle_arm(h: Harness) -> None:
+    h.state(armed=False, mode="GUIDED")
+    h.reset()
+    h.step()
+    h.step(3.0)
+    assert h.step() == "settle_arm"
+
+
+def test_arms_as_soon_as_pose_is_settled_not_after_8s(hc: Harness) -> None:
+    """Ревью блока 1, п.5: ожидание до арма — условие, а не фиксированные 8 с."""
+    _to_settle_arm(hc)
+    t0 = hc.t
+    for _ in range(40):                                # одометрия 10 Гц, поза неподвижна
+        hc.t += 0.1
+        _odom(hc)
+        if int(round((hc.t - t0) * 10)) % 5 == 0:
+            hc.n._fsm()
+        if hc.n.arm_srv.calls:
+            break
+    assert hc.n.arm_srv.calls and 1.0 <= hc.t - t0 <= 2.1
+
+
+def test_does_not_arm_while_pose_is_still_moving(hc: Harness) -> None:
+    _to_settle_arm(hc)
+    t0 = hc.t
+    for k in range(60):                                # поза ползёт 5 см/с — не устоялась
+        hc.t += 0.1
+        _odom(hc, x=0.005 * k)
+        if k % 5 == 4:
+            hc.n._fsm()
+    assert hc.n.arm_srv.calls == [] and hc.t - t0 < 8.0
+    for k in range(30):                                # таймер 8 с всё равно сработает
+        hc.t += 0.1
+        _odom(hc, x=0.3 + 0.005 * k)
+        if k % 5 == 4:
+            hc.n._fsm()
+    assert len(hc.n.arm_srv.calls) >= 1 and hc.t - t0 >= 8.0
+
+
+def test_does_not_arm_without_fresh_odometry(hc: Harness) -> None:
+    _to_settle_arm(hc)
+    for _ in range(8):                                 # одометрии нет вовсе: условие не выполняется
+        hc.step(0.5)
+    assert hc.n.arm_srv.calls == []
+    assert not hc.n._pose_settled()
 
 
 def _drive_to_climb(h: Harness) -> None:

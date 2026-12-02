@@ -24,7 +24,8 @@
      вызов `gz service` субпроцессом, partition наследуется из env стека)
   3. ground_settle_s — физика/EKF устаканиваются на земле (SITL fake-GPS: AP
      видит скачок позы на земле, EKF сходится заново)
-  4. GUIDED → EKF-settle (guided_settle_s, afe2aa1: арм в несошедшийся EKF =
+  4. GUIDED → ожидание до арма: поза по одометрии устоялась (settle_window_s,
+     settle_pos_tol_m), но не дольше guided_settle_s (afe2aa1: арм в несошедшийся EKF =
      AngErr crash) → arm → NAV_TAKEOFF(hold_alt) + ТИШИНА setpoint'ов → climb →
      hover-stab (HoverStabilityMonitor) — гейты takeoff_node v10
   5. gate=true → /krot/episode_ready true
@@ -68,7 +69,14 @@ class ResetNode(Node):
                                          # Перечитывается КАЖДЫЙ reset (см. _reset_cb).
         p("z_ground_m", 0.2)             # z телепорта (как спавн в мирах)
         p("ground_settle_s", 2.5)        # пауза после телепорта (физика+EKF на земле)
-        p("guided_settle_s", 8.0)        # EKF-settle до арма (afe2aa1)
+        p("guided_settle_s", 8.0)        # ВЕРХНЯЯ граница ожидания до арма (afe2aa1: арм в
+                                         # неустоявшуюся оценку = AngErr crash)
+        # WORM1 (ревью блока 1, п.5): вместо фиксированной паузы — УСЛОВИЕ «поза устоялась»:
+        # за последние settle_window_s одометрия не уходила дальше settle_pos_tol_m.
+        # Не выполнилось за guided_settle_s — арм по таймеру, как раньше. 0 = только таймер.
+        p("settle_window_s", 1.0)
+        p("settle_pos_tol_m", 0.03)
+        p("settle_min_s", 1.0)           # не армить раньше этого после входа в GUIDED
         p("climb_arrival_frac", 0.9)
         p("climb_timeout_s", 15.0)
         p("hover_stabilize_s", 3.0)      # короче takeoff_node: reset-цикл частый
@@ -83,6 +91,10 @@ class ResetNode(Node):
         self.z_ground = float(gp("z_ground_m"))
         self.ground_settle = float(gp("ground_settle_s"))
         self.settle_s = float(gp("guided_settle_s"))
+        self.settle_window = float(gp("settle_window_s"))
+        self.settle_tol = float(gp("settle_pos_tol_m"))
+        self.settle_min = float(gp("settle_min_s"))
+        self._odom_hist: list[tuple[float, float, float, float]] = []   # t, x, y, z
         self.climb_frac = float(gp("climb_arrival_frac"))
         self.climb_timeout = float(gp("climb_timeout_s"))
         self.cmd_retry = float(gp("cmd_retry_s"))
@@ -125,7 +137,26 @@ class ResetNode(Node):
     # ── callbacks ──
     def _state_cb(self, m): self.state = m
 
-    def _odom_cb(self, m): self.pz = m.pose.pose.position.z
+    def _odom_cb(self, m):
+        p = m.pose.pose.position
+        self.pz = p.z
+        t = self._now()
+        self._odom_hist.append((t, p.x, p.y, p.z))
+        keep = max(self.settle_window, 0.5) + 1.0
+        while self._odom_hist and (t - self._odom_hist[0][0] > keep or self._odom_hist[0][0] > t):
+            self._odom_hist.pop(0)
+
+    def _pose_settled(self) -> bool:
+        """Поза устоялась: за окно settle_window_s есть ≥5 отсчётов одометрии, окно покрыто
+        данными не меньше чем на 80 %, и ни одна координата не уходила дальше settle_pos_tol_m."""
+        if self.settle_window <= 0:
+            return False
+        now = self._now()
+        win = [h for h in self._odom_hist if now - h[0] <= self.settle_window]
+        if len(win) < 5 or (win[-1][0] - win[0][0]) < 0.8 * self.settle_window:
+            return False
+        return all(max(h[i] for h in win) - min(h[i] for h in win) <= self.settle_tol
+                   for i in (1, 2, 3))
 
     def _reset_cb(self, m: Pose2D) -> None:
         if self.phase != "idle":
@@ -277,8 +308,9 @@ class ResetNode(Node):
                 self.takeoff_sent = False
                 self._to("climb", "armed → NAV_TAKEOFF")
                 return
-            if (self._now() - (self.guided_at or self._now())) < self.settle_s:
-                return                                   # EKF-settle (afe2aa1)
+            waited = self._now() - (self.guided_at or self._now())
+            if waited < self.settle_s and not (waited >= self.settle_min and self._pose_settled()):
+                return                                   # ждём: поза устоялась ИЛИ вышел таймер
             if self._throttled() or not self.arm_srv.service_is_ready():
                 return
             req = CommandBool.Request()
