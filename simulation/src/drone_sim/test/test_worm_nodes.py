@@ -132,8 +132,10 @@ def test_record_has_every_column_of_worm_record_v0() -> None:
     if not parity.is_file():
         return
     text = parity.read_text()
-    for name in rn.BASE_FIELDS:
+    for name in rn.HEAD_FIELDS:
         assert f'"{name}"' in text, name                      # формат читателя не разошёлся
+    # лучи читатель берёт по именам tof0…tofN-1, сколько есть в записи (v0 — шесть, v1 — по раскладке)
+    assert '"tof0"' in text and 'f"tof{' in text
 
 
 def test_record_row_without_data_is_nan_not_crash() -> None:
