@@ -509,3 +509,13 @@ def test_reset_info_carries_retries_and_estimate_to_meta():
                          "estimate_at_ready=гироскоп +0.000 -0.000 +0.001 рад/с, оценка наклона +0.04° -0.03°")
     assert d["reset_retries"] == "2" and d["start"] == "ground"
     assert d["estimate_at_ready"].startswith("гироскоп +0.000")
+
+
+def test_reset_retry_counter_counts_retries_not_the_final_failure():
+    """Три повтора — это три сообщения в /worm/reset_retry; четвёртая неудача — отказ, не повтор."""
+    from drone_sim.worm_reset_node import next_retry
+    done, sent = 0, 0
+    while (nxt := next_retry(done, 3)) is not None:
+        done, sent = nxt, sent + 1
+    assert (done, sent) == (3, 3)
+    assert next_retry(0, 0) is None                       # повторы выключены — сразу отказ

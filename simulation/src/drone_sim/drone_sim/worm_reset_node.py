@@ -137,6 +137,12 @@ class PlaceHold:
         return self.dist <= tol and self.speed <= speed and self.yaw_err <= yaw_tol
 
 
+def next_retry(done: int, limit: int) -> int | None:
+    """Номер очередного повтора сброса (1…limit) или None, когда повторы исчерпаны.
+    done — сколько повторов уже сделано. Отказ после последнего повтора повтором не считается."""
+    return done + 1 if done < limit else None
+
+
 class EstimateCheck:
     """Сошлась ли оценка автопилота у НЕПОДВИЖНОГО дрона на полу: чистая логика, без ROS.
     Отсчёты — угловая скорость и оценка наклона из потока IMU автопилота. Годно, когда за окно
@@ -539,13 +545,14 @@ class WormResetNode(Node):
                 self._info()        # рекордеру — ДО «готов»: по «готов» он пишет meta.json
                 self._to("estimate_ok", f"оценка автопилота сошлась: {text}")
             elif el > self.est_timeout:
-                self.retries += 1
                 why = f"оценка автопилота не сошлась за {self.est_timeout:.0f} с: {text}"
-                self.retry_pub.publish(String(data=why))
                 self._force_disarm()
-                if self.retries > self.est_retries:
+                nxt = next_retry(self.retries, self.est_retries)
+                if nxt is None:                           # повторы исчерпаны: это отказ, а не повтор
                     self._fail(f"{why}; повторов сброса {self.est_retries} — исчерпаны")
                 else:
+                    self.retries = nxt                    # счётчик и /worm/reset_retry — только повторы
+                    self.retry_pub.publish(String(data=why))
                     self.get_logger().warn(f"{why} — повтор сброса {self.retries}/{self.est_retries}")
                     self._to("disarm", "повтор сброса")
         elif ph == "estimate_ok":
