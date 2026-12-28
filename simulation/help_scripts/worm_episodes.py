@@ -301,6 +301,9 @@ def main(argv: list[str]) -> int:
     node.create_subscription(Bool, "/worm/episode_ready", on_ready, 10)
     node.create_subscription(String, "/worm/reset_phase", on_phase, 20)
     node.create_subscription(String, "/worm/arm_reject", on_reject, 20)
+    st["retries"] = []
+    node.create_subscription(String, "/worm/reset_retry",
+                             lambda m: st["retries"].append(m.data), 20)
     node.create_subscription(Range, "/worm/height", on_height, 10)
     reset_pub = node.create_publisher(Pose2D, "/worm/episode_reset", 10)
     assist_pub = node.create_publisher(Bool, "/worm/measure_assist", 10)
@@ -392,10 +395,12 @@ def main(argv: list[str]) -> int:
                 "reset_wall_s": round(time.monotonic() - t_wall0, 2),
                 "phases_s": {phases[i][1]: round(phases[i + 1][0] - phases[i][0], 2)
                              for i in range(len(phases) - 1)},
-                "arm_rejects": sorted({r[1] for r in rejects})}
+                "arm_rejects": sorted({r[1] for r in rejects}),
+                "reset_retries": list(st["retries"])}
+        st["retries"] = []
         episodes.append(info)
         print(f"[эпизод {ep}/{a.episodes}] готов={info['ready']} сброс {info['reset_sim_s']} с sim "
-              f"({info['reset_wall_s']} с настенных); отказы арма: {info['arm_rejects'] or 'нет'}",
+              f"({info['reset_wall_s']} с настенных); отказы арма: {info['arm_rejects'] or 'нет'}; повторов сброса: {len(info['reset_retries'])}",
               flush=True)
         if not st["ready"]:
             continue
@@ -512,6 +517,8 @@ def main(argv: list[str]) -> int:
         "reset_time_sim_s": stat3([e["reset_sim_s"] for e in ok]),
         "reset_time_wall_s": stat3([e["reset_wall_s"] for e in ok]),
         "arm_rejected_in_episodes": sum(1 for e in episodes if e["arm_rejects"]),
+        "reset_retries_total": sum(len(e.get("reset_retries", [])) for e in episodes),
+        "reset_retried_in_episodes": sum(1 for e in episodes if e.get("reset_retries")),
         "takeoff_drift_m": stat3(drift),
         "records_dir": str(rec_dir) if rec_dir else None, "record_rows": rows,
         "channel_signs": {k: stat3([s[k] for s in signs if k in s]) for k in keys},

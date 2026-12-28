@@ -22,7 +22,9 @@ reset_node V5 непригоден. Этот узел переносит дро�
 ВЫХОД: /worm/episode_ready   std_msgs/Bool — true: дрон висит на hold_alt, можно летать
                              (один раз на сброс); false: сброс не удался (фаза и причина в логе)
        /worm/reset_phase     std_msgs/String — имя фазы при каждом переходе:
-                             disarm → teleport → ground_settle → set_mode → arm → climb → hold
+                             disarm → teleport → ground_settle → set_mode → arm → estimate →
+                             estimate_ok → climb → hold (сброс «с пола»: … → estimate_ok → ground)
+       /worm/reset_retry     std_msgs/String — причина повтора сброса (проверка оценки не прошла)
        /worm/arm_reject      std_msgs/String — текст отказа автопилота в арме (для разбора)
        /worm/cmd_gate        std_msgs/Bool — false на время переноса (worm_cmd_node молчит)
        /worm/cmd_attitude_sys  Float32MultiArray [0, 0, 0, thrust] — взлёт и удержание высоты;
@@ -34,6 +36,16 @@ reset_node V5 непригоден. Этот узел переносит дро�
 тяга = интегратор + kp·ошибка − kd·скорость; скорость — сглаженная производная дальномера.
 «Готов» = высота устоялась И (при place_hold) дрон в place_tol_m от точки, скорость
 ≤ place_speed_mps, курс в place_yaw_deg от заданного.
+
+ПРОВЕРКА ОЦЕНКИ АВТОПИЛОТА ПЕРЕД «ГОТОВ» (фаза estimate; TASK-139, решение hiha #528).
+Замер 2026-12-28 19:04 (запись 20261228-190442): автопилот разрешил арм, хотя у стоящего на полу
+дрона поток /mavros/imu/data показывал 0.163 рад/с по курсу (в восьми нормальных сбросах —
+не больше 0.003). Пилот получил «готов», на отрыве дрон сам накренился на 13–22° и улетел через
+всю комнату. Поэтому после арма, пока дрон стоит на полу с нулевой тягой, узел ждёт, чтобы
+est_window_s подряд медиана угловой скорости по каждой оси была ниже est_gyro_max_radps И оценка
+крена и тангажа — ниже est_tilt_max_deg (на полу истинный наклон равен нулю, истина не нужна).
+Не сошлось за est_timeout_s — моторы выключаются и сброс повторяется целиком, не больше
+est_retries раз; число повторов и причина идут в /worm/reset_retry и в meta.json записи.
 """
 from __future__ import annotations
 
@@ -51,7 +63,7 @@ from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import Pose2D
 from mavros_msgs.msg import State, StatusText
 from mavros_msgs.srv import CommandBool, CommandLong, SetMode
-from sensor_msgs.msg import Range
+from sensor_msgs.msg import Imu, Range
 from std_msgs.msg import Bool, Empty, Float32MultiArray, String
 
 
@@ -125,6 +137,48 @@ class PlaceHold:
         return self.dist <= tol and self.speed <= speed and self.yaw_err <= yaw_tol
 
 
+class EstimateCheck:
+    """Сошлась ли оценка автопилота у НЕПОДВИЖНОГО дрона на полу: чистая логика, без ROS.
+    Отсчёты — угловая скорость и оценка наклона из потока IMU автопилота. Годно, когда за окно
+    window_s медиана |угловой скорости| по каждой оси < gyro_max и медиана |крена|, |тангажа|
+    < tilt_max. Медиана, а не максимум: на полу с крутящимися винтами в потоке есть шум."""
+
+    def __init__(self, *, gyro_max: float = 0.02, tilt_max: float = math.radians(2.0),
+                 window_s: float = 2.0, min_samples: int = 20) -> None:
+        self.gyro_max, self.tilt_max = gyro_max, tilt_max
+        self.window_s, self.min_samples = window_s, min_samples
+        self._rows: list[tuple[float, float, float, float, float, float]] = []
+
+    def add(self, t: float, gx: float, gy: float, gz: float, roll: float, pitch: float) -> None:
+        if self._rows and t < self._rows[-1][0]:
+            self._rows.clear()                      # время пошло назад (перезапуск часов)
+        self._rows.append((t, gx, gy, gz, roll, pitch))
+        while self._rows and t - self._rows[0][0] > self.window_s:
+            self._rows.pop(0)
+
+    def clear(self) -> None:
+        self._rows.clear()
+
+    def medians(self) -> tuple[float, float, float, float, float] | None:
+        """Медианы gx, gy, gz, крен, тангаж за окно; None — окно ещё не набрано."""
+        r = self._rows
+        if len(r) < self.min_samples or r[-1][0] - r[0][0] < 0.9 * self.window_s:
+            return None
+        med = lambda i: sorted(x[i] for x in r)[len(r) // 2]                 # noqa: E731
+        return med(1), med(2), med(3), med(4), med(5)
+
+    def verdict(self) -> tuple[bool | None, str]:
+        """(True, описание) — сошлась; (False, причина) — нет; (None, …) — окно не набрано."""
+        m = self.medians()
+        if m is None:
+            return None, "нет отсчётов IMU за окно"
+        text = (f"гироскоп {m[0]:+.3f} {m[1]:+.3f} {m[2]:+.3f} рад/с, оценка наклона "
+                f"{math.degrees(m[3]):+.2f}° {math.degrees(m[4]):+.2f}°")
+        ok = max(abs(m[0]), abs(m[1]), abs(m[2])) < self.gyro_max and \
+            max(abs(m[3]), abs(m[4])) < self.tilt_max
+        return ok, text
+
+
 def height_from_range(r: float, range_min: float) -> float | None:
     """sensor_msgs/Range → высота для контура: −inf (ближе слепой зоны) = range_min;
     +inf и NaN — отсчёта нет."""
@@ -150,6 +204,17 @@ class WormResetNode(Node):
         self.ground_settle = float(p("ground_settle_s", 5.0).value)
         self.arm_timeout = float(p("arm_timeout_s", 150.0).value)
         self.climb_timeout = float(p("climb_timeout_s", 30.0).value)
+        # проверка оценки автопилота перед «готов» (см. шапку); пороги — ОЦЕНКА по 9 сбросам
+        self.est_on = bool(p("estimate_check", True).value)
+        self.est_gyro = float(p("est_gyro_max_radps", 0.02).value)
+        self.est_tilt = math.radians(float(p("est_tilt_max_deg", 2.0).value))
+        self.est_window = float(p("est_window_s", 2.0).value)
+        self.est_timeout = float(p("est_timeout_s", 15.0).value)
+        self.est_retries = int(p("est_retries", 3).value)
+        self.est = EstimateCheck(gyro_max=self.est_gyro, tilt_max=self.est_tilt,
+                                 window_s=self.est_window)
+        self.retries = 0
+        self._est_text = ""
         self.place_hold = bool(p("place_hold", True).value)
         self.place_tol = float(p("place_tol_m", 0.20).value)
         self.place_speed = float(p("place_speed_mps", 0.10).value)
@@ -188,6 +253,9 @@ class WormResetNode(Node):
         self.create_subscription(Pose2D, "/worm/episode_reset_ground", self._reset_ground_cb, 10)
         self.create_subscription(Range, "/worm/height", self._height_cb, 10)
         self.create_subscription(Empty, "/worm/episode_stop", self._stop_cb, 10)
+        self.create_subscription(Imu, str(p("imu_topic", "/mavros/imu/data").value), self._imu_cb,
+                                 qos_profile_sensor_data)
+        self.retry_pub = self.create_publisher(String, "/worm/reset_retry", 20)
         self.ready_pub = self.create_publisher(Bool, "/worm/episode_ready", 10)
         self.gate_pub = self.create_publisher(Bool, "/worm/cmd_gate", 10)
         self.phase_pub = self.create_publisher(String, "/worm/reset_phase", 20)
@@ -270,6 +338,22 @@ class WormResetNode(Node):
             self.reject_pub.publish(String(data=m.text))
             self.get_logger().warn(f"автопилот: {m.text}")
 
+    def _imu_cb(self, m: Imu) -> None:
+        if self.phase != "estimate":
+            return
+        q, g = m.orientation, m.angular_velocity
+        roll = math.atan2(2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))
+        pitch = math.asin(max(-1.0, min(1.0, 2.0 * (q.w * q.y - q.z * q.x))))
+        self.est.add(self._now(), g.x, g.y, g.z, roll, pitch)
+
+    def _info(self) -> None:
+        """Как начат эпизод — рекордеру в meta.json (повторяется перед «готов» с итогом проверки)."""
+        hold = "truth" if (self.place_hold and self.takeoff) else "none"
+        text = f"reset_hold={hold};start={'air' if self.takeoff else 'ground'};reset_retries={self.retries}"
+        if self._est_text:
+            text += f";estimate_at_ready={self._est_text}"
+        self.info_pub.publish(String(data=text))
+
     def _reset_ground_cb(self, m: Pose2D) -> None:
         """Сброс «с пола»: перенос → арм → «готов» НА ПОЛУ. Взлетает пилот своей тягой."""
         self._reset_cb(m, takeoff=False)
@@ -277,8 +361,8 @@ class WormResetNode(Node):
     def _reset_cb(self, m: Pose2D, takeoff: bool = True) -> None:
         self.takeoff = takeoff
         self.target = m
-        hold = "truth" if (self.place_hold and takeoff) else "none"
-        self.info_pub.publish(String(data=f"reset_hold={hold};start={'air' if takeoff else 'ground'}"))
+        self.retries, self._est_text = 0, ""
+        self._info()
         self.gate_pub.publish(Bool(data=False))
         self.hh = None
         self.ph = None
@@ -378,6 +462,22 @@ class WormResetNode(Node):
             return False
 
     # ── автомат (10 Гц sim) ──
+    def _after_estimate(self) -> None:
+        """Моторы включены, оценка автопилота годна: «готов» на полу или взлёт тягой."""
+        t = self.target
+        self._ph_t = None
+        self.gate_pub.publish(Bool(data=True))
+        if not self.takeoff:
+            self.ready_pub.publish(Bool(data=True))
+            self.ph = PlaceHold(t.x, t.y, t.theta) if self.assist and self._gz_start() else None
+            self._to("ground", "моторы включены, дрон на полу; тяга — от пилота")
+            return
+        self.hh = HeightHold(self.hold_alt, self.thrust0, kp=self.kp, ki=self.ki,
+                             kd=self.kd, climb_rate=self.climb_rate)
+        self._ok_since = None
+        self.ph = PlaceHold(t.x, t.y, t.theta) if self.place_hold and self._gz_start() else None
+        self._to("climb")
+
     def _fsm(self) -> None:
         ph, el = self.phase, self._now() - self.t_phase
         if ph == "idle":
@@ -413,28 +513,46 @@ class WormResetNode(Node):
             if el > 15.0:
                 self._fail("режим GUIDED_NOGPS не принят за 15 с")
         elif ph == "arm":
-            if self.state.armed and not self.takeoff:
-                self.gate_pub.publish(Bool(data=True))
-                self.ready_pub.publish(Bool(data=True))
-                t = self.target
-                self.ph = (PlaceHold(t.x, t.y, t.theta)
-                           if self.assist and self._gz_start() else None)
-                self._ph_t = None
-                self._to("ground", "моторы включены, дрон на полу; тяга — от пилота")
+            if self.state.armed and self.est_on:
+                # пороги читаются на каждый сброс: их можно менять на ходу (ros2 param set)
+                g = self.get_parameter
+                self.est_timeout = float(g("est_timeout_s").value)
+                self.est_retries = int(g("est_retries").value)
+                self.est = EstimateCheck(
+                    gyro_max=float(g("est_gyro_max_radps").value),
+                    tilt_max=math.radians(float(g("est_tilt_max_deg").value)),
+                    window_s=float(g("est_window_s").value))
+                self._to("estimate", "моторы включены, дрон на полу: жду сошедшуюся оценку автопилота")
             elif self.state.armed:
-                self.hh = HeightHold(self.hold_alt, self.thrust0, kp=self.kp, ki=self.ki,
-                                     kd=self.kd, climb_rate=self.climb_rate)
-                self._ok_since = None
-                t = self.target
-                self.ph = (PlaceHold(t.x, t.y, t.theta)
-                           if self.place_hold and self._gz_start() else None)
-                self._ph_t = None
-                self.gate_pub.publish(Bool(data=True))
-                self._to("climb")
+                self._after_estimate()
             elif self._every(0.5) and self.arm_srv.service_is_ready():
                 self.arm_srv.call_async(CommandBool.Request(value=True))
             if el > self.arm_timeout:
                 self._fail(f"арм не прошёл за {self.arm_timeout:.0f} с")
+        elif ph == "estimate":
+            if not self.state.armed:
+                self._fail("моторы выключились во время проверки оценки автопилота")
+                return
+            ok, text = self.est.verdict()
+            if ok:
+                self._est_text = text
+                self._info()        # рекордеру — ДО «готов»: по «готов» он пишет meta.json
+                self._to("estimate_ok", f"оценка автопилота сошлась: {text}")
+            elif el > self.est_timeout:
+                self.retries += 1
+                why = f"оценка автопилота не сошлась за {self.est_timeout:.0f} с: {text}"
+                self.retry_pub.publish(String(data=why))
+                self._force_disarm()
+                if self.retries > self.est_retries:
+                    self._fail(f"{why}; повторов сброса {self.est_retries} — исчерпаны")
+                else:
+                    self.get_logger().warn(f"{why} — повтор сброса {self.retries}/{self.est_retries}")
+                    self._to("disarm", "повтор сброса")
+        elif ph == "estimate_ok":
+            if not self.state.armed:
+                self._fail("моторы выключились после проверки оценки автопилота")
+            elif el >= 0.3:         # пауза, чтобы /worm/reset_info дошёл раньше «готов»
+                self._after_estimate()
         elif ph == "climb":
             if not self.state.armed:
                 self._fail("моторы выключились во время взлёта")

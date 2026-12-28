@@ -457,3 +457,55 @@ def test_worm_model_gets_linear_body_drag_inside_frame_include() -> None:
     assert gw.add_drag(src, 0.0, mass) == src                  # ноль — модель не меняется
     with pytest.raises(ValueError):
         gw.add_drag(out, 0.20, mass)                           # второй раз не добавляется
+
+
+# ── проверка оценки автопилота перед «готов» (TASK-139, улёт 2026-12-28 19:04) ──
+def _feed(chk, gz=0.0, roll=0.0, pitch=0.0, t0=0.0, seconds=2.5, noise=0.0):
+    import random
+    rnd = random.Random(1)
+    for i in range(int(seconds * 50)):
+        n = lambda: rnd.uniform(-noise, noise)                                # noqa: E731
+        chk.add(t0 + i * 0.02, n(), n(), gz + n(), roll + n() * 0.1, pitch + n() * 0.1)
+
+
+def test_estimate_check_passes_still_drone_and_rejects_the_flyaway_case():
+    """Числа из записей 28.12: нормальный сброс — гироскоп ≤ 0.003 рад/с; улёт — 0.163 по курсу."""
+    ok = rs.EstimateCheck()
+    _feed(ok, gz=-0.003, roll=math.radians(0.10), pitch=math.radians(-0.07))
+    assert ok.verdict()[0] is True
+    bad = rs.EstimateCheck()
+    _feed(bad, gz=0.163, roll=math.radians(0.02))
+    verdict, text = bad.verdict()
+    assert verdict is False and "+0.163" in text
+
+
+def test_estimate_check_rejects_tilted_estimate_on_floor():
+    chk = rs.EstimateCheck()
+    _feed(chk, pitch=math.radians(3.0))
+    assert chk.verdict()[0] is False
+
+
+def test_estimate_check_needs_a_full_window_and_uses_median_not_peaks():
+    chk = rs.EstimateCheck(window_s=2.0)
+    _feed(chk, seconds=1.0)
+    assert chk.verdict()[0] is None                       # окно не набрано — ни «да», ни «нет»
+    _feed(chk, t0=1.0, seconds=2.5, noise=0.05)           # шум винтов ±0.05 при нулевой медиане
+    assert chk.verdict()[0] is True
+    chk.clear()
+    assert chk.verdict()[0] is None
+
+
+def test_estimate_check_forgets_old_samples():
+    chk = rs.EstimateCheck(window_s=2.0)
+    _feed(chk, gz=0.163, seconds=2.5)
+    assert chk.verdict()[0] is False
+    _feed(chk, gz=0.001, t0=2.5, seconds=2.5)             # оценка сошлась — старое окно ушло
+    assert chk.verdict()[0] is True
+
+
+def test_reset_info_carries_retries_and_estimate_to_meta():
+    from drone_sim.worm_recorder_node import parse_reset_info
+    d = parse_reset_info("reset_hold=none;start=ground;reset_retries=2;"
+                         "estimate_at_ready=гироскоп +0.000 -0.000 +0.001 рад/с, оценка наклона +0.04° -0.03°")
+    assert d["reset_retries"] == "2" and d["start"] == "ground"
+    assert d["estimate_at_ready"].startswith("гироскоп +0.000")

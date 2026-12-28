@@ -69,7 +69,7 @@ def parse_reset_info(text: str) -> dict[str, str]:
     out = {}
     for part in text.split(";"):
         k, sep, v = part.partition("=")
-        if sep and k.strip() in ("reset_hold", "start"):
+        if sep and k.strip() in ("reset_hold", "start", "reset_retries", "estimate_at_ready"):
             out[k.strip()] = v.strip()
     return out
 
@@ -231,6 +231,10 @@ class WormRecorder(Node):
             # measure_assist — скрипт замеров добавлял наклон удержания по истине (не для обучения)
             "reset_hold": self._reset_info.get("reset_hold", "unknown"),
             "start": self._reset_info.get("start", "unknown"), "measure_assist": self._assist,
+            # проверка оценки автопилота перед «готов» (worm_reset_node, фаза estimate):
+            # сколько раз сброс повторялся и что показывал IMU стоящего дрона в момент «готов»
+            "reset_retries": int(self._reset_info.get("reset_retries", "0") or 0),
+            "estimate_at_ready": self._reset_info.get("estimate_at_ready", "unknown"),
             "code_sha": _git_sha(), **stand_meta(self.log_dir, self.session)}
         self._meta_path.write_text(json.dumps(self._meta, ensure_ascii=False, indent=2) + "\n")
         self.get_logger().info(f"запись эпизода {self._ep} → {base}.csv")

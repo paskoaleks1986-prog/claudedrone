@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # worm_show.sh — показ полёта в Gazebo С ОКНОМ одной командой (слово Aleks 2026-12-28).
 #
-#   worm_show.sh [--keep] [--video ФАЙЛ.mp4] [--pilot 'команда раннера'] [--camera 'x y z yaw pitch']
+#   worm_show.sh [--keep] [--video ФАЙЛ.mp4] [--pilot 'команда раннера'] [--pilot-log ФАЙЛ.csv]
+#                [--camera 'x y z yaw pitch']
 #                [ПЛАН.yaml]
 #
 # Что делает:
@@ -10,6 +11,8 @@
 #   2. ставит камеру окна на угол службой Gazebo (/gui/move_to/pose) — без мыши и клавиатуры;
 #   3. --video: пишет ОКНО Gazebo по его идентификатору (не область экрана) в файл;
 #   4. --pilot: запускает внешнего пилота (раннер) рядом со стендом, в окружении стенда;
+#      --pilot-log: файл, который пилот пишет своим --log, — копируется в каталог записи как
+#      stand_runner.csv;
 #   5. гонит план эпизодов (по умолчанию worm_plans/show1_external.yaml: дрон на полу у угла,
 #      управляет внешний пилот); запись эпизода — как у любой серии стенда;
 #   6. гасит СВОЙ стенд (--keep — оставить).
@@ -31,8 +34,9 @@ while (( $# )); do
         --keep)   KEEP=1; shift ;;
         --video)  VIDEO="${2:?--video ФАЙЛ}"; shift 2 ;;
         --pilot)  PILOT="${2:?--pilot 'команда'}"; shift 2 ;;
+        --pilot-log) PILOT_LOG="${2:?--pilot-log ФАЙЛ.csv}"; shift 2 ;;
         --camera) CAMERA="${2:?--camera 'x y z yaw pitch'}"; shift 2 ;;
-        -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
         *)        PLAN="$1"; shift ;;
     esac
 done
@@ -122,6 +126,16 @@ if [[ -n "$LAST" ]]; then
     cp "$OUT" "${LAST%/}/show.yaml" 2>/dev/null || true
     [[ -f "$LOG_DIR/$SESSION-krot.log" ]] && cp "$LOG_DIR/$SESSION-krot.log" "${LAST%/}/stand-krot.log" || true
     [[ -f "$LOG_DIR/$SESSION-pilot.log" ]] && cp "$LOG_DIR/$SESSION-pilot.log" "${LAST%/}/pilot.log" || true
+    # лог самого пилота (что видел и что скомандовал) — рядом с записью, под постоянным именем:
+    # по нему просмотрщик находит лог к записи (interface, hiha #587)
+    if [[ -n "${PILOT_LOG:-}" ]]; then
+        for _ in $(seq 20); do                       # пилот дописывает файл на выходе: ждём до 10 с
+            [[ -n "${PILOT_PID:-}" ]] && kill -0 "$PILOT_PID" 2>/dev/null || break
+            sleep 0.5
+        done
+        [[ -f "$PILOT_LOG" ]] && cp "$PILOT_LOG" "${LAST%/}/stand_runner.csv" \
+            || echo "[show] лог пилота не найден: $PILOT_LOG" >&2
+    fi
     echo "[show] записи: $LAST"
 fi
 exit "$rc"
