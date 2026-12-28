@@ -341,6 +341,7 @@ if (( WANT_GZ && ! RESTART_SITL )); then
             # боковые ToF: конус лучей, частота и дальность — из config/tof_model.yaml
             python3 "$SCRIPT_DIR/gen_worm_model.py" --in "$MODEL_OVR/iris_claudedrone/model.sdf" \
                 --out "$MODEL_OVR/iris_claudedrone/model.sdf" \
+                ${WORM_DRAG_PER_S:+--drag-per-s "$WORM_DRAG_PER_S"} \
                 || { echo "ERROR: gen_worm_model.py не смог собрать модель worm" >&2; exit 1; }
             echo "[launch] WORM: копия модели с no_time_sync=0 и конусом ToF ($MODEL_OVR)"
         fi
