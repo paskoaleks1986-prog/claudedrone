@@ -525,3 +525,13 @@ def test_record_v1_columns_follow_beam_count_and_carry_autopilot_yaw() -> None:
     assert float(d["yaw"]) == 0.5 and float(d["tof_age"]) == pytest.approx(0.02)
     short = dict(zip(f8, rn.make_row(0.05, None, None, (0.0, 0.0, 0.0), [1.0] * 3, 0.0, 0.2, None, n_tof=8)))
     assert math.isnan(float(short["tof5"])) and math.isnan(float(short["yaw_ap"]))   # нет данных — nan
+
+
+def test_reset_retry_counter_counts_retries_not_the_final_failure():
+    """Три повтора — это три сообщения в /worm/reset_retry; четвёртая неудача — отказ, не повтор."""
+    from drone_sim.worm_reset_node import next_retry
+    done, sent = 0, 0
+    while (nxt := next_retry(done, 3)) is not None:
+        done, sent = nxt, sent + 1
+    assert (done, sent) == (3, 3)
+    assert next_retry(0, 0) is None                       # повторы выключены — сразу отказ
