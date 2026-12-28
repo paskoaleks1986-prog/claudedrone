@@ -1,7 +1,7 @@
 name: shape_l_shape_s9001
 stage: shape
 spawn:
-- -0.15
+- -0.2
 - -0.721
 - -0.1277
 spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель

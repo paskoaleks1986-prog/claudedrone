@@ -1202,12 +1202,17 @@ def geometry_doc(world: dict, spec: dict) -> dict:
         "spawn_corner": world.get("spawn_corner"),
         # комнаты kind=shape: семейство, габарит и точки старта (отбор — room_shapes.pick_starts)
         **({"shape": {k: world["shape"][k] for k in ("family", "size_m", "extent_m", "area_m2", "shape",
-                                                      "train", "vertical_only")},
+                                                      "train", "vertical_only", "symmetry_deg")},
             "starts": world["shape"]["starts"],
             "starts_rule": {"clearance_m": room_shapes.START_CLEAR, "min_beams": room_shapes.MIN_BEAMS,
                             "of_beams": room_shapes.N_BEAMS, "beam_clip_m": room_shapes.BEAM_CLIP,
+                            "fix_yaw_deg": room_shapes.FIX_YAW_DEG, "fix_pos_m": room_shapes.FIX_POS_M,
+                            "fix_frames": room_shapes.FIX_FRAMES,
                             "note": "отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams "
-                                    "лучей достают до стен ближе beam_clip (от центра дрона)"}}
+                                    "лучей достают до стен ближе beam_clip (от центра дрона); граница "
+                                    "Крамера — Рао за fix_frames кадров на любом курсе: σ курса ≤ "
+                                    "fix_yaw_deg, σ положения ≤ fix_pos_m (в комнатах vertical_only "
+                                    "третье условие не применяется, числа в точках — справочно)"}}
            if world.get("shape") else {}),
         "world_pose": {"yaw": spec["params"]["world_yaw"], "dx": spec["params"]["world_dx"],
                        "dy": spec["params"]["world_dy"]},

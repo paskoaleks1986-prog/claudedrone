@@ -187,39 +187,55 @@ shape:
   shape: {}
   train: false
   vertical_only: true
+  symmetry_deg: 22.5
 starts:
 - tag: wall
   x: 0.15
   y: 1.0
   clearance_m: 0.469
   min_beams: 4
+  fix_yaw_deg: 1.01
+  fix_pos_cm: 1.8
 - tag: corner
   x: -0.5
   y: 0.9
   clearance_m: 0.467
-  min_beams: 4
+  min_beams: 5
+  fix_yaw_deg: 0.81
+  fix_pos_cm: 1.5
 - tag: far
   x: 0.2
   y: -1.0
   clearance_m: 0.464
-  min_beams: 4
+  min_beams: 5
+  fix_yaw_deg: 0.99
+  fix_pos_cm: 1.8
 - tag: far
   x: -0.95
   y: -0.35
   clearance_m: 0.468
   min_beams: 4
+  fix_yaw_deg: 1.07
+  fix_pos_cm: 1.8
 - tag: far
   x: 1.0
   y: 0.0
   clearance_m: 0.483
   min_beams: 4
+  fix_yaw_deg: 1.07
+  fix_pos_cm: 2.0
 starts_rule:
   clearance_m: 0.45
   min_beams: 4
   of_beams: 8
   beam_clip_m: 1.2
-  note: отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
-    до стен ближе beam_clip (от центра дрона)
+  fix_yaw_deg: 1.0
+  fix_pos_m: 0.02
+  fix_frames: 30
+  note: 'отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
+    до стен ближе beam_clip (от центра дрона); граница Крамера — Рао за fix_frames
+    кадров на любом курсе: σ курса ≤ fix_yaw_deg, σ положения ≤ fix_pos_m (в комнатах
+    vertical_only третье условие не применяется, числа в точках — справочно)'
 world_pose:
   yaw: 0.0
   dx: 0.0

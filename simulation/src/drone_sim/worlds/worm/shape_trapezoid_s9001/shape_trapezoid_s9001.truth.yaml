@@ -9,7 +9,7 @@ places:
 - id: N001
   type: start
   x: -0.63
-  y: 0.25
+  y: 0.1
 edges: []
 conventions:
   frame: мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)

@@ -8,8 +8,8 @@ counts:
 places:
 - id: N001
   type: start
-  x: 0.55
-  y: -0.544
+  x: 0.4
+  y: -0.594
 edges: []
 conventions:
   frame: мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)

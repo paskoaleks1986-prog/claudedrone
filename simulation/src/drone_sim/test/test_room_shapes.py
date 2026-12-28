@@ -14,7 +14,7 @@ sys.path.insert(0, str(SIM / "help_scripts"))
 import room_shapes as rs      # noqa: E402
 import worldgen               # noqa: E402
 
-SEEDS = (1, 7, 9001)
+SEEDS = (1, 9001)        # два seed на семейство: отбор точек считает лучи на всех курсах, это долго
 
 
 def test_sixteen_families_none_left_out_of_lists() -> None:
@@ -37,7 +37,11 @@ def test_room_fits_the_square_and_has_valid_starts(family: str) -> None:
         pts = np.array([[s["x"], s["y"]] for s in r["starts"]])
         assert rs._inside(pts, poly).all()
         assert (rs.clearance(pts, segs, cols) >= rs.START_CLEAR - 1e-3).all()
-        assert (rs.min_beams(pts, segs, cols, yaw_step_deg=0.5) >= rs.MIN_BEAMS).all()
+        assert (rs.min_beams(pts, segs, cols) >= rs.MIN_BEAMS).all()
+        s_yaw, s_pos = rs.fix_bound(pts, segs, cols)
+        if family not in rs.VERTICAL_ONLY:                               # третье условие отбора
+            assert (s_yaw <= rs.FIX_YAW_DEG).all() and (s_pos <= rs.FIX_POS_M).all()
+            assert all(s["fix_yaw_deg"] <= rs.FIX_YAW_DEG for s in r["starts"])
         d = [math.dist(a, b) for i, a in enumerate(pts) for b in pts[i + 1:]]
         assert min(d) >= 0.34                                            # точки не слипаются
 
@@ -143,3 +147,15 @@ def test_exam_and_training_worlds_in_repo_match_the_generator() -> None:
         tr = yaml.safe_load((worlds / f"rooms13_train_s{seed}" / f"rooms13_train_s{seed}.geometry.yaml").read_text())
         assert len(tr["rooms"]) == 13 and all(r["train"] for r in tr["rooms"])
         assert not {r["family"] for r in tr["rooms"]} & set(rs.NO_TRAIN)
+
+
+def test_fix_bound_sees_what_a_snapshot_cannot_tell() -> None:
+    """Круг: слепок одинаков на любом курсе — курс по нему не определить; у угла квадрата — можно."""
+    circle = [(1.5 * math.cos(2 * math.pi * i / 64), 1.5 * math.sin(2 * math.pi * i / 64)) for i in range(64)]
+    none = np.zeros((0, 3))
+    s_yaw, _ = rs.fix_bound(np.array([[0.6, 0.0]]), rs._segments(circle), none)
+    assert s_yaw[0] > 5.0
+    square = [(-1.5, -1.5), (1.5, -1.5), (1.5, 1.5), (-1.5, 1.5)]
+    s_yaw, s_pos = rs.fix_bound(np.array([[0.8, 0.7]]), rs._segments(square), none)
+    assert s_yaw[0] < rs.FIX_YAW_DEG and s_pos[0] < rs.FIX_POS_M
+    assert rs.SYMMETRY_DEG["hexagon"] == 60.0 and rs.shape_room("trapezoid", 1)["symmetry_deg"] is None

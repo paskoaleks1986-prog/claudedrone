@@ -410,39 +410,55 @@ shape:
   shape: {}
   train: true
   vertical_only: false
+  symmetry_deg: 120.0
 starts:
 - tag: wall
   x: 0.75
   y: -0.05
   clearance_m: 0.451
-  min_beams: 5
+  min_beams: 7
+  fix_yaw_deg: 0.34
+  fix_pos_cm: 0.5
 - tag: corner
   x: 0.65
   y: 0.65
   clearance_m: 0.456
-  min_beams: 5
+  min_beams: 6
+  fix_yaw_deg: 0.25
+  fix_pos_cm: 0.3
 - tag: centre
   x: 0.35
   y: -0.1
   clearance_m: 0.854
-  min_beams: 5
+  min_beams: 7
+  fix_yaw_deg: 0.37
+  fix_pos_cm: 0.4
 - tag: far
   x: -0.45
   y: -0.25
   clearance_m: 0.454
-  min_beams: 5
+  min_beams: 6
+  fix_yaw_deg: 0.25
+  fix_pos_cm: 0.3
 - tag: far
   x: 0.8
   y: -0.75
   clearance_m: 0.466
-  min_beams: 5
+  min_beams: 6
+  fix_yaw_deg: 0.25
+  fix_pos_cm: 0.3
 starts_rule:
   clearance_m: 0.45
   min_beams: 4
   of_beams: 8
   beam_clip_m: 1.2
-  note: отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
-    до стен ближе beam_clip (от центра дрона)
+  fix_yaw_deg: 1.0
+  fix_pos_m: 0.02
+  fix_frames: 30
+  note: 'отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
+    до стен ближе beam_clip (от центра дрона); граница Крамера — Рао за fix_frames
+    кадров на любом курсе: σ курса ≤ fix_yaw_deg, σ положения ≤ fix_pos_m (в комнатах
+    vertical_only третье условие не применяется, числа в точках — справочно)'
 world_pose:
   yaw: 0.0
   dx: 0.0
@@ -490,27 +506,37 @@ rooms:
     x: 0.75
     y: -0.05
     clearance_m: 0.451
-    min_beams: 5
+    min_beams: 7
+    fix_yaw_deg: 0.34
+    fix_pos_cm: 0.5
   - tag: corner
     x: 0.65
     y: 0.65
     clearance_m: 0.456
-    min_beams: 5
+    min_beams: 6
+    fix_yaw_deg: 0.25
+    fix_pos_cm: 0.3
   - tag: centre
     x: 0.35
     y: -0.1
     clearance_m: 0.854
-    min_beams: 5
+    min_beams: 7
+    fix_yaw_deg: 0.37
+    fix_pos_cm: 0.4
   - tag: far
     x: -0.45
     y: -0.25
     clearance_m: 0.454
-    min_beams: 5
+    min_beams: 6
+    fix_yaw_deg: 0.25
+    fix_pos_cm: 0.3
   - tag: far
     x: 0.8
     y: -0.75
     clearance_m: 0.466
-    min_beams: 5
+    min_beams: 6
+    fix_yaw_deg: 0.25
+    fix_pos_cm: 0.3
   segments:
   - 0
   - 3
@@ -531,27 +557,37 @@ rooms:
     x: 5.266
     y: -0.2
     clearance_m: 0.461
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.34
+    fix_pos_cm: 0.6
   - tag: corner
     x: 4.966
     y: 0.4
     clearance_m: 0.458
-    min_beams: 5
+    min_beams: 6
+    fix_yaw_deg: 0.26
+    fix_pos_cm: 0.3
   - tag: centre
     x: 4.966
     y: -0.5
     clearance_m: 0.864
-    min_beams: 5
+    min_beams: 7
+    fix_yaw_deg: 0.38
+    fix_pos_cm: 0.5
   - tag: far
     x: 5.666
     y: -1.0
     clearance_m: 0.465
-    min_beams: 5
+    min_beams: 6
+    fix_yaw_deg: 0.25
+    fix_pos_cm: 0.3
   - tag: far
     x: 4.316
     y: -1.0
     clearance_m: 0.477
-    min_beams: 5
+    min_beams: 6
+    fix_yaw_deg: 0.24
+    fix_pos_cm: 0.3
   segments:
   - 3
   - 6
@@ -572,17 +608,23 @@ rooms:
     x: 9.699
     y: 0.35
     clearance_m: 0.459
-    min_beams: 6
+    min_beams: 8
+    fix_yaw_deg: 0.22
+    fix_pos_cm: 0.5
   - tag: corner
     x: 9.449
     y: 0.1
     clearance_m: 0.465
-    min_beams: 6
+    min_beams: 7
+    fix_yaw_deg: 0.25
+    fix_pos_cm: 0.4
   - tag: far
     x: 9.949
     y: 0.6
     clearance_m: 0.453
-    min_beams: 6
+    min_beams: 7
+    fix_yaw_deg: 0.25
+    fix_pos_cm: 0.4
   segments:
   - 6
   - 9
@@ -600,30 +642,40 @@ rooms:
   vertical_only: false
   starts:
   - tag: wall
-    x: 14.738
-    y: -0.65
-    clearance_m: 0.454
-    min_beams: 4
+    x: 14.838
+    y: -0.6
+    clearance_m: 0.466
+    min_beams: 5
+    fix_yaw_deg: 0.35
+    fix_pos_cm: 0.8
   - tag: corner
     x: 14.238
     y: -0.8
     clearance_m: 0.486
     min_beams: 5
+    fix_yaw_deg: 0.24
+    fix_pos_cm: 0.3
   - tag: centre
-    x: 15.188
-    y: -0.05
-    clearance_m: 0.862
-    min_beams: 4
+    x: 14.988
+    y: 0.0
+    clearance_m: 0.97
+    min_beams: 6
+    fix_yaw_deg: 0.93
+    fix_pos_cm: 0.7
   - tag: far
     x: 15.788
     y: 0.8
     clearance_m: 0.471
-    min_beams: 5
+    min_beams: 6
+    fix_yaw_deg: 0.24
+    fix_pos_cm: 0.3
   - tag: far
-    x: 14.238
-    y: 0.25
-    clearance_m: 0.476
-    min_beams: 4
+    x: 15.788
+    y: -0.25
+    clearance_m: 0.467
+    min_beams: 5
+    fix_yaw_deg: 0.29
+    fix_pos_cm: 0.3
   segments:
   - 9
   - 13
@@ -641,30 +693,40 @@ rooms:
   vertical_only: false
   starts:
   - tag: wall
-    x: 0.0
-    y: 4.602
-    clearance_m: 0.47
+    x: 0.2
+    y: 4.702
+    clearance_m: 0.456
     min_beams: 4
+    fix_yaw_deg: 0.35
+    fix_pos_cm: 0.8
   - tag: corner
     x: 0.75
     y: 5.052
     clearance_m: 0.476
     min_beams: 5
+    fix_yaw_deg: 0.33
+    fix_pos_cm: 0.3
   - tag: centre
     x: -0.1
     y: 5.002
     clearance_m: 0.866
-    min_beams: 4
+    min_beams: 7
+    fix_yaw_deg: 0.64
+    fix_pos_cm: 0.6
   - tag: far
-    x: -0.9
-    y: 4.952
-    clearance_m: 0.46
-    min_beams: 4
+    x: -0.55
+    y: 4.302
+    clearance_m: 0.451
+    min_beams: 6
+    fix_yaw_deg: 0.33
+    fix_pos_cm: 0.3
   - tag: far
     x: 0.2
     y: 5.702
     clearance_m: 0.454
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.33
+    fix_pos_cm: 0.3
   segments:
   - 13
   - 17
@@ -685,27 +747,37 @@ rooms:
     x: 4.521
     y: 5.7
     clearance_m: 0.452
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.36
+    fix_pos_cm: 0.6
   - tag: corner
     x: 4.171
     y: 4.5
     clearance_m: 0.451
     min_beams: 4
+    fix_yaw_deg: 0.26
+    fix_pos_cm: 0.4
   - tag: far
     x: 5.821
     y: 4.65
     clearance_m: 0.494
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.68
+    fix_pos_cm: 0.5
   - tag: far
     x: 5.571
     y: 5.65
     clearance_m: 0.459
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.36
+    fix_pos_cm: 0.5
   - tag: far
     x: 5.021
     y: 4.05
     clearance_m: 0.469
     min_beams: 4
+    fix_yaw_deg: 0.66
+    fix_pos_cm: 0.4
   segments:
   - 17
   - 23
@@ -726,27 +798,37 @@ rooms:
     x: 10.55
     y: 4.659
     clearance_m: 0.455
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.36
+    fix_pos_cm: 0.8
   - tag: corner
     x: 10.9
     y: 5.209
     clearance_m: 0.453
+    min_beams: 5
+    fix_yaw_deg: 0.31
+    fix_pos_cm: 0.3
+  - tag: centre
+    x: 9.5
+    y: 4.959
+    clearance_m: 0.927
     min_beams: 4
+    fix_yaw_deg: 0.96
+    fix_pos_cm: 1.2
   - tag: far
-    x: 9.25
-    y: 5.859
-    clearance_m: 0.476
-    min_beams: 4
+    x: 10.05
+    y: 5.959
+    clearance_m: 0.455
+    min_beams: 5
+    fix_yaw_deg: 0.54
+    fix_pos_cm: 0.5
   - tag: far
-    x: 9.1
-    y: 4.409
-    clearance_m: 0.464
-    min_beams: 4
-  - tag: far
-    x: 10.2
-    y: 5.909
-    clearance_m: 0.451
-    min_beams: 4
+    x: 9.85
+    y: 4.159
+    clearance_m: 0.496
+    min_beams: 5
+    fix_yaw_deg: 0.37
+    fix_pos_cm: 0.5
   segments:
   - 23
   - 29
@@ -768,26 +850,36 @@ rooms:
     y: 5.75
     clearance_m: 0.462
     min_beams: 4
+    fix_yaw_deg: 0.42
+    fix_pos_cm: 0.7
   - tag: corner
     x: 15.25
     y: 6.0
     clearance_m: 0.459
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.48
+    fix_pos_cm: 0.5
   - tag: far
     x: 14.75
     y: 4.0
     clearance_m: 0.459
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.48
+    fix_pos_cm: 0.5
   - tag: far
     x: 14.0
     y: 5.25
     clearance_m: 0.459
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.48
+    fix_pos_cm: 0.5
   - tag: far
     x: 15.85
     y: 4.55
     clearance_m: 0.466
     min_beams: 4
+    fix_yaw_deg: 0.46
+    fix_pos_cm: 0.7
   segments:
   - 29
   - 37
@@ -808,27 +900,37 @@ rooms:
     x: 0.245
     y: 10.85
     clearance_m: 0.465
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.33
+    fix_pos_cm: 0.3
   - tag: corner
     x: 0.095
     y: 9.15
     clearance_m: 0.478
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.33
+    fix_pos_cm: 0.3
+  - tag: centre
+    x: -0.105
+    y: 10.05
+    clearance_m: 1.125
+    min_beams: 6
+    fix_yaw_deg: 0.73
+    fix_pos_cm: 0.7
   - tag: far
-    x: -0.805
-    y: 10.1
-    clearance_m: 0.464
-    min_beams: 4
+    x: -0.905
+    y: 9.55
+    clearance_m: 0.466
+    min_beams: 5
+    fix_yaw_deg: 0.33
+    fix_pos_cm: 0.3
   - tag: far
     x: 0.795
     y: 9.95
     clearance_m: 0.46
-    min_beams: 4
-  - tag: far
-    x: -0.555
-    y: 9.45
-    clearance_m: 0.472
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.32
+    fix_pos_cm: 0.3
   segments:
   - 37
   - 47
@@ -846,30 +948,40 @@ rooms:
   vertical_only: false
   starts:
   - tag: wall
-    x: 4.35
-    y: 10.215
-    clearance_m: 0.476
+    x: 4.5
+    y: 10.365
+    clearance_m: 0.473
     min_beams: 4
+    fix_yaw_deg: 0.36
+    fix_pos_cm: 0.8
   - tag: corner
     x: 5.9
     y: 10.515
     clearance_m: 0.454
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.6
+    fix_pos_cm: 0.4
   - tag: centre
-    x: 5.8
-    y: 10.115
-    clearance_m: 0.511
+    x: 5.7
+    y: 9.865
+    clearance_m: 0.485
     min_beams: 4
+    fix_yaw_deg: 0.52
+    fix_pos_cm: 0.9
   - tag: far
-    x: 5.0
-    y: 9.065
-    clearance_m: 0.471
-    min_beams: 4
+    x: 4.6
+    y: 9.015
+    clearance_m: 0.458
+    min_beams: 5
+    fix_yaw_deg: 0.3
+    fix_pos_cm: 0.4
   - tag: far
-    x: 5.05
+    x: 5.15
     y: 10.915
-    clearance_m: 0.462
-    min_beams: 4
+    clearance_m: 0.465
+    min_beams: 5
+    fix_yaw_deg: 0.28
+    fix_pos_cm: 0.4
   segments:
   - 47
   - 60
@@ -890,27 +1002,37 @@ rooms:
     x: 10.396
     y: 10.4
     clearance_m: 0.462
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.36
+    fix_pos_cm: 0.5
   - tag: corner
     x: 10.746
     y: 9.8
     clearance_m: 0.471
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.33
+    fix_pos_cm: 0.3
   - tag: centre
     x: 9.246
     y: 9.6
     clearance_m: 0.529
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.54
+    fix_pos_cm: 0.8
   - tag: far
-    x: 9.546
-    y: 10.55
-    clearance_m: 0.451
-    min_beams: 4
+    x: 9.496
+    y: 10.5
+    clearance_m: 0.468
+    min_beams: 5
+    fix_yaw_deg: 0.36
+    fix_pos_cm: 0.6
   - tag: far
     x: 10.046
     y: 9.35
     clearance_m: 0.483
     min_beams: 4
+    fix_yaw_deg: 0.36
+    fix_pos_cm: 0.7
   segments:
   - 60
   - 72
@@ -928,30 +1050,40 @@ rooms:
   vertical_only: false
   starts:
   - tag: wall
-    x: 14.35
-    y: 10.413
-    clearance_m: 0.463
-    min_beams: 4
+    x: 14.3
+    y: 10.263
+    clearance_m: 0.455
+    min_beams: 5
+    fix_yaw_deg: 0.34
+    fix_pos_cm: 0.6
   - tag: corner
     x: 14.45
     y: 9.413
     clearance_m: 0.471
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.34
+    fix_pos_cm: 0.4
+  - tag: centre
+    x: 15.1
+    y: 10.113
+    clearance_m: 0.601
+    min_beams: 5
+    fix_yaw_deg: 0.67
+    fix_pos_cm: 0.7
   - tag: far
     x: 15.9
     y: 10.163
     clearance_m: 0.458
-    min_beams: 4
+    min_beams: 6
+    fix_yaw_deg: 0.34
+    fix_pos_cm: 0.4
   - tag: far
     x: 15.25
     y: 9.363
     clearance_m: 0.457
-    min_beams: 4
-  - tag: far
-    x: 15.35
-    y: 10.263
-    clearance_m: 0.558
-    min_beams: 4
+    min_beams: 5
+    fix_yaw_deg: 0.36
+    fix_pos_cm: 0.5
   segments:
   - 72
   - 77
@@ -972,27 +1104,37 @@ rooms:
     x: -0.344
     y: 14.65
     clearance_m: 0.456
-    min_beams: 5
+    min_beams: 6
+    fix_yaw_deg: 0.31
+    fix_pos_cm: 0.5
   - tag: corner
     x: -0.044
     y: 14.15
     clearance_m: 0.476
-    min_beams: 5
+    min_beams: 6
+    fix_yaw_deg: 0.33
+    fix_pos_cm: 0.3
   - tag: centre
     x: 0.106
     y: 15.05
     clearance_m: 0.469
-    min_beams: 4
+    min_beams: 7
+    fix_yaw_deg: 0.36
+    fix_pos_cm: 0.5
   - tag: far
     x: 0.456
     y: 15.85
     clearance_m: 0.459
     min_beams: 6
+    fix_yaw_deg: 0.33
+    fix_pos_cm: 0.3
   - tag: far
     x: -0.594
     y: 15.3
     clearance_m: 0.462
-    min_beams: 4
+    min_beams: 6
+    fix_yaw_deg: 0.28
+    fix_pos_cm: 0.3
   segments:
   - 77
   - 83

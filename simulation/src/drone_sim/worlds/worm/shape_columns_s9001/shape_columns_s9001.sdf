@@ -111,7 +111,7 @@
     </model>
     <include>
       <uri>model://iris_claudedrone</uri>
-      <pose>0.55 -0.544 0.2 0 0 0.2522</pose>
+      <pose>0.4 -0.594 0.2 0 0 0.2522</pose>
     </include>
   </world>
 </sdf>

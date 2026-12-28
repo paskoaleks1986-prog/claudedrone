@@ -29,11 +29,22 @@ VERTICAL_ONLY = ("octagon", "circle16")          # курс по слепку п
 SIZE = 3.0            # сторона квадрата, в который вписана комната, м (внутренние грани)
 N_BEAMS = 8           # боковых дальномеров (tof_model.yaml, tof.angles_deg)
 RING_R = 0.10         # радиус установки дальномеров, м (drone_geometry.yaml, sensor_ring_r)
+CONE_DEG, CONE_RAYS = 25.0, 5     # конус датчика и число лучей в нём (tof_model.yaml: fov_deg, rays);
+                                  # показание датчика = ближайшее в конусе, дальность — от датчика
 BEAM_CLIP = 1.2       # обрезка дальности на входе пилота, м (концепт, решения 1.3 п.2)
 MIN_BEAMS = 4         # столько лучей должны доставать до стен на любом курсе
 START_CLEAR = 0.45    # отступ центра дрона от стен и колонн, м: радиус по винтам 0.32 + запас
 FACET = 0.25          # длина грани ломаной для дуги и волны, м (задание: 0.2–0.3)
 MIN_EDGE = 0.20       # короче — не стена, а щель в углу
+# третье условие отбора (концепт 1.3 п.3; расчёт researchbest, gap8): граница Крамера — Рао за
+# 1 с стояния (30 кадров дальномеров) на ЛЮБОМ курсе
+FIX_FRAMES = 30       # кадров за 1 с (tof_model.yaml, rate_hz)
+FIX_YAW_DEG = 1.0     # σ курса не больше, градусы
+FIX_POS_M = 0.02      # σ положения не больше, м
+SIGMA_FRAC, SIGMA_FLOOR = 0.04, 0.015     # шум дальномера (tof_model.yaml, noise)
+# поворот комнаты на этот угол даёт тот же слепок лучей (правильные формы); None — симметрии нет
+SYMMETRY_DEG = {"tri_equilateral": 120.0, "pentagon": 72.0, "hexagon": 60.0, "octagon": 45.0,
+                "star5": 72.0, "star6": 60.0, "circle16": 22.5}
 
 
 def _rot(pts, th):
@@ -209,19 +220,58 @@ def ray_dist(org: np.ndarray, dirs: np.ndarray, segs: np.ndarray, cols: np.ndarr
     return best
 
 
+def _snapshot(pts: np.ndarray, yaw, segs, cols, clip: float, n_beams: int) -> np.ndarray:
+    """Слепок: показания n_beams датчиков, (P, K) — ближайшее в конусе, дальность от датчика;
+    дальше clip → nan. yaw — число или (P,). Та же модель, что на стенде и в быстрой среде."""
+    ang = np.asarray(yaw, float).reshape(-1, 1) + 2 * math.pi * np.arange(n_beams)[None, :] / n_beams
+    ang = np.broadcast_to(ang, (len(pts), n_beams))
+    org = pts[:, None, :] + RING_R * np.stack([np.cos(ang), np.sin(ang)], axis=-1)          # (P, K, 2)
+    sub = np.radians(np.linspace(-CONE_DEG / 2, CONE_DEG / 2, CONE_RAYS))
+    th = ang[..., None] + sub                                                             # (P, K, C)
+    d = np.stack([np.cos(th), np.sin(th)], axis=-1).reshape(-1, 2)
+    o = np.repeat(org.reshape(-1, 2), CONE_RAYS, axis=0)
+    r = ray_dist(o, d, segs, cols).reshape(len(pts), n_beams, CONE_RAYS).min(axis=2)
+    return np.where(r <= clip, r, np.nan)
+
+
 def min_beams(pts: np.ndarray, segs: np.ndarray, cols: np.ndarray, clip: float = BEAM_CLIP,
               n_beams: int = N_BEAMS, yaw_step_deg: float = 1.0) -> np.ndarray:
-    """Для каждой точки — наименьшее по курсу число лучей, достающих до стен ближе clip.
+    """Для каждой точки — наименьшее по курсу число датчиков с показанием ближе clip.
     Кольцо симметрично при повороте на 360°/n_beams, поэтому курс перебирается в одном секторе."""
     worst = np.full(len(pts), n_beams)
-    base = 2 * math.pi * np.arange(n_beams) / n_beams
     for yaw in np.radians(np.arange(0.0, 360.0 / n_beams, yaw_step_deg)):
-        ang = yaw + base                                                  # (K,)
-        d = np.stack([np.cos(ang), np.sin(ang)], axis=1)                  # (K, 2)
-        org = (pts[:, None, :] + RING_R * d[None, :, :]).reshape(-1, 2)
-        dist = ray_dist(org, np.tile(d, (len(pts), 1)), segs, cols).reshape(len(pts), n_beams)
-        worst = np.minimum(worst, (dist + RING_R <= clip).sum(axis=1))    # дальность — от центра дрона
+        worst = np.minimum(worst, np.isfinite(_snapshot(pts, yaw, segs, cols, clip, n_beams)).sum(axis=1))
     return worst
+
+
+def fix_bound(pts: np.ndarray, segs: np.ndarray, cols: np.ndarray, clip: float = BEAM_CLIP,
+              n_beams: int = N_BEAMS, yaw_step_deg: float = 7.5, h: float = 1e-4):
+    """Насколько точно слепок определяет положение и курс: граница Крамера — Рао за FIX_FRAMES
+    кадров, худшая по курсу. → (σ курса, градусы; σ положения, м), по массиву на точку; если на
+    каком-то курсе слепок не определяет позу — inf. Тот же расчёт, что у researchbest (gap8)."""
+    worst_yaw, worst_pos = np.zeros(len(pts)), np.zeros(len(pts))
+    for yaw in np.radians(np.arange(0.0, 360.0, yaw_step_deg)):
+        r0 = _snapshot(pts, yaw, segs, cols, clip, n_beams)
+        cols_j = []
+        for dx, dy, dpsi in ((h, 0, 0), (0, h, 0), (0, 0, h)):
+            shift = np.array([dx, dy])
+            cols_j.append((_snapshot(pts + shift, yaw + dpsi, segs, cols, clip, n_beams)
+                           - _snapshot(pts - shift, yaw - dpsi, segs, cols, clip, n_beams)) / (2 * h))
+        jac = np.stack(cols_j, axis=-1)                                   # (P, K, 3)
+        ok = np.isfinite(r0) & np.isfinite(jac).all(axis=-1)
+        w = np.where(ok, 1.0 / np.maximum(SIGMA_FRAC * np.nan_to_num(r0, nan=1.0), SIGMA_FLOOR) ** 2, 0.0)
+        jz = np.where(ok[..., None], jac, 0.0)
+        fisher = FIX_FRAMES * np.einsum("pki,pk,pkj->pij", jz, w, jz)
+        good = (ok.sum(axis=1) >= 3) & (np.linalg.det(fisher) > 1e-6)
+        cov = np.full((len(pts), 3, 3), np.inf)
+        if good.any():
+            cov[good] = np.linalg.inv(fisher[good])
+        diag = np.stack([cov[:, 0, 0], cov[:, 1, 1], cov[:, 2, 2]], axis=1)
+        bad = ~good | (diag < 0).any(axis=1)
+        s_yaw = np.where(bad, np.inf, np.degrees(np.sqrt(np.abs(diag[:, 2]))))
+        s_pos = np.where(bad, np.inf, np.sqrt(np.abs(diag[:, 0] + diag[:, 1])))
+        worst_yaw, worst_pos = np.maximum(worst_yaw, s_yaw), np.maximum(worst_pos, s_pos)
+    return worst_yaw, worst_pos
 
 
 def _inside(pts: np.ndarray, poly) -> np.ndarray:
@@ -235,9 +285,12 @@ def _inside(pts: np.ndarray, poly) -> np.ndarray:
     return inside
 
 
-def pick_starts(poly, columns, *, clear: float = START_CLEAR, n_max: int = 5, grid: float = 0.05) -> list[dict]:
+def pick_starts(poly, columns, *, clear: float = START_CLEAR, n_max: int = 5, grid: float = 0.05,
+                fix: bool = True) -> list[dict]:
     """Точки старта: у стены, в самом остром углу, в центре, дальше — самые далёкие от уже
-    выбранных. Годится точка, где отступ ≥ clear и на любом курсе ≥ MIN_BEAMS лучей до стен."""
+    выбранных. Годится точка, где (1) отступ ≥ clear, (2) на любом курсе ≥ MIN_BEAMS лучей до
+    стен и (3) fix=True: слепок за 1 с определяет курс до FIX_YAW_DEG и положение до FIX_POS_M
+    на любом курсе. Комнаты «только вертикаль» (круг, восьмиугольник) берут точки без условия (3)."""
     segs, cols = _segments(poly), np.asarray(columns, float).reshape(-1, 3)
     xs = np.arange(min(p[0] for p in poly), max(p[0] for p in poly) + grid, grid)
     ys = np.arange(min(p[1] for p in poly), max(p[1] for p in poly) + grid, grid)
@@ -251,6 +304,12 @@ def pick_starts(poly, columns, *, clear: float = START_CLEAR, n_max: int = 5, gr
     pts, cl, mb = pts[mb >= MIN_BEAMS], cl[mb >= MIN_BEAMS], mb[mb >= MIN_BEAMS]
     if not len(pts):
         return []
+    s_yaw, s_pos = fix_bound(pts, segs, cols)
+    if fix:
+        keep = (s_yaw <= FIX_YAW_DEG) & (s_pos <= FIX_POS_M)
+        pts, cl, mb, s_yaw, s_pos = pts[keep], cl[keep], mb[keep], s_yaw[keep], s_pos[keep]
+        if not len(pts):
+            return []
     n = len(poly)
     centroid = np.mean(np.asarray(poly), axis=0)
     def angle(i):
@@ -274,7 +333,9 @@ def pick_starts(poly, columns, *, clear: float = START_CLEAR, n_max: int = 5, gr
             return
         j = int(np.argmin(d))
         out.append({"tag": tag, "x": round(float(pts[j, 0]), 3), "y": round(float(pts[j, 1]), 3),
-                    "clearance_m": round(float(cl[j]), 3), "min_beams": int(mb[j])})
+                    "clearance_m": round(float(cl[j]), 3), "min_beams": int(mb[j]),
+                    "fix_yaw_deg": round(float(s_yaw[j]), 2) if np.isfinite(s_yaw[j]) else None,
+                    "fix_pos_cm": round(float(100 * s_pos[j]), 1) if np.isfinite(s_pos[j]) else None})
     take("wall", mid)
     take("corner", np.asarray(poly[sharp]))
     take("centre", centroid, max_d=0.3)
@@ -284,7 +345,9 @@ def pick_starts(poly, columns, *, clear: float = START_CLEAR, n_max: int = 5, gr
             break
         j = int(np.argmax(far))
         out.append({"tag": "far", "x": round(float(pts[j, 0]), 3), "y": round(float(pts[j, 1]), 3),
-                    "clearance_m": round(float(cl[j]), 3), "min_beams": int(mb[j])})
+                    "clearance_m": round(float(cl[j]), 3), "min_beams": int(mb[j]),
+                    "fix_yaw_deg": round(float(s_yaw[j]), 2) if np.isfinite(s_yaw[j]) else None,
+                    "fix_pos_cm": round(float(100 * s_pos[j]), 1) if np.isfinite(s_pos[j]) else None})
     return out
 
 
@@ -318,7 +381,7 @@ def shape_room(family: str, seed: int, size: float = SIZE, *, min_starts: int = 
                     columns.append((round(float(p[0, 0]), 3), round(float(p[0, 1]), 3), r))
             if len(columns) < 3:
                 continue
-        starts = pick_starts(poly, columns)
+        starts = pick_starts(poly, columns, fix=family not in VERTICAL_ONLY)
         if len(starts) < min_starts:
             continue
         xs, ys = [p[0] for p in poly], [p[1] for p in poly]
@@ -326,7 +389,8 @@ def shape_room(family: str, seed: int, size: float = SIZE, *, min_starts: int = 
                 "rotation_rad": round(rot, 4), "poly": poly, "columns": columns, "starts": starts,
                 "extent_m": [round(max(xs) - min(xs), 3), round(max(ys) - min(ys), 3)],
                 "area_m2": round(abs(_area(poly)), 3), "shape": info,
-                "train": family not in NO_TRAIN, "vertical_only": family in VERTICAL_ONLY}
+                "train": family not in NO_TRAIN, "vertical_only": family in VERTICAL_ONLY,
+                "symmetry_deg": SYMMETRY_DEG.get(family)}
     raise ValueError(f"{family} seed={seed}: за 60 попыток нет комнаты с {min_starts} точками старта "
                      f"(отступ {START_CLEAR} м, {MIN_BEAMS} лучей ближе {BEAM_CLIP} м)")
 
@@ -338,6 +402,6 @@ if __name__ == "__main__":
         try:
             r = shape_room(fam, seed)
             print(f"{fam:18s} стен {len(r['poly']):2d} колонн {len(r['columns'])} площадь {r['area_m2']:5.2f} м² "
-                  f"попытка {r['attempt']} точки: " + " ".join(f"{s['tag']}({s['clearance_m']:.2f},{s['min_beams']})" for s in r["starts"]))
+                  f"попытка {r['attempt']} точки: " + " ".join(f"{s['tag']}({s['fix_yaw_deg']}°,{s['fix_pos_cm']}см)" for s in r["starts"]))
         except ValueError as e:
             print(f"{fam:18s} ОТКАЗ: {e}")

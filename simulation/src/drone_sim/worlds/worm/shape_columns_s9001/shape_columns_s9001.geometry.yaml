@@ -41,13 +41,13 @@ circles:
   radius: 0.06
   inside: false
 spawn:
-- 0.55
-- -0.544
+- 0.4
+- -0.594
 - 0.2522
 finish:
   type: point
-  x: -0.15
-  y: 0.856
+  x: -0.65
+  y: 0.456
   radius: 0.5
   desc: долетел до точки цели
 bounds:
@@ -87,10 +87,10 @@ follow:
     - -1.3938
   side: right
   length_m: 9.349
-  start_s: 1.564
-  finish_s: 10.914
+  start_s: 1.407
+  finish_s: 10.756
   loop: true
-  spawn_dist_m: 0.474
+  spawn_dist_m: 0.463
 relief: null
 spawn_corner: null
 shape:
@@ -105,39 +105,55 @@ shape:
     columns_wanted: 3
   train: true
   vertical_only: false
+  symmetry_deg: null
 starts:
 - tag: wall
-  x: 0.55
-  y: -0.544
-  clearance_m: 0.475
+  x: 0.4
+  y: -0.594
+  clearance_m: 0.464
   min_beams: 4
+  fix_yaw_deg: 0.35
+  fix_pos_cm: 0.8
 - tag: corner
   x: -0.6
   y: -0.644
   clearance_m: 0.453
-  min_beams: 4
-- tag: far
-  x: -0.15
-  y: 0.856
-  clearance_m: 0.452
-  min_beams: 4
+  min_beams: 5
+  fix_yaw_deg: 0.73
+  fix_pos_cm: 0.4
+- tag: centre
+  x: 0.1
+  y: 0.156
+  clearance_m: 0.755
+  min_beams: 5
+  fix_yaw_deg: 0.79
+  fix_pos_cm: 1.0
 - tag: far
   x: 1.0
-  y: 0.156
-  clearance_m: 0.465
+  y: 0.106
+  clearance_m: 0.467
   min_beams: 5
+  fix_yaw_deg: 0.36
+  fix_pos_cm: 0.5
 - tag: far
-  x: -0.5
-  y: 0.256
-  clearance_m: 0.492
-  min_beams: 4
+  x: -0.65
+  y: 0.456
+  clearance_m: 0.472
+  min_beams: 5
+  fix_yaw_deg: 0.34
+  fix_pos_cm: 0.5
 starts_rule:
   clearance_m: 0.45
   min_beams: 4
   of_beams: 8
   beam_clip_m: 1.2
-  note: отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
-    до стен ближе beam_clip (от центра дрона)
+  fix_yaw_deg: 1.0
+  fix_pos_m: 0.02
+  fix_frames: 30
+  note: 'отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
+    до стен ближе beam_clip (от центра дрона); граница Крамера — Рао за fix_frames
+    кадров на любом курсе: σ курса ≤ fix_yaw_deg, σ положения ≤ fix_pos_m (в комнатах
+    vertical_only третье условие не применяется, числа в точках — справочно)'
 world_pose:
   yaw: 0.0
   dx: 0.0

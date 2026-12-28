@@ -97,39 +97,55 @@ shape:
   shape: {}
   train: true
   vertical_only: false
+  symmetry_deg: null
 starts:
 - tag: wall
   x: -0.44
   y: 0.6
   clearance_m: 0.464
-  min_beams: 4
+  min_beams: 5
+  fix_yaw_deg: 0.36
+  fix_pos_cm: 0.5
 - tag: corner
   x: 0.31
   y: -0.9
   clearance_m: 0.454
-  min_beams: 4
+  min_beams: 5
+  fix_yaw_deg: 0.31
+  fix_pos_cm: 0.3
 - tag: centre
   x: 0.06
-  y: -0.15
-  clearance_m: 1.043
-  min_beams: 4
+  y: 0.05
+  clearance_m: 1.007
+  min_beams: 6
+  fix_yaw_deg: 0.85
+  fix_pos_cm: 0.7
 - tag: far
-  x: 0.36
-  y: 0.65
-  clearance_m: 0.455
-  min_beams: 4
+  x: -0.54
+  y: -0.5
+  clearance_m: 0.453
+  min_beams: 5
+  fix_yaw_deg: 0.49
+  fix_pos_cm: 0.5
 - tag: far
-  x: -0.69
-  y: -0.1
-  clearance_m: 0.456
-  min_beams: 4
+  x: 0.76
+  y: -0.2
+  clearance_m: 0.476
+  min_beams: 5
+  fix_yaw_deg: 0.53
+  fix_pos_cm: 0.4
 starts_rule:
   clearance_m: 0.45
   min_beams: 4
   of_beams: 8
   beam_clip_m: 1.2
-  note: отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
-    до стен ближе beam_clip (от центра дрона)
+  fix_yaw_deg: 1.0
+  fix_pos_m: 0.02
+  fix_frames: 30
+  note: 'отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
+    до стен ближе beam_clip (от центра дрона); граница Крамера — Рао за fix_frames
+    кадров на любом курсе: σ курса ≤ fix_yaw_deg, σ положения ≤ fix_pos_m (в комнатах
+    vertical_only третье условие не применяется, числа в точках — справочно)'
 world_pose:
   yaw: 0.0
   dx: 0.0
