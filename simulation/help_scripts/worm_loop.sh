@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# worm_loop.sh — одной командой: стенд --worm → серия эпизодов → гашение СВОЕГО стенда (B2-1).
+#
+#   worm_loop.sh [--keep] [-- аргументы worm_episodes.py]
+#
+# Стенд занят другим владельцем → launch.sh отказывает (exit 3), чужое не трогаем.
+# --keep — не гасить стенд после серии. GUI: WORM_LOOP_LAUNCH_ARGS="--gui".
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SIM_DIR="$(dirname "$SCRIPT_DIR")"
+SESSION=worm
+KEEP=0
+[[ "${1:-}" == "--keep" ]] && { KEEP=1; shift; }
+[[ "${1:-}" == "--" ]] && shift
+
+# shellcheck disable=SC2086
+bash "$SCRIPT_DIR/launch.sh" -s "$SESSION" -d --worm ${WORM_LOOP_LAUNCH_ARGS:---headless}
+cleanup() { (( KEEP )) || bash "$SCRIPT_DIR/kill_sim_stack.sh" -s "$SESSION" || true; }
+trap cleanup EXIT
+
+set +u
+source "${ROS_SETUP:-/opt/ros/jazzy/setup.bash}"
+source "$SIM_DIR/install/setup.bash"
+set -u
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
+python3 "$SCRIPT_DIR/worm_episodes.py" "$@"

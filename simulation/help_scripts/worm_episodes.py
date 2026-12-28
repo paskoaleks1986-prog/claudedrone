@@ -196,6 +196,7 @@ def main(argv: list[str]) -> int:
         return 2
 
     episodes = []
+    hh = None                                       # ни один эпизод мог не выйти на «готов»
     hh = None
     for ep in range(1, a.episodes + 1):
         with lock:
