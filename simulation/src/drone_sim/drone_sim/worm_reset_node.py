@@ -137,6 +137,17 @@ class PlaceHold:
         return self.dist <= tol and self.speed <= speed and self.yaw_err <= yaw_tol
 
 
+def clock_jump(prev: float | None, now: float, step_max: float = 1.0) -> float:
+    """Скачок часов между двумя шагами автомата (шаг 0.1 с): 0, если время шло обычно, иначе
+    величина скачка, с. Сразу после старта узла время симуляции приходит не сразу: часы стоят
+    на нуле, потом прыгают на текущее время стенда — без поправки тайм-аут фазы («моторы не
+    выключились за 10 с») срабатывал через секунду после запроса сброса."""
+    if prev is None:
+        return 0.0
+    d = now - prev
+    return d if (d > step_max or d < 0.0) else 0.0
+
+
 def next_retry(done: int, limit: int) -> int | None:
     """Номер очередного повтора сброса (1…limit) или None, когда повторы исчерпаны.
     done — сколько повторов уже сделано. Отказ после последнего повтора повтором не считается."""
@@ -244,6 +255,7 @@ class WormResetNode(Node):
         self.hh: HeightHold | None = None
         self._ok_since: float | None = None
         self._last_try = 0.0
+        self._fsm_prev: float | None = None
         self.ph: PlaceHold | None = None
         self._truth: tuple[float, float, float] | None = None    # x, y, yaw — истина Gazebo
         self._truth_t: float | None = None
@@ -485,7 +497,15 @@ class WormResetNode(Node):
         self._to("climb")
 
     def _fsm(self) -> None:
-        ph, el = self.phase, self._now() - self.t_phase
+        now = self._now()
+        jump = clock_jump(self._fsm_prev, now)
+        self._fsm_prev = now
+        if jump != 0.0:                 # часы симуляции скакнули: тайм-ауты фаз считать от скачка
+            self.t_phase += jump
+            if self._last_try:
+                self._last_try += jump
+            self.get_logger().warn(f"время симуляции скакнуло на {jump:+.1f} с — отсчёт фазы сдвинут")
+        ph, el = self.phase, now - self.t_phase
         if ph == "idle":
             return
         if ph == "stop":

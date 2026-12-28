@@ -535,3 +535,16 @@ def test_reset_retry_counter_counts_retries_not_the_final_failure():
         done, sent = nxt, sent + 1
     assert (done, sent) == (3, 3)
     assert next_retry(0, 0) is None                       # повторы выключены — сразу отказ
+
+
+def test_reset_node_shifts_phase_timer_on_sim_clock_jump():
+    """Запрос сброса сразу после старта узла: часы 0 → 31 с. Отсчёт фазы не должен дать тайм-аут."""
+    from drone_sim.worm_reset_node import clock_jump
+    assert clock_jump(None, 0.0) == 0.0                       # первый шаг — сравнивать не с чем
+    assert clock_jump(5.0, 5.1) == 0.0 and clock_jump(5.0, 5.9) == 0.0   # обычный ход, даже с задержкой
+    assert clock_jump(0.0, 31.4) == pytest.approx(31.4)       # старт: время симуляции пришло
+    assert clock_jump(40.0, 2.0) == pytest.approx(-38.0)      # стенд перезапущен: время назад
+    t_phase, prev = 0.0, 0.0                                  # фаза началась «в нуле»
+    now = 31.4
+    t_phase += clock_jump(prev, now)
+    assert now - t_phase == pytest.approx(0.0)                # 10 с тайм-аута отсчитываются заново
