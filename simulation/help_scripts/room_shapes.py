@@ -171,7 +171,9 @@ def _outline(family: str, rng, size: float):
     elif family == "l_shape":
         w, h = 1.0, float(rng.uniform(0.85, 1.0))
         cw, ch = float(rng.uniform(0.35, 0.5)), float(rng.uniform(0.35, 0.5))   # вырезанный угол
-        skew = float(rng.uniform(-0.12, 0.12))           # перекос: стены не под прямым углом к осям
+        # перекос: стены не под прямым углом к осям. Только в ту сторону, где вырезанный угол
+        # не больше 270°: за углом круче коробки двух стен либо торчат в комнату, либо дают щель
+        skew = float(rng.uniform(-0.12, 0.0))
         info.update(cut=[round(cw, 2), round(ch, 2)], skew=round(skew, 2))
         raw = [(0, 0), (w, 0), (w, h - ch), (w - cw, h - ch), (w - cw, h), (0, h)]
         pts = [(x + skew * y, y) for x, y in raw]

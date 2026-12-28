@@ -393,11 +393,42 @@ def _seg(a, b) -> dict:
             "p2": [round(float(b[0]), 4), round(float(b[1]), 4)]}
 
 
-def _box_from_face(a, b, outward) -> tuple[float, float, float, float]:
+def _box_from_face(a, b, outward, ext_a: float = WALL_HALF,
+                   ext_b: float = WALL_HALF) -> tuple[float, float, float, float]:
     """Грань a→b (поверхность, которую видит дрон) → (cx, cy, length, yaw) коробки стены,
-    сдвинутой на полутолщину в сторону outward (от дрона). Длина +WALL_T — углы без щелей."""
-    mx, my = (a[0] + b[0]) / 2 + outward[0] * WALL_HALF, (a[1] + b[1]) / 2 + outward[1] * WALL_HALF
-    return mx, my, math.hypot(b[0] - a[0], b[1] - a[1]) + WALL_T, math.atan2(b[1] - a[1], b[0] - a[0])
+    сдвинутой на полутолщину в сторону outward (от дрона). Коробка длиннее грани на ext_a и
+    ext_b у концов a и b (по умолчанию по полутолщине — углы без щелей)."""
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    tx, ty = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+    sh = (ext_b - ext_a) / 2
+    mx = (a[0] + b[0]) / 2 + outward[0] * WALL_HALF + tx * sh
+    my = (a[1] + b[1]) / 2 + outward[1] * WALL_HALF + ty * sh
+    return mx, my, L + ext_a + ext_b, math.atan2(ty, tx)
+
+
+def _chain_boxes(faces) -> list:
+    """Коробки замкнутой цепочки граней. У вогнутого угла (вершина смотрит внутрь комнаты)
+    коробку за вершину НЕ продлеваем: продление торчало бы в комнату на полутолщину стены, и
+    дальномер видел бы стену ближе, чем она в геометрии. Щели там нет — коробки соседних стен
+    и так перекрываются за углом."""
+    out, n = [], len(faces)
+    for i, (a, b, nrm) in enumerate(faces):
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        t = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        n_prev, n_next = faces[i - 1][2], faces[(i + 1) % n][2]
+        ext = []
+        for sign, nb in ((-1.0, n_prev), (1.0, n_next)):          # конец a, конец b
+            along = sign * (t[0] * nb[0] + t[1] * nb[1])          # < 0: продление ушло бы в комнату
+            if along >= -1e-9:
+                ext.append(WALL_HALF)                             # выпуклый угол — как раньше
+                continue
+            if nrm[0] * nb[0] + nrm[1] * nb[1] < -1e-6:           # угол больше 270°
+                raise ValueError("вогнутый угол больше 270°: коробками стен без щели и без "
+                                 "выступа в комнату не собрать — поправь форму комнаты")
+            ext.append(0.0)
+        ext_a, ext_b = ext
+        out.append(_box_from_face(a, b, nrm, ext_a, ext_b))
+    return out
 
 
 def _polygon_faces(poly: list[tuple[float, float]]):
@@ -512,15 +543,17 @@ def _pick_spawn_goal(grid, bounds, inside_pt, rng, near=None) -> tuple[tuple, tu
 
 def _assemble(spec: dict, *, stage: str, faces, partitions=(), columns=(), bounds,
               inside_pt, closed: bool, spawn=None, goal=None, note: str = "",
-              poly_n: int = 0) -> dict:
-    """faces: [(a, b, outward)] — видимые грани стен; partitions: [(a, b)] — тонкие перегородки
+              poly_n: int = 0, trim_reentrant: bool = False) -> dict:
+    """trim_reentrant: грани — одна замкнутая цепочка, у вогнутых углов коробки не продлевать.
+    faces: [(a, b, outward)] — видимые грани стен; partitions: [(a, b)] — тонкие перегородки
     (видны с двух сторон); columns: [(cx, cy, r)]. → все файлы мира."""
     name = spec["name"]
     base_faces = list(faces[:poly_n] if poly_n else faces)       # ведомая линия БЕЗ рельефа
     rf, relief = _relief_faces(base_faces, spec)
     faces = rf + (list(faces[poly_n:]) if poly_n else [])
     n_chain = len(rf)                                            # столько первых поверхностей — контур
-    boxes = [_box_from_face(a, b, n) for a, b, n in faces]
+    boxes = (_chain_boxes(faces) if trim_reentrant and not relief
+             else [_box_from_face(a, b, n) for a, b, n in faces])
     surfaces = [_seg(a, b) for a, b, _ in faces]
     for a, b in partitions:
         L = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -740,7 +773,7 @@ def build_shape(spec: dict) -> dict:
     far = max(starts[1:], key=lambda s: math.hypot(s["x"] - s0[0], s["y"] - s0[1]))
     wld = _assemble(spec, stage="shape", faces=_polygon_faces(poly), columns=cols,
                     bounds=_bounds(poly), inside_pt=s0, closed=True, spawn=s0,
-                    goal=(far["x"], far["y"]), poly_n=len(poly),
+                    goal=(far["x"], far["y"]), poly_n=len(poly), trim_reentrant=True,
                     note=f"worldgen shape {p['family']} seed={spec['seed']}: комната в квадрате "
                          f"{p['size']} м; geometry = видимые ПОВЕРХНОСТИ")
     wld["shape"] = room

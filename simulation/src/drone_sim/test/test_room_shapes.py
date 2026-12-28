@@ -159,3 +159,34 @@ def test_fix_bound_sees_what_a_snapshot_cannot_tell() -> None:
     s_yaw, s_pos = rs.fix_bound(np.array([[0.8, 0.7]]), rs._segments(square), none)
     assert s_yaw[0] < rs.FIX_YAW_DEG and s_pos[0] < rs.FIX_POS_M
     assert rs.SYMMETRY_DEG["hexagon"] == 60.0 and rs.shape_room("trapezoid", 1)["symmetry_deg"] is None
+
+
+def _box_edges(boxes) -> np.ndarray:
+    import worldgen
+    out = []
+    for cx, cy, ln, yaw in boxes:
+        u = np.array([math.cos(yaw), math.sin(yaw)]) * ln / 2
+        v = np.array([-math.sin(yaw), math.cos(yaw)]) * worldgen.WALL_HALF
+        c = [np.array([cx, cy]) + a * u + b * v for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        out += [(*c[i], *c[(i + 1) % 4]) for i in range(4)]
+    return np.array(out).reshape(-1, 4)
+
+
+@pytest.mark.parametrize("family", rs.FAMILIES)
+def test_wall_boxes_show_the_same_walls_as_geometry(family: str) -> None:
+    """Коробки стен мира Gazebo и отрезки геометрии — одни и те же стены для любого луча из
+    любой точки старта: ни выступа в комнату у вогнутого угла (сверка на стенде 2026-12-28:
+    стенд видел стену ближе на 7.5 см в звезде и Г-образной комнате), ни щели."""
+    import worldgen
+    none = np.zeros((0, 3))
+    th = np.radians(np.arange(0.0, 360.0, 0.5))
+    d = np.stack([np.cos(th), np.sin(th)], axis=1)
+    for seed in (9001, 1000, 1001, 3):
+        room = rs.shape_room(family, seed)
+        segs = rs._segments(room["poly"])
+        edges = _box_edges(worldgen._chain_boxes(worldgen._polygon_faces(room["poly"])))
+        for s in room["starts"]:
+            o = np.repeat([[s["x"], s["y"]]], len(th), axis=0)
+            geo, box = rs.ray_dist(o, d, segs, none), rs.ray_dist(o, d, edges, none)
+            assert np.isfinite(box).all(), (family, seed, "луч ушёл сквозь стену")
+            assert np.abs(box - geo).max() < 0.005, (family, seed, float(np.abs(box - geo).max()))

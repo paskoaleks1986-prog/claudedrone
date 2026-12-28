@@ -5,45 +5,45 @@ seed: 9001
 closed: true
 segments:
 - - -1.5
-  - -1.0133
-  - 1.2887
-  - -1.3715
-- - 1.2887
-  - -1.3715
+  - -1.064
+  - 1.386
+  - -1.4346
+- - 1.386
+  - -1.4346
   - 1.5
-  - -0.3195
+  - -0.3325
 - - 1.5
-  - -0.3195
-  - 0.1062
-  - -0.1406
-- - 0.1062
-  - -0.1406
-  - 0.374
-  - 1.1923
-- - 0.374
-  - 1.1923
-  - -1.021
-  - 1.3715
-- - -1.021
-  - 1.3715
+  - -0.3325
+  - 0.0576
+  - -0.1473
+- - 0.0576
+  - -0.1473
+  - 0.202
+  - 1.2492
+- - 0.202
+  - 1.2492
+  - -1.2416
+  - 1.4346
+- - -1.2416
+  - 1.4346
   - -1.5
-  - -1.0133
+  - -1.064
 circles: []
 spawn:
-- -0.2
-- -0.721
+- -0.25
+- -0.735
 - -0.1277
 finish:
   type: point
-  x: -0.65
-  y: 0.829
+  x: -0.8
+  y: 0.915
   radius: 0.5
   desc: долетел до точки цели
 bounds:
 - -2.5
-- -2.4
+- -2.5
 - 2.5
-- 2.4
+- 2.5
 wall_height: 4.0
 follow:
   kind: segments
@@ -56,35 +56,35 @@ follow:
   - 5
   base_segments:
   - - -1.5
-    - -1.0133
-    - 1.2887
-    - -1.3715
-  - - 1.2887
-    - -1.3715
+    - -1.064
+    - 1.386
+    - -1.4346
+  - - 1.386
+    - -1.4346
     - 1.5
-    - -0.3195
+    - -0.3325
   - - 1.5
-    - -0.3195
-    - 0.1062
-    - -0.1406
-  - - 0.1062
-    - -0.1406
-    - 0.374
-    - 1.1923
-  - - 0.374
-    - 1.1923
-    - -1.021
-    - 1.3715
-  - - -1.021
-    - 1.3715
+    - -0.3325
+    - 0.0576
+    - -0.1473
+  - - 0.0576
+    - -0.1473
+    - 0.202
+    - 1.2492
+  - - 0.202
+    - 1.2492
+    - -1.2416
+    - 1.4346
+  - - -1.2416
+    - 1.4346
     - -1.5
-    - -1.0133
+    - -1.064
   side: right
-  length_m: 10.488
-  start_s: 1.252
-  finish_s: 11.74
+  length_m: 10.843
+  start_s: 1.198
+  finish_s: 12.041
   loop: true
-  spawn_dist_m: 0.456
+  spawn_dist_m: 0.486
 relief: null
 spawn_corner: null
 shape:
@@ -92,51 +92,51 @@ shape:
   size_m: 3.0
   extent_m:
   - 3.0
-  - 2.743
-  area_m2: 4.916
+  - 2.869
+  area_m2: 5.266
   shape:
     cut:
     - 0.5
     - 0.48
-    skew: 0.07
+    skew: -0.02
   train: true
   vertical_only: false
   symmetry_deg: null
 starts:
 - tag: wall
-  x: -0.2
-  y: -0.721
-  clearance_m: 0.455
+  x: -0.25
+  y: -0.735
+  clearance_m: 0.486
   min_beams: 5
   fix_yaw_deg: 0.33
   fix_pos_cm: 0.8
 - tag: corner
-  x: 0.95
-  y: -0.721
-  clearance_m: 0.46
+  x: -0.8
+  y: 0.915
+  clearance_m: 0.459
+  min_beams: 6
+  fix_yaw_deg: 0.33
+  fix_pos_cm: 0.3
+- tag: far
+  x: 1.0
+  y: -0.785
+  clearance_m: 0.451
   min_beams: 7
   fix_yaw_deg: 0.31
   fix_pos_cm: 0.3
 - tag: far
-  x: -0.65
-  y: 0.829
-  clearance_m: 0.471
-  min_beams: 6
-  fix_yaw_deg: 0.31
-  fix_pos_cm: 0.3
-- tag: far
-  x: -0.85
-  y: -0.071
-  clearance_m: 0.452
-  min_beams: 6
+  x: -0.9
+  y: -0.035
+  clearance_m: 0.491
+  min_beams: 5
   fix_yaw_deg: 0.32
-  fix_pos_cm: 0.7
+  fix_pos_cm: 0.8
 - tag: far
-  x: -0.3
-  y: 0.279
-  clearance_m: 0.481
+  x: -0.35
+  y: 0.365
+  clearance_m: 0.458
   min_beams: 6
-  fix_yaw_deg: 0.56
+  fix_yaw_deg: 0.66
   fix_pos_cm: 0.7
 starts_rule:
   clearance_m: 0.45
