@@ -1,0 +1,88 @@
+name: shape_pentagon_s9001
+stage: shape
+spawn:
+- 0.1
+- 0.941
+- 3.0727
+spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель
+finish:
+  type: point
+  x: -0.05
+  y: -0.859
+  radius: 0.5
+  desc: долетел до точки цели
+followable:
+- type: segment
+  p1:
+  - -1.5
+  - -0.2652
+  p2:
+  - -0.0752
+  - -1.4586
+- type: segment
+  p1:
+  - -0.0752
+  - -1.4586
+  p2:
+  - 1.5
+  - -0.4723
+- type: segment
+  p1:
+  - 1.5
+  - -0.4723
+  p2:
+  - 1.0488
+  - 1.3306
+- type: segment
+  p1:
+  - 1.0488
+  - 1.3306
+  p2:
+  - -0.8054
+  - 1.4586
+- type: segment
+  p1:
+  - -0.8054
+  - 1.4586
+  p2:
+  - -1.5
+  - -0.2652
+obstacles:
+- type: segment
+  p1:
+  - -1.5
+  - -0.2652
+  p2:
+  - -0.0752
+  - -1.4586
+- type: segment
+  p1:
+  - -0.0752
+  - -1.4586
+  p2:
+  - 1.5
+  - -0.4723
+- type: segment
+  p1:
+  - 1.5
+  - -0.4723
+  p2:
+  - 1.0488
+  - 1.3306
+- type: segment
+  p1:
+  - 1.0488
+  - 1.3306
+  p2:
+  - -0.8054
+  - 1.4586
+- type: segment
+  p1:
+  - -0.8054
+  - 1.4586
+  p2:
+  - -1.5
+  - -0.2652
+r_usable: 1.2
+note: 'worldgen shape pentagon seed=9001: комната в квадрате 3.0 м; geometry = видимые
+  ПОВЕРХНОСТИ'

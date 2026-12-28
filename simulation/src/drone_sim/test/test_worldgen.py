@@ -349,7 +349,9 @@ def test_check_sets_works_on_foreign_files(tmp_path) -> None:
 def test_rotation_is_rigid_for_closed_rooms(kind: str) -> None:
     """Повёрнутый мир = канонический, повёрнутый целиком: длины граней и отступ спавна те же."""
     for seed in list(SEEDS)[:5]:
-        g0, g1 = _geom(kind, seed, **CANON), _geom(kind, seed)
+        # shape: мир по seed не поворачивается (поворот комнаты — внутри формы) — поворот задаём явно
+        pose = {"world_yaw": 1.1, "world_dx": 2.0, "world_dy": -1.5} if kind == "shape" else {}
+        g0, g1 = _geom(kind, seed, **CANON), _geom(kind, seed, **pose)
         assert g1["world_pose"]["yaw"] != 0.0
         ln = lambda g: sorted(math.hypot(s[2] - s[0], s[3] - s[1]) for s in g["segments"])  # noqa: E731
         assert ln(g0) == pytest.approx(ln(g1), abs=1e-3)       # координаты округлены до 0.1 мм

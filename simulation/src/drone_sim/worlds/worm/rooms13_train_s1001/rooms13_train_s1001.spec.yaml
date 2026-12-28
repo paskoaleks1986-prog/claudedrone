@@ -1,0 +1,33 @@
+format: worldgen_v1
+name: rooms13_train_s1001
+kind: shape_set
+size: 3.0
+pitch: 5.0
+cols: 4
+rooms:
+- family: tri_equilateral
+  seed: 1001
+- family: tri_acute
+  seed: 1001
+- family: tri_obtuse
+  seed: 1001
+- family: rhombus
+  seed: 1001
+- family: trapezoid
+  seed: 1001
+- family: hexagon
+  seed: 1001
+- family: hexagon_irregular
+  seed: 1001
+- family: octagon
+  seed: 1001
+- family: star5
+  seed: 1001
+- family: wave_wall
+  seed: 1001
+- family: arc_wall
+  seed: 1001
+- family: columns
+  seed: 1001
+- family: l_shape
+  seed: 1001

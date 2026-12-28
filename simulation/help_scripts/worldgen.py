@@ -63,6 +63,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
 import gen_worlds_v5 as legacy        # noqa: E402  шаблоны SDF, растеризация, polyline-арены
+import room_shapes                    # noqa: E402  замкнутые комнаты разной формы (K-2)
 
 SIM_ROOT = Path(__file__).resolve().parent.parent
 WALL_T, WALL_HALF, WALL_H, RES = legacy.WALL_T, legacy.WALL_HALF, legacy.WALL_H, legacy.RES
@@ -100,9 +101,12 @@ DEFAULTS = {
     "serrated": {"amp": 0.12, "period": 0.5},
     "corner": {"side": None},
     "corridor": {}, "room": {}, "hall": {"column_r": None},
+    # замкнутая комната семейства family, вписанная в квадрат size × size (room_shapes.py);
+    # поворот комнаты — внутри формы, мир не сдвигается и не поворачивается (центр в (0, 0))
+    "shape": {"family": None, "size": room_shapes.SIZE},
 }
 KINDS = tuple(DEFAULTS)
-CLOSED_KINDS = ("corridor", "room", "hall")
+CLOSED_KINDS = ("corridor", "room", "hall", "shape")
 
 # шесть арен V5: канонические описания (регрессия бит-в-бит)
 LEGACY_SPECS = [
@@ -152,6 +156,8 @@ def resolve_spec(spec: dict) -> dict:
     pose_rng = np.random.default_rng([int(seed), 2]) if seed is not None else None
     for key, (lo, hi) in POSE_RANGES.items():
         v = round(float(pose_rng.uniform(lo, hi)), 4) if pose_rng is not None else 0.0
+        if kind == "shape":
+            v = 0.0
         params[key] = float(given[key]) if key in given else v
     # сторона ведомой стены (R5: намерение включает сторону): по seed пополам left/right;
     # без seed — None = естественная сторона вида (канон V5 не меняется)
@@ -160,7 +166,16 @@ def resolve_spec(spec: dict) -> dict:
     if fs not in (None, "left", "right"):
         raise ValueError(f"follow_side={fs!r}: допустимо left | right")
     params["follow_side"] = fs
+    if kind == "shape":
+        if params["family"] is None and seed is not None:     # семейство не задано — по seed
+            params["family"] = room_shapes.FAMILIES[int(seed) % len(room_shapes.FAMILIES)]
+        if params["family"] not in room_shapes.FAMILIES:
+            raise ValueError(f"shape: family={params['family']!r}; допустимо {room_shapes.FAMILIES}")
+        if seed is None:
+            raise ValueError("shape: нужен seed")
     name = spec.get("name") or (f"{kind}_s{seed}" if seed is not None else kind)
+    if kind == "shape" and not spec.get("name"):
+        name = f"shape_{params['family']}_s{seed}"
     return {"format": FORMAT, "name": name, "kind": kind, "seed": seed, "params": params}
 
 
@@ -715,6 +730,23 @@ def build_hall(spec: dict) -> dict:
     return wld
 
 
+def build_shape(spec: dict) -> dict:
+    """Замкнутая комната семейства family в квадрате size × size (K-2). Спавн — первая точка
+    старта, цель — самая далёкая от неё; все точки старта идут в геометрию (starts)."""
+    p = spec["params"]
+    room = room_shapes.shape_room(p["family"], int(spec["seed"]), float(p["size"]))
+    poly, cols, starts = room["poly"], room["columns"], room["starts"]
+    s0 = (starts[0]["x"], starts[0]["y"])
+    far = max(starts[1:], key=lambda s: math.hypot(s["x"] - s0[0], s["y"] - s0[1]))
+    wld = _assemble(spec, stage="shape", faces=_polygon_faces(poly), columns=cols,
+                    bounds=_bounds(poly), inside_pt=s0, closed=True, spawn=s0,
+                    goal=(far["x"], far["y"]), poly_n=len(poly),
+                    note=f"worldgen shape {p['family']} seed={spec['seed']}: комната в квадрате "
+                         f"{p['size']} м; geometry = видимые ПОВЕРХНОСТИ")
+    wld["shape"] = room
+    return wld
+
+
 def build_corridor(spec: dict) -> dict:
     """Замкнутый коридор шириной width с `turns` поворотами на 90° (ноги длиной ~length)."""
     p = spec["params"]
@@ -1070,6 +1102,11 @@ def _finalize(world: dict, spec: dict) -> dict:
             a["finish"]["x"], a["finish"]["y"] = _xf((a["finish"]["x"], a["finish"]["y"]), th, dx, dy)
         if world.get("spawn_corner"):
             world["spawn_corner"]["vertex"] = list(_xf(world["spawn_corner"]["vertex"], th, dx, dy))
+        if world.get("shape"):                    # точки старта комнаты едут вместе с миром
+            world["shape"] = dict(world["shape"])
+            world["shape"]["starts"] = [
+                {**s, **dict(zip(("x", "y"), (round(v, 4) for v in _xf((s["x"], s["y"]), th, dx, dy))))}
+                for s in world["shape"]["starts"]]
         world["boxes"] = [(*_xf((cx, cy), th, dx, dy), ln, yaw + th, col)
                           for cx, cy, ln, yaw, col in world["boxes"]]
         world["columns"] = [(*_xf((cx, cy), th, dx, dy), r) for cx, cy, r in world["columns"]]
@@ -1111,7 +1148,8 @@ def _finalize(world: dict, spec: dict) -> dict:
 
 BUILDERS = {"straight": build_straight, "circle": build_circle, "sine": build_sine,
             "zigzag": build_zigzag, "serrated": build_serrated, "corner": build_corner,
-            "corridor": build_corridor, "room": build_room, "hall": build_hall}
+            "corridor": build_corridor, "room": build_room, "hall": build_hall,
+            "shape": build_shape}
 
 
 # ══════════════════════════ запись ═════════════════════════════════════
@@ -1162,6 +1200,15 @@ def geometry_doc(world: dict, spec: dict) -> dict:
                                  for e in world.get("relief", [])]}
                    if float(spec["params"]["relief_depth"]) > 0 else None),
         "spawn_corner": world.get("spawn_corner"),
+        # комнаты kind=shape: семейство, габарит и точки старта (отбор — room_shapes.pick_starts)
+        **({"shape": {k: world["shape"][k] for k in ("family", "size_m", "extent_m", "area_m2", "shape",
+                                                      "train", "vertical_only")},
+            "starts": world["shape"]["starts"],
+            "starts_rule": {"clearance_m": room_shapes.START_CLEAR, "min_beams": room_shapes.MIN_BEAMS,
+                            "of_beams": room_shapes.N_BEAMS, "beam_clip_m": room_shapes.BEAM_CLIP,
+                            "note": "отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams "
+                                    "лучей достают до стен ближе beam_clip (от центра дрона)"}}
+           if world.get("shape") else {}),
         "world_pose": {"yaw": spec["params"]["world_yaw"], "dx": spec["params"]["world_dx"],
                        "dy": spec["params"]["world_dy"]},
         "conventions": {
@@ -1251,6 +1298,71 @@ def write_world(spec_in: dict, out_root: Path) -> Path:
     return d
 
 
+def write_shape_set(name: str, rooms: list[tuple[str, int]], out_root: Path, *,
+                    size: float = room_shapes.SIZE, pitch: float = 5.0, cols: int = 4) -> Path:
+    """Несколько комнат kind=shape в ОДНОМ мире, сеткой с шагом pitch (K-2 п.7, G-1): стенд
+    меняет комнату переносом дрона, без перезапуска. rooms — [(family, seed)…].
+    Файлы — те же, что у одного мира; в геометрии добавлен список rooms: имя, семейство, центр,
+    точки старта, номера своих отрезков и окружностей. Спавн мира, follow и truth — от комнаты 0."""
+    if pitch < size + 1.5:
+        raise ValueError(f"pitch={pitch}: между комнатами {size} м нужен зазор не меньше 1.5 м")
+    parts = []
+    for i, (family, seed) in enumerate(rooms):
+        dx, dy = (i % cols) * pitch, (i // cols) * pitch
+        spec, world = generate({"kind": "shape", "seed": int(seed), "name": f"{name}_r{i:02d}",
+                                "params": {"family": family, "size": size, "world_dx": dx, "world_dy": dy}})
+        parts.append((spec, world, (dx, dy)))
+    spec0, w0, _ = parts[0]
+    boxes = [bx for _, w, _ in parts for bx in w["boxes"]]
+    columns = [c for _, w, _ in parts for c in w["columns"]]
+    half = size / 2 + 1.5
+    xs = [c[0] for _, _, c in parts]
+    ys = [c[1] for _, _, c in parts]
+    b = _bounds([(min(xs) - half, min(ys) - half), (max(xs) + half, max(ys) + half)], margin=0.0)
+    grid, nx, ny = _raster([bx[:4] for bx in boxes], columns, b)
+    a0 = w0["arena"]
+    sdf = legacy._HEADER.format(name=name)
+    sdf += _FLOOR_YAW.format(cx=round((b[0] + b[2]) / 2, 4), cy=round((b[1] + b[3]) / 2, 4),
+                             sx=round(b[2] - b[0], 4), sy=round(b[3] - b[1], 4), yaw=0.0)
+    for i, (cx, cy, ln, yaw, col) in enumerate(boxes):
+        sdf += legacy._wall_box(f"wall_{i:03d}", cx, cy, ln, yaw, col)
+    for i, (cx, cy, r) in enumerate(columns):
+        sdf += _COLUMN.format(name=f"column_{i:02d}", cx=cx, cy=cy, cz=WALL_H / 2, r=r, h=WALL_H)
+    sdf += legacy._FOOTER.format(sx=a0["spawn"][0], sy=a0["spawn"][1], syaw=a0["spawn"][2])
+    geom = geometry_doc(w0, spec0)
+    segs, circs, room_docs = [], [], []
+    for spec, w, (dx, dy) in parts:
+        g = geometry_doc(w, spec)
+        room_docs.append({"name": w["name"], "family": g["shape"]["family"], "seed": spec["seed"],
+                          "centre": [dx, dy], "size_m": size, "train": g["shape"]["train"],
+                          "vertical_only": g["shape"]["vertical_only"], "starts": g["starts"],
+                          "segments": [len(segs), len(segs) + len(g["segments"])],
+                          "circles": [len(circs), len(circs) + len(g["circles"])]})
+        segs += g["segments"]
+        circs += g["circles"]
+    geom.update({"name": name, "kind": "shape_set", "seed": None, "segments": segs, "circles": circs,
+                 "bounds": [b[0], b[1], b[2], b[3]], "rooms": room_docs,
+                 "world_pose": {"yaw": 0.0, "dx": 0.0, "dy": 0.0}})
+    geom["conventions"]["rooms"] = ("комнаты одного мира: centre — центр описанного квадрата; segments и "
+                                    "circles — полуинтервалы номеров [first, last) в общих списках; "
+                                    "starts — точки старта в координатах мира. spawn, finish, follow, "
+                                    "shape и starts верхнего уровня — от комнаты 0")
+    d = Path(out_root) / name
+    d.mkdir(parents=True, exist_ok=True)
+    dump = lambda obj: yaml.dump(obj, Dumper=_NoAlias, sort_keys=False, allow_unicode=True)   # noqa: E731
+    arena = dict(a0, name=name, note=f"набор из {len(parts)} комнат shape, шаг {pitch} м; арена — комната 0")
+    (d / f"{name}.spec.yaml").write_text(dump({"format": FORMAT, "name": name, "kind": "shape_set",
+                                               "size": size, "pitch": pitch, "cols": cols,
+                                               "rooms": [{"family": f, "seed": int(s)} for f, s in rooms]}))
+    (d / f"{name}.sdf").write_text(sdf)
+    (d / f"{name}.arena.yaml").write_text(dump(arena))
+    (d / f"{name}.occupancy.npz").write_bytes(_npz_bytes(
+        dict(occupancy=grid, resolution=RES, origin=[b[0], b[1]], shape=[ny, nx], cy="south_iy0")))
+    (d / f"{name}.geometry.yaml").write_text(dump(geom))
+    (d / f"{name}.truth.yaml").write_text(dump(truth_doc(w0, spec0)))
+    return d
+
+
 def load_set(path: Path) -> list[dict]:
     """Файл набора → список описаний. Запись: {kind, seed} | {kind, seeds: 'a:b'} | {kind, params, name}."""
     doc = yaml.safe_load(Path(path).read_text())
@@ -1310,6 +1422,10 @@ def main() -> int:
     ap.add_argument("--legacy", action="store_true", help="шесть арен V5")
     ap.add_argument("--check-sets", nargs=2, metavar=("TRAIN", "EVAL"),
                     help="проверить правило диапазонов seed и непересечение двух файлов наборов")
+    ap.add_argument("--shape-set", metavar="ИМЯ",
+                    help="комнаты kind=shape в одном мире; семейства — --families, seed — --seed")
+    ap.add_argument("--families", default="all",
+                    help="для --shape-set: all | train | список через запятую (room_shapes.FAMILIES)")
     ap.add_argument("--out", default=str(SIM_ROOT / "src/drone_sim/worlds/worm"))
     a = ap.parse_args()
     if a.check_sets:
@@ -1319,6 +1435,15 @@ def main() -> int:
         if not bad:
             print(f"[worldgen] ✅ наборы не пересекаются; train {TRAIN_SEEDS}, eval {EVAL_SEEDS}")
         return 1 if bad else 0
+    if a.shape_set:
+        if a.seed is None:
+            ap.error("--shape-set: нужен --seed")
+        fams = {"all": room_shapes.FAMILIES,
+                "train": tuple(f for f in room_shapes.FAMILIES if f not in room_shapes.NO_TRAIN)
+                }.get(a.families) or tuple(a.families.split(","))
+        d = write_shape_set(a.shape_set, [(f, a.seed) for f in fams], Path(a.out))
+        print(f"[worldgen] {d}: комнат {len(fams)} в одном мире")
+        return 0
     specs: list[dict] = []
     set_name = ""
     if a.spec:

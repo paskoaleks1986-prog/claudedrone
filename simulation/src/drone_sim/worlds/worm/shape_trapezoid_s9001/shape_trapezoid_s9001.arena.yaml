@@ -1,0 +1,74 @@
+name: shape_trapezoid_s9001
+stage: shape
+spawn:
+- -0.63
+- 0.25
+- -1.631
+spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель
+finish:
+  type: point
+  x: 0.52
+  y: -1.0
+  radius: 0.5
+  desc: долетел до точки цели
+followable:
+- type: segment
+  p1:
+  - 0.924
+  - -1.5
+  p2:
+  - 1.1798
+  - 0.8826
+- type: segment
+  p1:
+  - 1.1798
+  - 0.8826
+  p2:
+  - -1.0117
+  - 1.5
+- type: segment
+  p1:
+  - -1.0117
+  - 1.5
+  p2:
+  - -1.1798
+  - -1.2901
+- type: segment
+  p1:
+  - -1.1798
+  - -1.2901
+  p2:
+  - 0.924
+  - -1.5
+obstacles:
+- type: segment
+  p1:
+  - 0.924
+  - -1.5
+  p2:
+  - 1.1798
+  - 0.8826
+- type: segment
+  p1:
+  - 1.1798
+  - 0.8826
+  p2:
+  - -1.0117
+  - 1.5
+- type: segment
+  p1:
+  - -1.0117
+  - 1.5
+  p2:
+  - -1.1798
+  - -1.2901
+- type: segment
+  p1:
+  - -1.1798
+  - -1.2901
+  p2:
+  - 0.924
+  - -1.5
+r_usable: 1.2
+note: 'worldgen shape trapezoid seed=9001: комната в квадрате 3.0 м; geometry = видимые
+  ПОВЕРХНОСТИ'

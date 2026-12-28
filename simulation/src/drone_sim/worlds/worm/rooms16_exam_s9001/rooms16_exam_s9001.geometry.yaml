@@ -1,0 +1,1246 @@
+format: worldgen_v1
+name: rooms16_exam_s9001
+kind: shape_set
+seed: null
+closed: true
+segments:
+- - -1.4915
+  - -1.5
+  - 1.4915
+  - -0.6667
+- - 1.4915
+  - -0.6667
+  - -0.7217
+  - 1.5
+- - -0.7217
+  - 1.5
+  - -1.4915
+  - -1.5
+- - 4.1992
+  - 1.5
+  - 3.5112
+  - -1.5
+- - 3.5112
+  - -1.5
+  - 6.4888
+  - -0.9772
+- - 6.4888
+  - -0.9772
+  - 4.1992
+  - 1.5
+- - 11.0043
+  - -0.8815
+  - 10.7234
+  - 1.5
+- - 10.7234
+  - 1.5
+  - 8.9957
+  - -1.5
+- - 8.9957
+  - -1.5
+  - 11.0043
+  - -0.8815
+- - 14.6336
+  - 1.5
+  - 14.2005
+  - -0.2476
+- - 14.2005
+  - -0.2476
+  - 15.3664
+  - -1.5
+- - 15.3664
+  - -1.5
+  - 15.7995
+  - 0.2476
+- - 15.7995
+  - 0.2476
+  - 14.6336
+  - 1.5
+- - 0.924
+  - 3.5
+  - 1.1798
+  - 5.8826
+- - 1.1798
+  - 5.8826
+  - -1.0117
+  - 6.5
+- - -1.0117
+  - 6.5
+  - -1.1798
+  - 3.7099
+- - -1.1798
+  - 3.7099
+  - 0.924
+  - 3.5
+- - 3.5
+  - 4.7348
+  - 4.9248
+  - 3.5414
+- - 4.9248
+  - 3.5414
+  - 6.5
+  - 4.5277
+- - 6.5
+  - 4.5277
+  - 6.0488
+  - 6.3306
+- - 6.0488
+  - 6.3306
+  - 4.1946
+  - 6.4586
+- - 4.1946
+  - 6.4586
+  - 3.5
+  - 4.7348
+- - 11.1407
+  - 6.0242
+  - 9.6834
+  - 6.5
+- - 9.6834
+  - 6.5
+  - 8.5427
+  - 5.4758
+- - 8.5427
+  - 5.4758
+  - 8.8593
+  - 3.9758
+- - 8.8593
+  - 3.9758
+  - 10.3166
+  - 3.5
+- - 10.3166
+  - 3.5
+  - 11.4573
+  - 4.5242
+- - 11.4573
+  - 4.5242
+  - 11.1407
+  - 6.0242
+- - 14.1076
+  - 4.1533
+  - 15.4493
+  - 3.5
+- - 15.4493
+  - 3.5
+  - 16.3405
+  - 4.8062
+- - 16.3405
+  - 4.8062
+  - 15.691
+  - 5.9924
+- - 15.691
+  - 5.9924
+  - 14.7702
+  - 6.5
+- - 14.7702
+  - 6.5
+  - 13.6595
+  - 5.3212
+- - 13.6595
+  - 5.3212
+  - 14.1076
+  - 4.1533
+- - 0.1852
+  - 11.5
+  - -0.9297
+  - 11.1916
+- - -0.9297
+  - 11.1916
+  - -1.5
+  - 10.1852
+- - -1.5
+  - 10.1852
+  - -1.1916
+  - 9.0703
+- - -1.1916
+  - 9.0703
+  - -0.1852
+  - 8.5
+- - -0.1852
+  - 8.5
+  - 0.9297
+  - 8.8084
+- - 0.9297
+  - 8.8084
+  - 1.5
+  - 9.8148
+- - 1.5
+  - 9.8148
+  - 1.1916
+  - 10.9297
+- - 1.1916
+  - 10.9297
+  - 0.1852
+  - 11.5
+- - 5.2482
+  - 11.5
+  - 4.4341
+  - 11.036
+- - 4.4341
+  - 11.036
+  - 3.5338
+  - 10.7763
+- - 3.5338
+  - 10.7763
+  - 3.7236
+  - 9.8587
+- - 3.7236
+  - 9.8587
+  - 3.6923
+  - 8.9222
+- - 3.6923
+  - 8.9222
+  - 4.6236
+  - 8.8192
+- - 4.6236
+  - 8.8192
+  - 5.5046
+  - 8.5
+- - 5.5046
+  - 8.5
+  - 5.8904
+  - 9.3539
+- - 5.8904
+  - 9.3539
+  - 6.4662
+  - 10.0931
+- - 6.4662
+  - 10.0931
+  - 5.7733
+  - 10.724
+- - 5.7733
+  - 10.724
+  - 5.2482
+  - 11.5
+- - 9.5781
+  - 8.5115
+  - 10.258
+  - 8.9786
+- - 10.258
+  - 8.9786
+  - 11.0781
+  - 8.8904
+- - 11.0781
+  - 8.8904
+  - 11.0135
+  - 9.7127
+- - 11.0135
+  - 9.7127
+  - 11.5
+  - 10.3788
+- - 11.5
+  - 10.3788
+  - 10.7556
+  - 10.7341
+- - 10.7556
+  - 10.7341
+  - 10.4219
+  - 11.4885
+- - 10.4219
+  - 11.4885
+  - 9.742
+  - 11.0214
+- - 9.742
+  - 11.0214
+  - 8.9219
+  - 11.1096
+- - 8.9219
+  - 11.1096
+  - 8.9865
+  - 10.2873
+- - 8.9865
+  - 10.2873
+  - 8.5
+  - 9.6212
+- - 8.5
+  - 9.6212
+  - 9.2444
+  - 9.2659
+- - 9.2444
+  - 9.2659
+  - 9.5781
+  - 8.5115
+- - 14.9083
+  - 11.5
+  - 14.786
+  - 11.2864
+- - 14.786
+  - 11.2864
+  - 14.6934
+  - 11.0491
+- - 14.6934
+  - 11.0491
+  - 14.5711
+  - 10.8356
+- - 14.5711
+  - 10.8356
+  - 14.3895
+  - 10.6695
+- - 14.3895
+  - 10.6695
+  - 14.1782
+  - 10.5272
+- - 14.1782
+  - 10.5272
+  - 13.9966
+  - 10.3611
+- - 13.9966
+  - 10.3611
+  - 13.8743
+  - 10.1475
+- - 13.8743
+  - 10.1475
+  - 13.7817
+  - 9.9102
+- - 13.7817
+  - 9.9102
+  - 13.5408
+  - 9.7917
+- - 13.5408
+  - 9.7917
+  - 14.7459
+  - 8.5
+- - 14.7459
+  - 8.5
+  - 16.4592
+  - 9.0171
+- - 16.4592
+  - 9.0171
+  - 16.2157
+  - 10.5709
+- - 16.2157
+  - 10.5709
+  - 14.9083
+  - 11.5
+- - -1.3325
+  - 14.0213
+  - 0.3671
+  - 13.5
+- - 0.3671
+  - 13.5
+  - 1.4308
+  - 15.0683
+- - 1.4308
+  - 15.0683
+  - 1.1311
+  - 15.1241
+- - 1.1311
+  - 15.1241
+  - 0.8685
+  - 15.215
+- - 0.8685
+  - 15.215
+  - 0.6428
+  - 15.3412
+- - 0.6428
+  - 15.3412
+  - 0.4543
+  - 15.5026
+- - 0.4543
+  - 15.5026
+  - 0.3027
+  - 15.6991
+- - 0.3027
+  - 15.6991
+  - 0.1882
+  - 15.9309
+- - 0.1882
+  - 15.9309
+  - 0.1108
+  - 16.1978
+- - 0.1108
+  - 16.1978
+  - 0.0703
+  - 16.5
+- - 0.0703
+  - 16.5
+  - -1.4308
+  - 15.7784
+- - -1.4308
+  - 15.7784
+  - -1.3325
+  - 14.0213
+- - 6.4388
+  - 15.8687
+  - 4.8127
+  - 16.3938
+- - 4.8127
+  - 16.3938
+  - 3.5
+  - 15.4079
+- - 3.5
+  - 15.4079
+  - 4.1535
+  - 13.6062
+- - 4.1535
+  - 13.6062
+  - 6.5
+  - 14.2109
+- - 6.5
+  - 14.2109
+  - 6.4388
+  - 15.8687
+- - 8.5
+  - 13.9867
+  - 11.2887
+  - 13.6285
+- - 11.2887
+  - 13.6285
+  - 11.5
+  - 14.6805
+- - 11.5
+  - 14.6805
+  - 10.1062
+  - 14.8594
+- - 10.1062
+  - 14.8594
+  - 10.374
+  - 16.1923
+- - 10.374
+  - 16.1923
+  - 8.979
+  - 16.3715
+- - 8.979
+  - 16.3715
+  - 8.5
+  - 13.9867
+- - 15.9517
+  - 16.1696
+  - 15.4317
+  - 16.4448
+- - 15.4317
+  - 16.4448
+  - 14.8459
+  - 16.5
+- - 14.8459
+  - 16.5
+  - 14.2836
+  - 16.3269
+- - 14.2836
+  - 16.3269
+  - 13.8304
+  - 15.9517
+- - 13.8304
+  - 15.9517
+  - 13.5552
+  - 15.4317
+- - 13.5552
+  - 15.4317
+  - 13.5
+  - 14.8459
+- - 13.5
+  - 14.8459
+  - 13.6731
+  - 14.2836
+- - 13.6731
+  - 14.2836
+  - 14.0483
+  - 13.8304
+- - 14.0483
+  - 13.8304
+  - 14.5683
+  - 13.5552
+- - 14.5683
+  - 13.5552
+  - 15.1541
+  - 13.5
+- - 15.1541
+  - 13.5
+  - 15.7164
+  - 13.6731
+- - 15.7164
+  - 13.6731
+  - 16.1696
+  - 14.0483
+- - 16.1696
+  - 14.0483
+  - 16.4448
+  - 14.5683
+- - 16.4448
+  - 14.5683
+  - 16.5
+  - 15.1541
+- - 16.5
+  - 15.1541
+  - 16.3269
+  - 15.7164
+- - 16.3269
+  - 15.7164
+  - 15.9517
+  - 16.1696
+circles:
+- center:
+  - 3.986
+  - 15.024
+  radius: 0.072
+  inside: false
+- center:
+  - 5.778
+  - 15.671
+  radius: 0.096
+  inside: false
+- center:
+  - 4.893
+  - 14.213
+  radius: 0.06
+  inside: false
+spawn:
+- 0.059
+- 0.1
+- 2.3668
+finish:
+  type: point
+  x: -0.841
+  y: -0.85
+  radius: 0.5
+  desc: долетел до точки цели
+bounds:
+- -3.0
+- -3.0
+- 18.0
+- 18.0
+wall_height: 4.0
+follow:
+  kind: segments
+  chain:
+  - 1
+  - 2
+  - 0
+  base_segments:
+  - - 1.4915
+    - -0.6667
+    - -0.7217
+    - 1.5
+  - - -0.7217
+    - 1.5
+    - -1.4915
+    - -1.5
+  - - -1.4915
+    - -1.5
+    - 1.4915
+    - -0.6667
+  side: right
+  length_m: 9.292
+  start_s: 1.56
+  finish_s: 10.852
+  loop: true
+  spawn_dist_m: 0.454
+relief: null
+spawn_corner: null
+shape:
+  family: tri_equilateral
+  size_m: 3.0
+  extent_m:
+  - 2.983
+  - 3.0
+  area_m2: 4.154
+  shape: {}
+  train: true
+  vertical_only: false
+starts:
+- tag: wall
+  x: 0.059
+  y: 0.1
+  clearance_m: 0.455
+  min_beams: 4
+- tag: corner
+  x: 0.559
+  y: -0.45
+  clearance_m: 0.46
+  min_beams: 5
+- tag: centre
+  x: -0.241
+  y: -0.2
+  clearance_m: 0.879
+  min_beams: 5
+- tag: far
+  x: -0.841
+  y: -0.85
+  clearance_m: 0.451
+  min_beams: 4
+- tag: far
+  x: -0.491
+  y: 0.55
+  clearance_m: 0.459
+  min_beams: 5
+starts_rule:
+  clearance_m: 0.45
+  min_beams: 4
+  of_beams: 8
+  beam_clip_m: 1.2
+  note: отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
+    до стен ближе beam_clip (от центра дрона)
+world_pose:
+  yaw: 0.0
+  dx: 0.0
+  dy: 0.0
+conventions:
+  units: метры, радианы
+  frame: 'мир Gazebo (ENU): x, y в плоскости пола, z вверх'
+  yaw: 0 — вдоль +x, положительное — против часовой стрелки (от +x к +y)
+  spawn: '[x, y, yaw] — центр дрона и курс носа'
+  segments: '[x1, y1, x2, y2] — ПОВЕРХНОСТЬ, которую видит дальномер'
+  circles: center, radius; inside=true — дрон внутри окружности, false — колонна
+  finish_types:
+    point: x, y, radius — долететь до точки (слой карты, не пилот)
+    line_y: y — пересечь линию (только канон V5 без поворота мира)
+    loop_angle: budget_rad — обойти окружность
+    follow_s: s — пройти путь s вдоль цепочки follow
+  follow_side: 'параметр мира: left|right — с какой стороны вести стену; по seed пополам.
+    Смена стороны = та же стена в обратную сторону'
+  relief: 'elements[].segments — номера в segments, образующие выступ (protrusion,
+    к дрону) или нишу (niche, от дрона): две перемычки и дно. Лучи и столкновения
+    считаются по ВСЕМ segments; отступ и продвижение — от follow.base_segments'
+  follow: 'base_segments — ведомая линия стены БЕЗ рельефа, по ходу движения ([x1,y1,x2,y2],
+    p1→p2), есть всегда; chain = null, если у мира есть рельеф. kind=segments: chain
+    — номера в segments ПО ХОДУ движения (p1→p2); kind=circle: circle — номер в circles,
+    direction ccw|cw. side — с какой стороны от дрона стена (left|right). start_s
+    — проекция спавна на цепочку, finish_s — путь до финиша; loop=true — замкнутый
+    обход (finish_s = start_s + периметр). spawn_dist_m ≤ 1.1 — стена в дальности
+    ToF со спавна'
+  rooms: 'комнаты одного мира: centre — центр описанного квадрата; segments и circles
+    — полуинтервалы номеров [first, last) в общих списках; starts — точки старта в
+    координатах мира. spawn, finish, follow, shape и starts верхнего уровня — от комнаты
+    0'
+rooms:
+- name: rooms16_exam_s9001_r00
+  family: tri_equilateral
+  seed: 9001
+  centre:
+  - 0.0
+  - 0.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 0.059
+    y: 0.1
+    clearance_m: 0.455
+    min_beams: 4
+  - tag: corner
+    x: 0.559
+    y: -0.45
+    clearance_m: 0.46
+    min_beams: 5
+  - tag: centre
+    x: -0.241
+    y: -0.2
+    clearance_m: 0.879
+    min_beams: 5
+  - tag: far
+    x: -0.841
+    y: -0.85
+    clearance_m: 0.451
+    min_beams: 4
+  - tag: far
+    x: -0.491
+    y: 0.55
+    clearance_m: 0.459
+    min_beams: 5
+  segments:
+  - 0
+  - 3
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r01
+  family: tri_acute
+  seed: 9001
+  centre:
+  - 5.0
+  - 0.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 5.011
+    y: -0.05
+    clearance_m: 0.456
+    min_beams: 4
+  - tag: corner
+    x: 4.461
+    y: 0.55
+    clearance_m: 0.452
+    min_beams: 5
+  - tag: centre
+    x: 4.711
+    y: -0.35
+    clearance_m: 0.88
+    min_beams: 5
+  - tag: far
+    x: 5.561
+    y: -0.65
+    clearance_m: 0.459
+    min_beams: 5
+  - tag: far
+    x: 4.111
+    y: -0.9
+    clearance_m: 0.451
+    min_beams: 4
+  segments:
+  - 3
+  - 6
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r02
+  family: tri_obtuse
+  seed: 9001
+  centre:
+  - 10.0
+  - 0.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 10.246
+    y: -0.25
+    clearance_m: 0.459
+    min_beams: 7
+  - tag: corner
+    x: 10.496
+    y: -0.5
+    clearance_m: 0.46
+    min_beams: 6
+  - tag: far
+    x: 9.996
+    y: -0.7
+    clearance_m: 0.467
+    min_beams: 7
+  segments:
+  - 6
+  - 9
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r03
+  family: rhombus
+  seed: 9001
+  centre:
+  - 15.0
+  - 0.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 14.851
+    y: 0.5
+    clearance_m: 0.451
+    min_beams: 6
+  - tag: corner
+    x: 15.101
+    y: 0.25
+    clearance_m: 0.51
+    min_beams: 6
+  - tag: centre
+    x: 15.001
+    y: -0.1
+    clearance_m: 0.686
+    min_beams: 6
+  - tag: far
+    x: 15.101
+    y: -0.55
+    clearance_m: 0.453
+    min_beams: 6
+  segments:
+  - 9
+  - 13
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r04
+  family: trapezoid
+  seed: 9001
+  centre:
+  - 0.0
+  - 5.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: -0.63
+    y: 5.25
+    clearance_m: 0.456
+    min_beams: 4
+  - tag: corner
+    x: -0.58
+    y: 5.9
+    clearance_m: 0.46
+    min_beams: 5
+  - tag: far
+    x: 0.52
+    y: 4.0
+    clearance_m: 0.455
+    min_beams: 5
+  - tag: far
+    x: 0.67
+    y: 5.45
+    clearance_m: 0.461
+    min_beams: 4
+  - tag: far
+    x: -0.58
+    y: 4.15
+    clearance_m: 0.497
+    min_beams: 4
+  segments:
+  - 13
+  - 17
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r05
+  family: pentagon
+  seed: 9001
+  centre:
+  - 5.0
+  - 5.0
+  size_m: 3.0
+  train: false
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 5.1
+    y: 5.941
+    clearance_m: 0.454
+    min_beams: 4
+  - tag: corner
+    x: 4.5
+    y: 5.941
+    clearance_m: 0.477
+    min_beams: 4
+  - tag: far
+    x: 4.95
+    y: 4.141
+    clearance_m: 0.476
+    min_beams: 4
+  - tag: far
+    x: 5.9
+    y: 4.941
+    clearance_m: 0.482
+    min_beams: 4
+  - tag: far
+    x: 4.05
+    y: 4.891
+    clearance_m: 0.452
+    min_beams: 4
+  segments:
+  - 17
+  - 22
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r06
+  family: hexagon
+  seed: 9001
+  centre:
+  - 10.0
+  - 5.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 9.143
+    y: 4.85
+    clearance_m: 0.458
+    min_beams: 4
+  - tag: corner
+    x: 9.793
+    y: 5.95
+    clearance_m: 0.482
+    min_beams: 4
+  - tag: far
+    x: 10.843
+    y: 4.6
+    clearance_m: 0.467
+    min_beams: 4
+  - tag: far
+    x: 9.943
+    y: 4.1
+    clearance_m: 0.454
+    min_beams: 4
+  - tag: far
+    x: 10.743
+    y: 5.6
+    clearance_m: 0.477
+    min_beams: 4
+  segments:
+  - 22
+  - 28
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r07
+  family: hexagon_irregular
+  seed: 9001
+  centre:
+  - 15.0
+  - 5.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 14.56
+    y: 5.6
+    clearance_m: 0.464
+    min_beams: 4
+  - tag: corner
+    x: 15.31
+    y: 4.1
+    clearance_m: 0.454
+    min_beams: 4
+  - tag: centre
+    x: 15.06
+    y: 4.85
+    clearance_m: 1.043
+    min_beams: 4
+  - tag: far
+    x: 15.36
+    y: 5.65
+    clearance_m: 0.455
+    min_beams: 4
+  - tag: far
+    x: 14.31
+    y: 4.9
+    clearance_m: 0.456
+    min_beams: 4
+  segments:
+  - 28
+  - 34
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r08
+  family: octagon
+  seed: 9001
+  centre:
+  - 0.0
+  - 10.0
+  size_m: 3.0
+  train: true
+  vertical_only: true
+  starts:
+  - tag: wall
+    x: -0.25
+    y: 10.9
+    clearance_m: 0.462
+    min_beams: 4
+  - tag: corner
+    x: 0.15
+    y: 11.0
+    clearance_m: 0.452
+    min_beams: 4
+  - tag: far
+    x: -0.1
+    y: 9.0
+    clearance_m: 0.459
+    min_beams: 4
+  - tag: far
+    x: 1.0
+    y: 9.85
+    clearance_m: 0.452
+    min_beams: 4
+  - tag: far
+    x: -0.95
+    y: 9.9
+    clearance_m: 0.454
+    min_beams: 4
+  segments:
+  - 34
+  - 42
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r09
+  family: star5
+  seed: 9001
+  centre:
+  - 5.0
+  - 10.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 5.784
+    y: 10.1
+    clearance_m: 0.454
+    min_beams: 4
+  - tag: corner
+    x: 4.184
+    y: 9.35
+    clearance_m: 0.477
+    min_beams: 4
+  - tag: far
+    x: 4.584
+    y: 10.6
+    clearance_m: 0.461
+    min_beams: 4
+  - tag: far
+    x: 5.234
+    y: 9.1
+    clearance_m: 0.472
+    min_beams: 4
+  - tag: far
+    x: 5.284
+    y: 10.6
+    clearance_m: 0.475
+    min_beams: 4
+  segments:
+  - 42
+  - 52
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r10
+  family: star6
+  seed: 9001
+  centre:
+  - 10.0
+  - 10.0
+  size_m: 3.0
+  train: false
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 10.25
+    y: 10.762
+    clearance_m: 0.451
+    min_beams: 4
+  - tag: corner
+    x: 10.55
+    y: 9.412
+    clearance_m: 0.462
+    min_beams: 4
+  - tag: far
+    x: 9.2
+    y: 9.812
+    clearance_m: 0.453
+    min_beams: 4
+  - tag: far
+    x: 10.8
+    y: 10.212
+    clearance_m: 0.453
+    min_beams: 4
+  - tag: far
+    x: 9.8
+    y: 9.212
+    clearance_m: 0.451
+    min_beams: 4
+  segments:
+  - 52
+  - 64
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r11
+  family: wave_wall
+  seed: 9001
+  centre:
+  - 15.0
+  - 10.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 15.491
+    y: 9.2
+    clearance_m: 0.455
+    min_beams: 4
+  - tag: corner
+    x: 14.241
+    y: 9.8
+    clearance_m: 0.468
+    min_beams: 4
+  - tag: centre
+    x: 14.741
+    y: 10.35
+    clearance_m: 0.473
+    min_beams: 4
+  - tag: far
+    x: 15.791
+    y: 10.3
+    clearance_m: 0.462
+    min_beams: 4
+  - tag: far
+    x: 14.741
+    y: 9.2
+    clearance_m: 0.474
+    min_beams: 4
+  segments:
+  - 64
+  - 77
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r12
+  family: arc_wall
+  seed: 9001
+  centre:
+  - 0.0
+  - 15.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 0.569
+    y: 14.6
+    clearance_m: 0.45
+    min_beams: 5
+  - tag: corner
+    x: 0.419
+    y: 14.95
+    clearance_m: 0.451
+    min_beams: 4
+  - tag: far
+    x: -0.931
+    y: 15.5
+    clearance_m: 0.468
+    min_beams: 4
+  - tag: far
+    x: -0.631
+    y: 14.3
+    clearance_m: 0.472
+    min_beams: 4
+  - tag: far
+    x: -0.131
+    y: 15.55
+    clearance_m: 0.455
+    min_beams: 4
+  segments:
+  - 77
+  - 89
+  circles:
+  - 0
+  - 0
+- name: rooms16_exam_s9001_r13
+  family: columns
+  seed: 9001
+  centre:
+  - 5.0
+  - 15.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 5.55
+    y: 14.456
+    clearance_m: 0.475
+    min_beams: 4
+  - tag: corner
+    x: 4.4
+    y: 14.356
+    clearance_m: 0.453
+    min_beams: 4
+  - tag: far
+    x: 4.85
+    y: 15.856
+    clearance_m: 0.452
+    min_beams: 4
+  - tag: far
+    x: 6.0
+    y: 15.156
+    clearance_m: 0.465
+    min_beams: 5
+  - tag: far
+    x: 4.5
+    y: 15.256
+    clearance_m: 0.492
+    min_beams: 4
+  segments:
+  - 89
+  - 94
+  circles:
+  - 0
+  - 3
+- name: rooms16_exam_s9001_r14
+  family: l_shape
+  seed: 9001
+  centre:
+  - 10.0
+  - 15.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 9.85
+    y: 14.279
+    clearance_m: 0.461
+    min_beams: 4
+  - tag: corner
+    x: 10.95
+    y: 14.279
+    clearance_m: 0.46
+    min_beams: 6
+  - tag: far
+    x: 9.35
+    y: 15.829
+    clearance_m: 0.471
+    min_beams: 6
+  - tag: far
+    x: 9.15
+    y: 14.929
+    clearance_m: 0.452
+    min_beams: 4
+  - tag: far
+    x: 9.7
+    y: 15.279
+    clearance_m: 0.481
+    min_beams: 4
+  segments:
+  - 94
+  - 100
+  circles:
+  - 3
+  - 3
+- name: rooms16_exam_s9001_r15
+  family: circle16
+  seed: 9001
+  centre:
+  - 15.0
+  - 15.0
+  size_m: 3.0
+  train: false
+  vertical_only: true
+  starts:
+  - tag: wall
+    x: 15.15
+    y: 16.0
+    clearance_m: 0.469
+    min_beams: 4
+  - tag: corner
+    x: 14.5
+    y: 15.9
+    clearance_m: 0.467
+    min_beams: 4
+  - tag: far
+    x: 15.2
+    y: 14.0
+    clearance_m: 0.464
+    min_beams: 4
+  - tag: far
+    x: 14.05
+    y: 14.65
+    clearance_m: 0.468
+    min_beams: 4
+  - tag: far
+    x: 16.0
+    y: 15.0
+    clearance_m: 0.483
+    min_beams: 4
+  segments:
+  - 100
+  - 116
+  circles:
+  - 3
+  - 3

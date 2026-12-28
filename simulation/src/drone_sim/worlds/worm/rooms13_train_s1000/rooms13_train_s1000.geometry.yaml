@@ -1,0 +1,1001 @@
+format: worldgen_v1
+name: rooms13_train_s1000
+kind: shape_set
+seed: null
+closed: true
+segments:
+- - -1.4004
+  - -0.3512
+  - 1.4004
+  - -1.5
+- - 1.4004
+  - -1.5
+  - 0.9949
+  - 1.5
+- - 0.9949
+  - 1.5
+  - -1.4004
+  - -0.3512
+- - 6.4338
+  - -1.4881
+  - 4.9228
+  - 1.5
+- - 4.9228
+  - 1.5
+  - 3.5662
+  - -1.5
+- - 3.5662
+  - -1.5
+  - 6.4338
+  - -1.4881
+- - 9.1679
+  - 0.8778
+  - 8.5494
+  - -1.5
+- - 8.5494
+  - -1.5
+  - 11.4506
+  - 1.5
+- - 11.4506
+  - 1.5
+  - 9.1679
+  - 0.8778
+- - 13.7425
+  - -1.5
+  - 16.2618
+  - -0.5733
+- - 16.2618
+  - -0.5733
+  - 16.2575
+  - 1.5
+- - 16.2575
+  - 1.5
+  - 13.7382
+  - 0.5733
+- - 13.7382
+  - 0.5733
+  - 13.7425
+  - -1.5
+- - -0.7059
+  - 3.6517
+  - 1.5
+  - 4.9253
+- - 1.5
+  - 4.9253
+  - 0.2315
+  - 6.3483
+- - 0.2315
+  - 6.3483
+  - -1.5
+  - 5.086
+- - -1.5
+  - 5.086
+  - -0.7059
+  - 3.6517
+- - 4.9395
+  - 6.5
+  - 3.6707
+  - 5.6976
+- - 3.6707
+  - 5.6976
+  - 3.7312
+  - 4.1976
+- - 3.7312
+  - 4.1976
+  - 5.0605
+  - 3.5
+- - 5.0605
+  - 3.5
+  - 6.3293
+  - 4.3024
+- - 6.3293
+  - 4.3024
+  - 6.2688
+  - 5.8024
+- - 6.2688
+  - 5.8024
+  - 4.9395
+  - 6.5
+- - 10.3922
+  - 3.5594
+  - 11.5
+  - 5.3094
+- - 11.5
+  - 5.3094
+  - 10.2923
+  - 6.4406
+- - 10.2923
+  - 6.4406
+  - 8.8654
+  - 6.3002
+- - 8.8654
+  - 6.3002
+  - 8.5
+  - 4.7601
+- - 8.5
+  - 4.7601
+  - 8.7944
+  - 3.8422
+- - 8.7944
+  - 3.8422
+  - 10.3922
+  - 3.5594
+- - 16.2989
+  - 5.8224
+  - 15.3369
+  - 6.5
+- - 15.3369
+  - 6.5
+  - 14.1776
+  - 6.2989
+- - 14.1776
+  - 6.2989
+  - 13.5
+  - 5.3369
+- - 13.5
+  - 5.3369
+  - 13.7011
+  - 4.1776
+- - 13.7011
+  - 4.1776
+  - 14.6631
+  - 3.5
+- - 14.6631
+  - 3.5
+  - 15.8224
+  - 3.7011
+- - 15.8224
+  - 3.7011
+  - 16.5
+  - 4.6631
+- - 16.5
+  - 4.6631
+  - 16.2989
+  - 5.8224
+- - 1.4555
+  - 9.932
+  - 0.8486
+  - 10.6468
+- - 0.8486
+  - 10.6468
+  - 0.4593
+  - 11.5
+- - 0.4593
+  - 11.5
+  - -0.4081
+  - 11.1437
+- - -0.4081
+  - 11.1437
+  - -1.3398
+  - 11.0371
+- - -1.3398
+  - 11.0371
+  - -1.269
+  - 10.102
+- - -1.269
+  - 10.102
+  - -1.4555
+  - 9.183
+- - -1.4555
+  - 9.183
+  - -0.5443
+  - 8.9614
+- - -0.5443
+  - 8.9614
+  - 0.2721
+  - 8.5
+- - 0.2721
+  - 8.5
+  - 0.7644
+  - 9.2981
+- - 0.7644
+  - 9.2981
+  - 1.4555
+  - 9.932
+- - 3.5
+  - 10.052
+  - 4.1744
+  - 8.5146
+- - 4.1744
+  - 8.5146
+  - 6.0655
+  - 8.6904
+- - 6.0655
+  - 8.6904
+  - 6.0775
+  - 8.9405
+- - 6.0775
+  - 8.9405
+  - 6.0534
+  - 9.1978
+- - 6.0534
+  - 9.1978
+  - 6.0655
+  - 9.4479
+- - 6.0655
+  - 9.4479
+  - 6.15
+  - 9.6836
+- - 6.15
+  - 9.6836
+  - 6.2707
+  - 9.9121
+- - 6.2707
+  - 9.9121
+  - 6.3552
+  - 10.1479
+- - 6.3552
+  - 10.1479
+  - 6.3672
+  - 10.398
+- - 6.3672
+  - 10.398
+  - 6.3431
+  - 10.6552
+- - 6.3431
+  - 10.6552
+  - 6.5
+  - 10.8766
+- - 6.5
+  - 10.8766
+  - 4.9745
+  - 11.4854
+- - 4.9745
+  - 11.4854
+  - 3.5
+  - 10.052
+- - 9.6389
+  - 8.5
+  - 11.4044
+  - 9.6714
+- - 11.4044
+  - 9.6714
+  - 10.2457
+  - 11.5
+- - 10.2457
+  - 11.5
+  - 8.6194
+  - 10.5179
+- - 8.6194
+  - 10.5179
+  - 8.5956
+  - 10.2244
+- - 8.5956
+  - 10.2244
+  - 8.6061
+  - 9.9483
+- - 8.6061
+  - 9.9483
+  - 8.6508
+  - 9.6894
+- - 8.6508
+  - 9.6894
+  - 8.7298
+  - 9.4479
+- - 8.7298
+  - 9.4479
+  - 8.8431
+  - 9.2237
+- - 8.8431
+  - 9.2237
+  - 8.9906
+  - 9.0168
+- - 8.9906
+  - 9.0168
+  - 9.1725
+  - 8.8272
+- - 9.1725
+  - 8.8272
+  - 9.3886
+  - 8.6549
+- - 9.3886
+  - 8.6549
+  - 9.6389
+  - 8.5
+- - 15.9741
+  - 11.3371
+  - 14.1502
+  - 11.3313
+- - 14.1502
+  - 11.3313
+  - 13.5
+  - 9.2395
+- - 13.5
+  - 9.2395
+  - 15.1889
+  - 8.6629
+- - 15.1889
+  - 8.6629
+  - 16.5
+  - 9.8331
+- - 16.5
+  - 9.8331
+  - 15.9741
+  - 11.3371
+- - -1.2939
+  - 15.4417
+  - -0.237
+  - 13.5
+- - -0.237
+  - 13.5
+  - 0.9163
+  - 14.1363
+- - 0.9163
+  - 14.1363
+  - 0.5289
+  - 14.848
+- - 0.5289
+  - 14.848
+  - 1.2939
+  - 15.27
+- - 1.2939
+  - 15.27
+  - 0.6244
+  - 16.5
+- - 0.6244
+  - 16.5
+  - -1.2939
+  - 15.4417
+circles:
+- center:
+  - 15.066
+  - 10.87
+  radius: 0.08
+  inside: false
+- center:
+  - 15.717
+  - 10.859
+  radius: 0.062
+  inside: false
+- center:
+  - 14.083
+  - 9.801
+  radius: 0.055
+  inside: false
+- center:
+  - 15.618
+  - 9.715
+  radius: 0.052
+  inside: false
+spawn:
+- 0.75
+- -0.05
+- 1.7051
+finish:
+  type: point
+  x: -0.45
+  y: -0.25
+  radius: 0.5
+  desc: долетел до точки цели
+bounds:
+- -3.0
+- -3.0
+- 18.0
+- 18.0
+wall_height: 4.0
+follow:
+  kind: segments
+  chain:
+  - 1
+  - 2
+  - 0
+  base_segments:
+  - - 1.4004
+    - -1.5
+    - 0.9949
+    - 1.5
+  - - 0.9949
+    - 1.5
+    - -1.4004
+    - -0.3512
+  - - -1.4004
+    - -0.3512
+    - 1.4004
+    - -1.5
+  side: right
+  length_m: 9.082
+  start_s: 1.524
+  finish_s: 10.606
+  loop: true
+  spawn_dist_m: 0.45
+relief: null
+spawn_corner: null
+shape:
+  family: tri_equilateral
+  size_m: 3.0
+  extent_m:
+  - 2.801
+  - 3.0
+  area_m2: 3.968
+  shape: {}
+  train: true
+  vertical_only: false
+starts:
+- tag: wall
+  x: 0.75
+  y: -0.05
+  clearance_m: 0.451
+  min_beams: 5
+- tag: corner
+  x: 0.65
+  y: 0.65
+  clearance_m: 0.456
+  min_beams: 5
+- tag: centre
+  x: 0.35
+  y: -0.1
+  clearance_m: 0.854
+  min_beams: 5
+- tag: far
+  x: -0.45
+  y: -0.25
+  clearance_m: 0.454
+  min_beams: 5
+- tag: far
+  x: 0.8
+  y: -0.75
+  clearance_m: 0.466
+  min_beams: 5
+starts_rule:
+  clearance_m: 0.45
+  min_beams: 4
+  of_beams: 8
+  beam_clip_m: 1.2
+  note: отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
+    до стен ближе beam_clip (от центра дрона)
+world_pose:
+  yaw: 0.0
+  dx: 0.0
+  dy: 0.0
+conventions:
+  units: метры, радианы
+  frame: 'мир Gazebo (ENU): x, y в плоскости пола, z вверх'
+  yaw: 0 — вдоль +x, положительное — против часовой стрелки (от +x к +y)
+  spawn: '[x, y, yaw] — центр дрона и курс носа'
+  segments: '[x1, y1, x2, y2] — ПОВЕРХНОСТЬ, которую видит дальномер'
+  circles: center, radius; inside=true — дрон внутри окружности, false — колонна
+  finish_types:
+    point: x, y, radius — долететь до точки (слой карты, не пилот)
+    line_y: y — пересечь линию (только канон V5 без поворота мира)
+    loop_angle: budget_rad — обойти окружность
+    follow_s: s — пройти путь s вдоль цепочки follow
+  follow_side: 'параметр мира: left|right — с какой стороны вести стену; по seed пополам.
+    Смена стороны = та же стена в обратную сторону'
+  relief: 'elements[].segments — номера в segments, образующие выступ (protrusion,
+    к дрону) или нишу (niche, от дрона): две перемычки и дно. Лучи и столкновения
+    считаются по ВСЕМ segments; отступ и продвижение — от follow.base_segments'
+  follow: 'base_segments — ведомая линия стены БЕЗ рельефа, по ходу движения ([x1,y1,x2,y2],
+    p1→p2), есть всегда; chain = null, если у мира есть рельеф. kind=segments: chain
+    — номера в segments ПО ХОДУ движения (p1→p2); kind=circle: circle — номер в circles,
+    direction ccw|cw. side — с какой стороны от дрона стена (left|right). start_s
+    — проекция спавна на цепочку, finish_s — путь до финиша; loop=true — замкнутый
+    обход (finish_s = start_s + периметр). spawn_dist_m ≤ 1.1 — стена в дальности
+    ToF со спавна'
+  rooms: 'комнаты одного мира: centre — центр описанного квадрата; segments и circles
+    — полуинтервалы номеров [first, last) в общих списках; starts — точки старта в
+    координатах мира. spawn, finish, follow, shape и starts верхнего уровня — от комнаты
+    0'
+rooms:
+- name: rooms13_train_s1000_r00
+  family: tri_equilateral
+  seed: 1000
+  centre:
+  - 0.0
+  - 0.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 0.75
+    y: -0.05
+    clearance_m: 0.451
+    min_beams: 5
+  - tag: corner
+    x: 0.65
+    y: 0.65
+    clearance_m: 0.456
+    min_beams: 5
+  - tag: centre
+    x: 0.35
+    y: -0.1
+    clearance_m: 0.854
+    min_beams: 5
+  - tag: far
+    x: -0.45
+    y: -0.25
+    clearance_m: 0.454
+    min_beams: 5
+  - tag: far
+    x: 0.8
+    y: -0.75
+    clearance_m: 0.466
+    min_beams: 5
+  segments:
+  - 0
+  - 3
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r01
+  family: tri_acute
+  seed: 1000
+  centre:
+  - 5.0
+  - 0.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 5.266
+    y: -0.2
+    clearance_m: 0.461
+    min_beams: 4
+  - tag: corner
+    x: 4.966
+    y: 0.4
+    clearance_m: 0.458
+    min_beams: 5
+  - tag: centre
+    x: 4.966
+    y: -0.5
+    clearance_m: 0.864
+    min_beams: 5
+  - tag: far
+    x: 5.666
+    y: -1.0
+    clearance_m: 0.465
+    min_beams: 5
+  - tag: far
+    x: 4.316
+    y: -1.0
+    clearance_m: 0.477
+    min_beams: 5
+  segments:
+  - 3
+  - 6
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r02
+  family: tri_obtuse
+  seed: 1000
+  centre:
+  - 10.0
+  - 0.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 9.699
+    y: 0.35
+    clearance_m: 0.459
+    min_beams: 6
+  - tag: corner
+    x: 9.449
+    y: 0.1
+    clearance_m: 0.465
+    min_beams: 6
+  - tag: far
+    x: 9.949
+    y: 0.6
+    clearance_m: 0.453
+    min_beams: 6
+  segments:
+  - 6
+  - 9
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r03
+  family: rhombus
+  seed: 1000
+  centre:
+  - 15.0
+  - 0.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 14.738
+    y: -0.65
+    clearance_m: 0.454
+    min_beams: 4
+  - tag: corner
+    x: 14.238
+    y: -0.8
+    clearance_m: 0.486
+    min_beams: 5
+  - tag: centre
+    x: 15.188
+    y: -0.05
+    clearance_m: 0.862
+    min_beams: 4
+  - tag: far
+    x: 15.788
+    y: 0.8
+    clearance_m: 0.471
+    min_beams: 5
+  - tag: far
+    x: 14.238
+    y: 0.25
+    clearance_m: 0.476
+    min_beams: 4
+  segments:
+  - 9
+  - 13
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r04
+  family: trapezoid
+  seed: 1000
+  centre:
+  - 0.0
+  - 5.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 0.0
+    y: 4.602
+    clearance_m: 0.47
+    min_beams: 4
+  - tag: corner
+    x: 0.75
+    y: 5.052
+    clearance_m: 0.476
+    min_beams: 5
+  - tag: centre
+    x: -0.1
+    y: 5.002
+    clearance_m: 0.866
+    min_beams: 4
+  - tag: far
+    x: -0.9
+    y: 4.952
+    clearance_m: 0.46
+    min_beams: 4
+  - tag: far
+    x: 0.2
+    y: 5.702
+    clearance_m: 0.454
+    min_beams: 4
+  segments:
+  - 13
+  - 17
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r05
+  family: hexagon
+  seed: 1000
+  centre:
+  - 5.0
+  - 5.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 4.521
+    y: 5.7
+    clearance_m: 0.452
+    min_beams: 4
+  - tag: corner
+    x: 4.171
+    y: 4.5
+    clearance_m: 0.451
+    min_beams: 4
+  - tag: far
+    x: 5.821
+    y: 4.65
+    clearance_m: 0.494
+    min_beams: 4
+  - tag: far
+    x: 5.571
+    y: 5.65
+    clearance_m: 0.459
+    min_beams: 4
+  - tag: far
+    x: 5.021
+    y: 4.05
+    clearance_m: 0.469
+    min_beams: 4
+  segments:
+  - 17
+  - 23
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r06
+  family: hexagon_irregular
+  seed: 1000
+  centre:
+  - 10.0
+  - 5.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 10.55
+    y: 4.659
+    clearance_m: 0.455
+    min_beams: 4
+  - tag: corner
+    x: 10.9
+    y: 5.209
+    clearance_m: 0.453
+    min_beams: 4
+  - tag: far
+    x: 9.25
+    y: 5.859
+    clearance_m: 0.476
+    min_beams: 4
+  - tag: far
+    x: 9.1
+    y: 4.409
+    clearance_m: 0.464
+    min_beams: 4
+  - tag: far
+    x: 10.2
+    y: 5.909
+    clearance_m: 0.451
+    min_beams: 4
+  segments:
+  - 23
+  - 29
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r07
+  family: octagon
+  seed: 1000
+  centre:
+  - 15.0
+  - 5.0
+  size_m: 3.0
+  train: true
+  vertical_only: true
+  starts:
+  - tag: wall
+    x: 15.6
+    y: 5.75
+    clearance_m: 0.462
+    min_beams: 4
+  - tag: corner
+    x: 15.25
+    y: 6.0
+    clearance_m: 0.459
+    min_beams: 4
+  - tag: far
+    x: 14.75
+    y: 4.0
+    clearance_m: 0.459
+    min_beams: 4
+  - tag: far
+    x: 14.0
+    y: 5.25
+    clearance_m: 0.459
+    min_beams: 4
+  - tag: far
+    x: 15.85
+    y: 4.55
+    clearance_m: 0.466
+    min_beams: 4
+  segments:
+  - 29
+  - 37
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r08
+  family: star5
+  seed: 1000
+  centre:
+  - 0.0
+  - 10.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 0.245
+    y: 10.85
+    clearance_m: 0.465
+    min_beams: 4
+  - tag: corner
+    x: 0.095
+    y: 9.15
+    clearance_m: 0.478
+    min_beams: 4
+  - tag: far
+    x: -0.805
+    y: 10.1
+    clearance_m: 0.464
+    min_beams: 4
+  - tag: far
+    x: 0.795
+    y: 9.95
+    clearance_m: 0.46
+    min_beams: 4
+  - tag: far
+    x: -0.555
+    y: 9.45
+    clearance_m: 0.472
+    min_beams: 4
+  segments:
+  - 37
+  - 47
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r09
+  family: wave_wall
+  seed: 1000
+  centre:
+  - 5.0
+  - 10.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 4.35
+    y: 10.215
+    clearance_m: 0.476
+    min_beams: 4
+  - tag: corner
+    x: 5.9
+    y: 10.515
+    clearance_m: 0.454
+    min_beams: 4
+  - tag: centre
+    x: 5.8
+    y: 10.115
+    clearance_m: 0.511
+    min_beams: 4
+  - tag: far
+    x: 5.0
+    y: 9.065
+    clearance_m: 0.471
+    min_beams: 4
+  - tag: far
+    x: 5.05
+    y: 10.915
+    clearance_m: 0.462
+    min_beams: 4
+  segments:
+  - 47
+  - 60
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r10
+  family: arc_wall
+  seed: 1000
+  centre:
+  - 10.0
+  - 10.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 10.396
+    y: 10.4
+    clearance_m: 0.462
+    min_beams: 4
+  - tag: corner
+    x: 10.746
+    y: 9.8
+    clearance_m: 0.471
+    min_beams: 4
+  - tag: centre
+    x: 9.246
+    y: 9.6
+    clearance_m: 0.529
+    min_beams: 4
+  - tag: far
+    x: 9.546
+    y: 10.55
+    clearance_m: 0.451
+    min_beams: 4
+  - tag: far
+    x: 10.046
+    y: 9.35
+    clearance_m: 0.483
+    min_beams: 4
+  segments:
+  - 60
+  - 72
+  circles:
+  - 0
+  - 0
+- name: rooms13_train_s1000_r11
+  family: columns
+  seed: 1000
+  centre:
+  - 15.0
+  - 10.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: 14.35
+    y: 10.413
+    clearance_m: 0.463
+    min_beams: 4
+  - tag: corner
+    x: 14.45
+    y: 9.413
+    clearance_m: 0.471
+    min_beams: 4
+  - tag: far
+    x: 15.9
+    y: 10.163
+    clearance_m: 0.458
+    min_beams: 4
+  - tag: far
+    x: 15.25
+    y: 9.363
+    clearance_m: 0.457
+    min_beams: 4
+  - tag: far
+    x: 15.35
+    y: 10.263
+    clearance_m: 0.558
+    min_beams: 4
+  segments:
+  - 72
+  - 77
+  circles:
+  - 0
+  - 4
+- name: rooms13_train_s1000_r12
+  family: l_shape
+  seed: 1000
+  centre:
+  - 0.0
+  - 15.0
+  size_m: 3.0
+  train: true
+  vertical_only: false
+  starts:
+  - tag: wall
+    x: -0.344
+    y: 14.65
+    clearance_m: 0.456
+    min_beams: 5
+  - tag: corner
+    x: -0.044
+    y: 14.15
+    clearance_m: 0.476
+    min_beams: 5
+  - tag: centre
+    x: 0.106
+    y: 15.05
+    clearance_m: 0.469
+    min_beams: 4
+  - tag: far
+    x: 0.456
+    y: 15.85
+    clearance_m: 0.459
+    min_beams: 6
+  - tag: far
+    x: -0.594
+    y: 15.3
+    clearance_m: 0.462
+    min_beams: 4
+  segments:
+  - 77
+  - 83
+  circles:
+  - 4
+  - 4

@@ -1,0 +1,74 @@
+name: shape_rhombus_s9001
+stage: shape
+spawn:
+- -0.149
+- 0.5
+- -1.8137
+spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель
+finish:
+  type: point
+  x: 0.101
+  y: -0.55
+  radius: 0.5
+  desc: долетел до точки цели
+followable:
+- type: segment
+  p1:
+  - -0.3664
+  - 1.5
+  p2:
+  - -0.7995
+  - -0.2476
+- type: segment
+  p1:
+  - -0.7995
+  - -0.2476
+  p2:
+  - 0.3664
+  - -1.5
+- type: segment
+  p1:
+  - 0.3664
+  - -1.5
+  p2:
+  - 0.7995
+  - 0.2476
+- type: segment
+  p1:
+  - 0.7995
+  - 0.2476
+  p2:
+  - -0.3664
+  - 1.5
+obstacles:
+- type: segment
+  p1:
+  - -0.3664
+  - 1.5
+  p2:
+  - -0.7995
+  - -0.2476
+- type: segment
+  p1:
+  - -0.7995
+  - -0.2476
+  p2:
+  - 0.3664
+  - -1.5
+- type: segment
+  p1:
+  - 0.3664
+  - -1.5
+  p2:
+  - 0.7995
+  - 0.2476
+- type: segment
+  p1:
+  - 0.7995
+  - 0.2476
+  p2:
+  - -0.3664
+  - 1.5
+r_usable: 1.2
+note: 'worldgen shape rhombus seed=9001: комната в квадрате 3.0 м; geometry = видимые
+  ПОВЕРХНОСТИ'

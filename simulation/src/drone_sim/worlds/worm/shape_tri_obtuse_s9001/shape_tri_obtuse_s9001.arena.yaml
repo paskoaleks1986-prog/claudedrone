@@ -1,0 +1,60 @@
+name: shape_tri_obtuse_s9001
+stage: shape
+spawn:
+- 0.246
+- -0.25
+- -2.0933
+spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель
+finish:
+  type: point
+  x: -0.004
+  y: -0.7
+  radius: 0.5
+  desc: долетел до точки цели
+followable:
+- type: segment
+  p1:
+  - 1.0043
+  - -0.8815
+  p2:
+  - 0.7234
+  - 1.5
+- type: segment
+  p1:
+  - 0.7234
+  - 1.5
+  p2:
+  - -1.0043
+  - -1.5
+- type: segment
+  p1:
+  - -1.0043
+  - -1.5
+  p2:
+  - 1.0043
+  - -0.8815
+obstacles:
+- type: segment
+  p1:
+  - 1.0043
+  - -0.8815
+  p2:
+  - 0.7234
+  - 1.5
+- type: segment
+  p1:
+  - 0.7234
+  - 1.5
+  p2:
+  - -1.0043
+  - -1.5
+- type: segment
+  p1:
+  - -1.0043
+  - -1.5
+  p2:
+  - 1.0043
+  - -0.8815
+r_usable: 1.2
+note: 'worldgen shape tri_obtuse seed=9001: комната в квадрате 3.0 м; geometry = видимые
+  ПОВЕРХНОСТИ'

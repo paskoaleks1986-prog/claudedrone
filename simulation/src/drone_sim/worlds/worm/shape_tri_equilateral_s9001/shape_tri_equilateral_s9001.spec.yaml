@@ -1,0 +1,16 @@
+format: worldgen_v1
+name: shape_tri_equilateral_s9001
+kind: shape
+seed: 9001
+params:
+  family: tri_equilateral
+  size: 3.0
+  relief_depth: 0.0
+  relief_width: 0.6
+  relief_step: 1.5
+  spawn_dist: null
+  spawn_at: null
+  world_yaw: 0.0
+  world_dx: 0.0
+  world_dy: 0.0
+  follow_side: right

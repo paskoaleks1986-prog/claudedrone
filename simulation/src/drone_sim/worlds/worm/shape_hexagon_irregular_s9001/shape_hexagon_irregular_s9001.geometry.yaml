@@ -1,0 +1,160 @@
+format: worldgen_v1
+name: shape_hexagon_irregular_s9001
+kind: shape
+seed: 9001
+closed: true
+segments:
+- - -0.8924
+  - -0.8467
+  - 0.4493
+  - -1.5
+- - 0.4493
+  - -1.5
+  - 1.3405
+  - -0.1938
+- - 1.3405
+  - -0.1938
+  - 0.691
+  - 0.9924
+- - 0.691
+  - 0.9924
+  - -0.2298
+  - 1.5
+- - -0.2298
+  - 1.5
+  - -1.3405
+  - 0.3212
+- - -1.3405
+  - 0.3212
+  - -0.8924
+  - -0.8467
+circles: []
+spawn:
+- -0.44
+- 0.6
+- -2.3265
+finish:
+  type: point
+  x: 0.31
+  y: -0.9
+  radius: 0.5
+  desc: долетел до точки цели
+bounds:
+- -2.4
+- -2.5
+- 2.4
+- 2.5
+wall_height: 4.0
+follow:
+  kind: segments
+  chain:
+  - 4
+  - 5
+  - 0
+  - 1
+  - 2
+  - 3
+  base_segments:
+  - - -0.2298
+    - 1.5
+    - -1.3405
+    - 0.3212
+  - - -1.3405
+    - 0.3212
+    - -0.8924
+    - -0.8467
+  - - -0.8924
+    - -0.8467
+    - 0.4493
+    - -1.5
+  - - 0.4493
+    - -1.5
+    - 1.3405
+    - -0.1938
+  - - 1.3405
+    - -0.1938
+    - 0.691
+    - 0.9924
+  - - 0.691
+    - 0.9924
+    - -0.2298
+    - 1.5
+  side: right
+  length_m: 8.348
+  start_s: 0.799
+  finish_s: 9.147
+  loop: true
+  spawn_dist_m: 0.464
+relief: null
+spawn_corner: null
+shape:
+  family: hexagon_irregular
+  size_m: 3.0
+  extent_m:
+  - 2.681
+  - 3.0
+  area_m2: 4.865
+  shape: {}
+  train: true
+  vertical_only: false
+starts:
+- tag: wall
+  x: -0.44
+  y: 0.6
+  clearance_m: 0.464
+  min_beams: 4
+- tag: corner
+  x: 0.31
+  y: -0.9
+  clearance_m: 0.454
+  min_beams: 4
+- tag: centre
+  x: 0.06
+  y: -0.15
+  clearance_m: 1.043
+  min_beams: 4
+- tag: far
+  x: 0.36
+  y: 0.65
+  clearance_m: 0.455
+  min_beams: 4
+- tag: far
+  x: -0.69
+  y: -0.1
+  clearance_m: 0.456
+  min_beams: 4
+starts_rule:
+  clearance_m: 0.45
+  min_beams: 4
+  of_beams: 8
+  beam_clip_m: 1.2
+  note: отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
+    до стен ближе beam_clip (от центра дрона)
+world_pose:
+  yaw: 0.0
+  dx: 0.0
+  dy: 0.0
+conventions:
+  units: метры, радианы
+  frame: 'мир Gazebo (ENU): x, y в плоскости пола, z вверх'
+  yaw: 0 — вдоль +x, положительное — против часовой стрелки (от +x к +y)
+  spawn: '[x, y, yaw] — центр дрона и курс носа'
+  segments: '[x1, y1, x2, y2] — ПОВЕРХНОСТЬ, которую видит дальномер'
+  circles: center, radius; inside=true — дрон внутри окружности, false — колонна
+  finish_types:
+    point: x, y, radius — долететь до точки (слой карты, не пилот)
+    line_y: y — пересечь линию (только канон V5 без поворота мира)
+    loop_angle: budget_rad — обойти окружность
+    follow_s: s — пройти путь s вдоль цепочки follow
+  follow_side: 'параметр мира: left|right — с какой стороны вести стену; по seed пополам.
+    Смена стороны = та же стена в обратную сторону'
+  relief: 'elements[].segments — номера в segments, образующие выступ (protrusion,
+    к дрону) или нишу (niche, от дрона): две перемычки и дно. Лучи и столкновения
+    считаются по ВСЕМ segments; отступ и продвижение — от follow.base_segments'
+  follow: 'base_segments — ведомая линия стены БЕЗ рельефа, по ходу движения ([x1,y1,x2,y2],
+    p1→p2), есть всегда; chain = null, если у мира есть рельеф. kind=segments: chain
+    — номера в segments ПО ХОДУ движения (p1→p2); kind=circle: circle — номер в circles,
+    direction ccw|cw. side — с какой стороны от дрона стена (left|right). start_s
+    — проекция спавна на цепочку, finish_s — путь до финиша; loop=true — замкнутый
+    обход (finish_s = start_s + периметр). spawn_dist_m ≤ 1.1 — стена в дальности
+    ToF со спавна'

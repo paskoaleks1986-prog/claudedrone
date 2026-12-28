@@ -1,0 +1,124 @@
+name: shape_columns_s9001
+stage: shape
+spawn:
+- 0.55
+- -0.544
+- 0.2522
+spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель
+finish:
+  type: point
+  x: -0.15
+  y: 0.856
+  radius: 0.5
+  desc: долетел до точки цели
+followable:
+- type: segment
+  p1:
+  - 1.4388
+  - 0.8687
+  p2:
+  - -0.1873
+  - 1.3938
+- type: segment
+  p1:
+  - -0.1873
+  - 1.3938
+  p2:
+  - -1.5
+  - 0.4079
+- type: segment
+  p1:
+  - -1.5
+  - 0.4079
+  p2:
+  - -0.8465
+  - -1.3938
+- type: segment
+  p1:
+  - -0.8465
+  - -1.3938
+  p2:
+  - 1.5
+  - -0.7891
+- type: segment
+  p1:
+  - 1.5
+  - -0.7891
+  p2:
+  - 1.4388
+  - 0.8687
+- type: circle
+  center:
+  - -1.014
+  - 0.024
+  radius: 0.072
+  inside: false
+- type: circle
+  center:
+  - 0.778
+  - 0.671
+  radius: 0.096
+  inside: false
+- type: circle
+  center:
+  - -0.107
+  - -0.787
+  radius: 0.06
+  inside: false
+obstacles:
+- type: segment
+  p1:
+  - 1.4388
+  - 0.8687
+  p2:
+  - -0.1873
+  - 1.3938
+- type: segment
+  p1:
+  - -0.1873
+  - 1.3938
+  p2:
+  - -1.5
+  - 0.4079
+- type: segment
+  p1:
+  - -1.5
+  - 0.4079
+  p2:
+  - -0.8465
+  - -1.3938
+- type: segment
+  p1:
+  - -0.8465
+  - -1.3938
+  p2:
+  - 1.5
+  - -0.7891
+- type: segment
+  p1:
+  - 1.5
+  - -0.7891
+  p2:
+  - 1.4388
+  - 0.8687
+- type: circle
+  center:
+  - -1.014
+  - 0.024
+  radius: 0.072
+  inside: false
+- type: circle
+  center:
+  - 0.778
+  - 0.671
+  radius: 0.096
+  inside: false
+- type: circle
+  center:
+  - -0.107
+  - -0.787
+  radius: 0.06
+  inside: false
+r_usable: 1.2
+note: 'worldgen shape columns seed=9001: комната в квадрате 3.0 м; geometry = видимые
+  ПОВЕРХНОСТИ'

@@ -1,0 +1,197 @@
+format: worldgen_v1
+name: shape_star5_s9001
+kind: shape
+seed: 9001
+closed: true
+segments:
+- - 0.2482
+  - 1.5
+  - -0.5659
+  - 1.036
+- - -0.5659
+  - 1.036
+  - -1.4662
+  - 0.7763
+- - -1.4662
+  - 0.7763
+  - -1.2764
+  - -0.1413
+- - -1.2764
+  - -0.1413
+  - -1.3077
+  - -1.0778
+- - -1.3077
+  - -1.0778
+  - -0.3764
+  - -1.1808
+- - -0.3764
+  - -1.1808
+  - 0.5046
+  - -1.5
+- - 0.5046
+  - -1.5
+  - 0.8904
+  - -0.6461
+- - 0.8904
+  - -0.6461
+  - 1.4662
+  - 0.0931
+- - 1.4662
+  - 0.0931
+  - 0.7733
+  - 0.724
+- - 0.7733
+  - 0.724
+  - 0.2482
+  - 1.5
+circles: []
+spawn:
+- 0.784
+- 0.1
+- 2.403
+finish:
+  type: point
+  x: -0.816
+  y: -0.65
+  radius: 0.5
+  desc: долетел до точки цели
+bounds:
+- -2.5
+- -2.5
+- 2.5
+- 2.5
+wall_height: 4.0
+follow:
+  kind: segments
+  chain:
+  - 8
+  - 9
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  base_segments:
+  - - 1.4662
+    - 0.0931
+    - 0.7733
+    - 0.724
+  - - 0.7733
+    - 0.724
+    - 0.2482
+    - 1.5
+  - - 0.2482
+    - 1.5
+    - -0.5659
+    - 1.036
+  - - -0.5659
+    - 1.036
+    - -1.4662
+    - 0.7763
+  - - -1.4662
+    - 0.7763
+    - -1.2764
+    - -0.1413
+  - - -1.2764
+    - -0.1413
+    - -1.3077
+    - -1.0778
+  - - -1.3077
+    - -1.0778
+    - -0.3764
+    - -1.1808
+  - - -0.3764
+    - -1.1808
+    - 0.5046
+    - -1.5
+  - - 0.5046
+    - -1.5
+    - 0.8904
+    - -0.6461
+  - - 0.8904
+    - -0.6461
+    - 1.4662
+    - 0.0931
+  side: right
+  length_m: 9.37
+  start_s: 0.509
+  finish_s: 9.879
+  loop: true
+  spawn_dist_m: 0.454
+relief: null
+spawn_corner: null
+shape:
+  family: star5
+  size_m: 3.0
+  extent_m:
+  - 2.932
+  - 3.0
+  area_m2: 5.442
+  shape:
+    inner_ratio: 0.74
+  train: true
+  vertical_only: false
+starts:
+- tag: wall
+  x: 0.784
+  y: 0.1
+  clearance_m: 0.454
+  min_beams: 4
+- tag: corner
+  x: -0.816
+  y: -0.65
+  clearance_m: 0.477
+  min_beams: 4
+- tag: far
+  x: -0.416
+  y: 0.6
+  clearance_m: 0.461
+  min_beams: 4
+- tag: far
+  x: 0.234
+  y: -0.9
+  clearance_m: 0.472
+  min_beams: 4
+- tag: far
+  x: 0.284
+  y: 0.6
+  clearance_m: 0.475
+  min_beams: 4
+starts_rule:
+  clearance_m: 0.45
+  min_beams: 4
+  of_beams: 8
+  beam_clip_m: 1.2
+  note: отступ центра дрона от стен; на ЛЮБОМ курсе не меньше min_beams лучей достают
+    до стен ближе beam_clip (от центра дрона)
+world_pose:
+  yaw: 0.0
+  dx: 0.0
+  dy: 0.0
+conventions:
+  units: метры, радианы
+  frame: 'мир Gazebo (ENU): x, y в плоскости пола, z вверх'
+  yaw: 0 — вдоль +x, положительное — против часовой стрелки (от +x к +y)
+  spawn: '[x, y, yaw] — центр дрона и курс носа'
+  segments: '[x1, y1, x2, y2] — ПОВЕРХНОСТЬ, которую видит дальномер'
+  circles: center, radius; inside=true — дрон внутри окружности, false — колонна
+  finish_types:
+    point: x, y, radius — долететь до точки (слой карты, не пилот)
+    line_y: y — пересечь линию (только канон V5 без поворота мира)
+    loop_angle: budget_rad — обойти окружность
+    follow_s: s — пройти путь s вдоль цепочки follow
+  follow_side: 'параметр мира: left|right — с какой стороны вести стену; по seed пополам.
+    Смена стороны = та же стена в обратную сторону'
+  relief: 'elements[].segments — номера в segments, образующие выступ (protrusion,
+    к дрону) или нишу (niche, от дрона): две перемычки и дно. Лучи и столкновения
+    считаются по ВСЕМ segments; отступ и продвижение — от follow.base_segments'
+  follow: 'base_segments — ведомая линия стены БЕЗ рельефа, по ходу движения ([x1,y1,x2,y2],
+    p1→p2), есть всегда; chain = null, если у мира есть рельеф. kind=segments: chain
+    — номера в segments ПО ХОДУ движения (p1→p2); kind=circle: circle — номер в circles,
+    direction ccw|cw. side — с какой стороны от дрона стена (left|right). start_s
+    — проекция спавна на цепочку, finish_s — путь до финиша; loop=true — замкнутый
+    обход (finish_s = start_s + периметр). spawn_dist_m ≤ 1.1 — стена в дальности
+    ToF со спавна'
