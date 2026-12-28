@@ -130,9 +130,10 @@ def test_worm_node_takes_cone_minimum_no_v5_clip_model_rate(make_node) -> None:
     n.noise.p_dropout = 0.0
     vals = []
     for k in range(400):
-        for ch in range(6):
+        for ch in range(n.n):
             n._scan_cb(_scan(CONE, 5 * S + k * S // 30), ch)
         n._publish()
+        assert len(n._pub_stamped.last.ranges) == 8          # кольцо worm — восемь лучей
         vals += list(n._pub_stamped.last.ranges)
     mean = sum(vals) / len(vals)
     std = math.sqrt(sum((v - mean) ** 2 for v in vals) / len(vals))
@@ -163,3 +164,37 @@ def test_height_reading_follows_down_sensor_model() -> None:
     down = yaml.safe_load((SIM / "config" / "tof_model.yaml").read_text())["down"]
     assert down["range_min_m"] == 0.2 and down["noise"]["bias_max_m"] == 0.06 and down["measures"] == "slant"
     assert down["mount_z_m"] == 0.05 and down["floor_top_m"] == 0.025   # по замеру на стенде
+
+
+# ── кольцо worm из восьми лучей (слово Aleks 2026-12-28) ──
+def test_worm_ring_is_eight_beams_every_45_deg_nose_first() -> None:
+    m = TofModel.load()
+    assert m.angles_deg == (0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0)
+    doc = yaml.safe_load((SIM / "config" / "tof_model.yaml").read_text())["tof"]
+    assert doc["count"] == 8
+    geom = yaml.safe_load((SIM / "config" / "drone_geometry.yaml").read_text())["geometry"]
+    assert geom["sensor_angles_deg"] == [0, 60, 120, 180, 240, 300]      # V5 не тронут
+
+
+def test_generated_worm_model_has_eight_sensors_on_the_ring() -> None:
+    doc = yaml.safe_load((SIM / "config" / "tof_model.yaml").read_text())["tof"]
+    out = gwm.relayout(gwm.rewrite(MODEL_SDF.read_text(), doc), doc["angles_deg"], 0.10)
+    import re
+    blocks = re.findall(r'<sensor name="vl53l0x_(\d)" type="gpu_lidar">\s*<pose>([^<]*)</pose>\s*'
+                        r'<topic>/drone/vl53l0x/ch(\d)</topic>', out)
+    assert [int(b[0]) for b in blocks] == list(range(8)) and all(b[0] == b[2] for b in blocks)
+    for (i, pose, _), deg in zip(blocks, doc["angles_deg"]):
+        x, y, z, _r, _p, yaw = (float(v) for v in pose.split())
+        a = math.radians(deg)
+        assert x == pytest.approx(0.10 * math.cos(a), abs=1e-4) and y == pytest.approx(0.10 * math.sin(a), abs=1e-4)
+        assert yaw == pytest.approx(a, abs=1e-5) and z == 0.0
+    assert out.count("<samples>5</samples>") == 8 and out.count("<update_rate>30</update_rate>") >= 8
+    assert out.count('<visual name="vl53l0x_') == 8
+    assert 'name="tf_luna_down"' in out                                    # остальное на месте
+    base = MODEL_SDF.read_text()
+    assert base.count('<sensor name="vl53l0x_') == 6                       # базовая модель V5 не менялась
+
+
+def test_v5_ring_node_still_has_six_beams(make_node) -> None:
+    n = _stub(make_node(TofRingNode))
+    assert n.n == 6

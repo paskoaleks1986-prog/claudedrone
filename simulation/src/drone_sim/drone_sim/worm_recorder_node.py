@@ -48,13 +48,20 @@ from geometry_msgs.msg import Pose2D
 from sensor_msgs.msg import Imu, LaserScan, Range
 from std_msgs.msg import Bool, Empty, Float32MultiArray, String
 
-FORMAT = "worm_record_v0"
-BASE_FIELDS = ["t", "roll_cmd", "pitch_cmd", "yaw_rate_cmd", "thrust_cmd",
-               "x", "y", "z", "yaw", "tof0", "tof1", "tof2", "tof3", "tof4", "tof5"]
+FORMAT = "worm_record_v1"     # v1 (2026-12-28): число колонок tofN — по числу лучей; + yaw_ap
+HEAD_FIELDS = ["t", "roll_cmd", "pitch_cmd", "yaw_rate_cmd", "thrust_cmd", "x", "y", "z", "yaw"]
 EXTRA_FIELDS = ["cmd_src", "roll_gt", "pitch_gt", "vx_gt", "vy_gt", "vz_gt", "height",
                 "roll_imu", "pitch_imu", "gyro_x", "gyro_y", "gyro_z",
-                "acc_x", "acc_y", "acc_z", "tof_age", "floor_guard"]
-FIELDS = BASE_FIELDS + EXTRA_FIELDS
+                "acc_x", "acc_y", "acc_z", "tof_age", "floor_guard", "yaw_ap"]
+
+
+def fields(n_tof: int) -> list[str]:
+    """Колонки записи для n_tof лучей. Читать запись — по ИМЕНАМ колонок, не по номерам."""
+    return HEAD_FIELDS + [f"tof{i}" for i in range(n_tof)] + EXTRA_FIELDS
+
+
+BASE_FIELDS = HEAD_FIELDS + [f"tof{i}" for i in range(6)]      # шесть лучей — записи v0
+FIELDS = fields(6)
 
 
 def euler_from_quat(w: float, x: float, y: float, z: float) -> tuple[float, float, float]:
@@ -74,18 +81,19 @@ def parse_reset_info(text: str) -> dict[str, str]:
     return out
 
 
-def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu) -> list[str]:
+def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu,
+             n_tof: int = 6, yaw_ap: float = float("nan")) -> list[str]:
     """Одна строка записи. cmd = (roll, pitch, yaw_rate, thrust, src[, floor_guard]); truth = (x, y, z, yaw,
-    roll, pitch); vel = (vx, vy, vz); tof — 6 дальностей; imu = (roll, pitch, gx, gy, gz,
-    ax, ay, az). Нет данных → nan."""
+    roll, pitch); vel = (vx, vy, vz); tof — n_tof дальностей; imu = (roll, pitch, gx, gy, gz,
+    ax, ay, az); yaw_ap — курс по оценке автопилота. Нет данных → nan."""
     nan = float("nan")
     cmd = cmd or (nan, nan, nan, nan, nan)
     guard = cmd[5] if len(cmd) > 5 else 0.0
     truth = truth or (nan,) * 6
-    tof = list(tof) if tof else [nan] * 6
+    tof = (list(tof) if tof else []) + [nan] * n_tof
     imu = imu or (nan,) * 8
-    vals = [t, *cmd[:4], *truth[:4], *tof[:6], cmd[4], truth[4], truth[5], *vel, height,
-            *imu, tof_age, guard]
+    vals = [t, *cmd[:4], *truth[:4], *tof[:n_tof], cmd[4], truth[4], truth[5], *vel, height,
+            *imu, tof_age, guard, yaw_ap]
     return [f"{v:.6f}" for v in vals]
 
 
@@ -126,6 +134,13 @@ class WormRecorder(Node):
         self._vel = (float("nan"),) * 3
         self._cmd: tuple | None = None
         self._tof: list[float] | None = None
+        self._yaw_ap = float("nan")
+        from drone_sim.geometry import DroneGeometry
+        from drone_sim.tof_model import TofModel
+        ring = TofModel.load().angles_deg or tuple(DroneGeometry.load().sensor_angles_deg)
+        self.tof_angles = [float(a) for a in ring]
+        self.n_tof = len(self.tof_angles)
+        self.fields = fields(self.n_tof)
         self._tof_t: float | None = None
         self._height = float("nan")
         self._imu: tuple | None = None
@@ -189,7 +204,7 @@ class WormRecorder(Node):
             self._cmd = tuple(float(v) for v in m.data[:6])
 
     def _tof_cb(self, m: LaserScan) -> None:
-        self._tof = [float(v) for v in m.ranges[:6]]
+        self._tof = [float(v) for v in m.ranges[:self.n_tof]]
         self._tof_t = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
 
     def _height_cb(self, m: Range) -> None:
@@ -197,7 +212,7 @@ class WormRecorder(Node):
 
     def _imu_cb(self, m: Imu) -> None:
         q, g, a = m.orientation, m.angular_velocity, m.linear_acceleration
-        roll, pitch, _ = euler_from_quat(q.w, q.x, q.y, q.z)
+        roll, pitch, self._yaw_ap = euler_from_quat(q.w, q.x, q.y, q.z)
         self._imu = (roll, pitch, g.x, g.y, g.z, a.x, a.y, a.z)
 
     def _info_cb(self, m: String) -> None:
@@ -219,12 +234,14 @@ class WormRecorder(Node):
         base = self.dir / f"ep_{self._ep:03d}"
         self._f = base.with_suffix(".csv").open("w", newline="")
         self._w = csv.writer(self._f)
-        self._w.writerow(FIELDS)
+        self._w.writerow(self.fields)
         self._t0, self._n, self._guard_rows = self._now(), 0, 0
         self._meta_path = base.with_suffix(".meta.json")
         sp = self._spawn
         self._meta = {
-            "format": FORMAT, "fields": FIELDS, "control_dt": self.dt, "world": self.world,
+            "format": FORMAT, "fields": self.fields, "control_dt": self.dt, "world": self.world,
+            # оси боковых дальномеров в системе дрона (+ против часовой), порядок tof0…tofN-1
+            "tof_angles_deg": self.tof_angles,
             "episode": self._ep, "sim_t0": self._t0, "wall_start": time.strftime("%F %T"),
             "spawn": None if sp is None else {"x": sp.x, "y": sp.y, "yaw": sp.theta},
             # reset_hold: truth — точку до «готов» держал узел сброса по истинной позе Gazebo;
@@ -257,7 +274,8 @@ class WormRecorder(Node):
             truth, vel = self._truth, self._vel
         age = float("nan") if self._tof_t is None else now - self._tof_t
         self._w.writerow(make_row(now - self._t0, self._cmd, truth, vel, self._tof, age,
-                                  self._height, self._imu))
+                                  self._height, self._imu,
+                                  n_tof=self.n_tof, yaw_ap=self._yaw_ap))
         self._n += 1
         if self._cmd is not None and len(self._cmd) > 5 and self._cmd[5] > 0.5:
             self._guard_rows += 1

@@ -217,7 +217,7 @@ def episode_quality(rec: dict[str, list[float]], spawn_xy: tuple[float, float],
     mean = lambda v: sum(v) / len(v)                                             # noqa: E731
     er = abs(mean([a - b for a, b in zip(rec["roll_gt"], rec["roll_imu"])]))
     ep = abs(mean([a - b for a, b in zip(rec["pitch_gt"], rec["pitch_imu"])]))
-    tof = [v for i in range(6) for v in rec[f"tof{i}"] if math.isfinite(v)]
+    tof = [v for k in rec if k.startswith("tof") and k[3:].isdigit() for v in rec[k] if math.isfinite(v)]
     tof_min = min(tof) if tof else float("nan")
     return {
         "start_offset_m": round(math.hypot(rec["x"][0] - spawn_xy[0], rec["y"][0] - spawn_xy[1]), 2),
