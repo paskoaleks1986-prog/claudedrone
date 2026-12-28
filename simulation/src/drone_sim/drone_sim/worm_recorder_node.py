@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""worm_recorder_node — запись эпизодов стенда в профиле worm, формат worm_record_v0 (WORM1 B2-1 п.3).
+"""worm_recorder_node — запись эпизодов стенда в профиле worm, формат worm_record_v1 (WORM1 B2-1 п.3).
 
 Запись нужна для паритета быстрой среды со стендом (цель R6) и для экзамена политики.
 Формат читает worm-env: worm_env/parity.py::load_record — CSV с заголовком, шаг = control_dt.
 
-Обязательные колонки worm_record_v0:
+Обязательные колонки worm_record_v1 (читать по ИМЕНАМ колонок, не по номерам):
     t                                         с sim от начала эпизода (сигнал «готов»)
     roll_cmd, pitch_cmd, yaw_rate_cmd, thrust_cmd   что ушло автопилоту (/worm/cmd_applied)
     x, y, z, yaw                              ИСТИННАЯ поза Gazebo (м, рад)
-    tof0 … tof5                               /worm/tof (м)
+    tof0 … tofN-1                             /worm/tof (м); N и оси лучей — tof_angles_deg в meta.json
+                                              (с 2026-12-28 восемь лучей через 45°, луч 0 по носу;
+                                              записи v0 — шесть лучей через 60°, ключа в meta нет)
 Дополнительные (читатель v0 их пропускает):
     cmd_src                                   1 пилот, 2 служебный (взлёт/удержание), 3 таймаут
     roll_gt, pitch_gt, vx_gt, vy_gt, vz_gt    истина Gazebo: наклон; скорость в мире (разность поз)
@@ -19,6 +21,8 @@
     floor_guard                               1 — узел команд обнулил наклон пилота у пола
                                               (защита пола worm_cmd_node); в meta — floor_guard_rows
     tof_age                                   возраст замера /worm/tof на момент строки, с
+    yaw_ap                                    курс по оценке автопилота (/mavros/imu/data), рад;
+                                              колонка yaw — истина Gazebo, пилоту её не давать
 
 ИСТИННАЯ ПОЗА ИДЁТ ТОЛЬКО В ФАЙЛ. Узел читает её напрямую из gz-transport и ни в один топик
 ROS не публикует (цель R3: пилоту истина недоступна).
