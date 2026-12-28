@@ -451,6 +451,13 @@ EOF
 cmd_mavros() {
     local fcu_remote=$((14550 + 10 * SITL_INSTANCE))
     local fcu_local=$((14555 + 10 * SITL_INSTANCE))
+    # MAVROS ≥2.16 (apt upgrade 2026-12-13, было 2.14) сам кладёт топики под /<ns>/<имя узла>:
+    # с прежним `-r __ns:=/mavros` выходило /mavros/mavros/state — мосты ждали /mavros/state
+    # впустую, автопилот не получал дальномер (PreArm: Rangefinder 1: No Data). Поймано
+    # 2026-12-28. До 2.16 remap нужен, с 2.16 — нельзя.
+    local mavros_ns="-r __ns:=/mavros" mavros_ver
+    mavros_ver="$(dpkg-query -W -f='${Version}' ros-jazzy-mavros 2>/dev/null || true)"
+    if [[ -n "$mavros_ver" ]] && dpkg --compare-versions "$mavros_ver" ge 2.16; then mavros_ns=""; fi
     cat <<EOF
 source '$ROS_SETUP'
 export ROS_DOMAIN_ID='$ROS_DOMAIN_ID'
@@ -459,7 +466,7 @@ export ROS_DOMAIN_ID='$ROS_DOMAIN_ID'
 # (не default=) — CLI-переопределение МОЛЧА игнорируется (RCA видео-сессия
 # 13:35). Поэтому mavros_node напрямую с двумя params-file.
 echo "[mavros] mavros_node direct + apm_config_claudedrone.yaml (instance=$SITL_INSTANCE)"
-exec ros2 run mavros mavros_node --ros-args -r __ns:=/mavros \
+exec ros2 run mavros mavros_node --ros-args $mavros_ns \
     -p fcu_url:=udp://:$fcu_remote@$fcu_local \
     --params-file /opt/ros/jazzy/share/mavros/launch/apm_pluginlists.yaml \
     --params-file '$SCRIPT_DIR/../config/mavros/apm_config_claudedrone.yaml'
@@ -515,7 +522,13 @@ if [[ -f install/setup.bash ]]; then source install/setup.bash; fi
 # --no-daemon: кэш ros2-демона от ПРЕДЫДУЩЕГО стенда отдаёт /mavros/state мгновенно
 # (поймано паспортом стенда 2026-12-02) — тогда мосты стартуют раньше автопилота.
 echo "[krot] жду /mavros/state …"
-for _i in \$(seq 1 90); do ros2 topic list --no-daemon 2>/dev/null | grep -q '^/mavros/state\$' && break; sleep 2; done
+_ok=0
+for _i in \$(seq 1 90); do ros2 topic list --no-daemon 2>/dev/null | grep -q '^/mavros/state\$' && { _ok=1; break; }; sleep 2; done
+if (( ! _ok )); then
+    echo "[krot] ❌ ОШИБКА: за 180 с нет /mavros/state — мосты НЕ запускаю. Что есть:"
+    ros2 topic list --no-daemon 2>/dev/null | grep -i 'mavros.*state' || echo "  (топиков mavros нет вовсе)"
+    exit 1
+fi
 echo "[krot] krot_bridges world=$WORLD run_id=${KROT_RUN_ID:-<auto>} hold_alt=${KROT_HOLD_ALT:-1.0}"
 exec ros2 launch drone_sim krot_bridges.launch.py $kargs
 EOF

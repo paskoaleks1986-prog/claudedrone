@@ -45,6 +45,21 @@ from std_msgs.msg import Bool, Float32MultiArray
 
 SRC_PILOT, SRC_SYS, SRC_TIMEOUT = 1, 2, 3
 
+# ArduCopter (GCS_MAVLink_Copter.cpp, SET_ATTITUDE_TARGET) принимает угловые скорости только
+# ВСЕ ТРИ или НИ ОДНОЙ: при частичном игнорировании (было ROLL|PITCH = 3) сообщение МОЛЧА
+# отбрасывается — дрон армится, но моторы стоят (стенд 2026-12-28). Поэтому 0: наклон
+# кватернионом, скорости все три (крен и тангаж — нули, рыскание — упреждение).
+TYPE_MASK = 0
+_RATE_BITS = (AttitudeTarget.IGNORE_ROLL_RATE | AttitudeTarget.IGNORE_PITCH_RATE
+              | AttitudeTarget.IGNORE_YAW_RATE)
+
+
+def autopilot_accepts(type_mask: int) -> bool:
+    """Примет ли ArduCopter SET_ATTITUDE_TARGET с такой маской (правило из его исходника)."""
+    if type_mask & AttitudeTarget.IGNORE_THRUST:
+        return False
+    return (type_mask & _RATE_BITS) in (0, _RATE_BITS)
+
 
 def clip_cmd(cmd, tilt_max: float, yaw_rate_max: float, thrust_min: float,
              thrust_max: float) -> tuple[float, float, float, float]:
@@ -169,10 +184,10 @@ class WormCmdNode(Node):
 
         m = AttitudeTarget()
         m.header.stamp = self.get_clock().now().to_msg()
-        m.type_mask = AttitudeTarget.IGNORE_ROLL_RATE | AttitudeTarget.IGNORE_PITCH_RATE
+        m.type_mask = TYPE_MASK
         w, x, y, z = quat_from_euler(roll, pitch, self._yaw_ref)
         m.orientation.w, m.orientation.x, m.orientation.y, m.orientation.z = w, x, y, z
-        m.body_rate.z = yaw_rate
+        m.body_rate.x, m.body_rate.y, m.body_rate.z = 0.0, 0.0, yaw_rate
         m.thrust = thrust
         self.att_pub.publish(m)
         self.applied_pub.publish(Float32MultiArray(

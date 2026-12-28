@@ -23,6 +23,37 @@ WORM_ENV = Path("/data/git/worm-env")
 
 
 # ── worm_cmd_node ──
+def test_type_mask_is_one_the_autopilot_accepts() -> None:
+    # стенд 2026-12-28: маска 3 (игнор только крена и тангажа) — ArduCopter молча отбрасывал
+    # команду, дрон армился и стоял на полу
+    AT = cn.AttitudeTarget
+    assert cn.autopilot_accepts(cn.TYPE_MASK)
+    assert not cn.autopilot_accepts(AT.IGNORE_ROLL_RATE | AT.IGNORE_PITCH_RATE)
+    assert cn.autopilot_accepts(AT.IGNORE_ROLL_RATE | AT.IGNORE_PITCH_RATE | AT.IGNORE_YAW_RATE)
+    assert not cn.autopilot_accepts(AT.IGNORE_THRUST)
+    assert not cn.TYPE_MASK & AT.IGNORE_ATTITUDE
+
+
+def test_arm_reject_is_not_confused_with_successful_arming() -> None:
+    assert rs.is_arm_reject("Arm: Accels inconsistent")
+    assert rs.is_arm_reject("PreArm: Rangefinder 1: No Data")
+    assert not rs.is_arm_reject("Arming motors")
+    assert not rs.is_arm_reject("Disarming motors")
+
+
+def test_mavros_namespace_follows_installed_version() -> None:
+    # MAVROS 2.16 сам добавляет имя узла: с remap __ns получалось /mavros/mavros/state
+    sh = (SIM / "help_scripts" / "launch.sh").read_text()
+    assert "dpkg --compare-versions" in sh and "ge 2.16" in sh
+    assert "mavros_node --ros-args $mavros_ns" in sh
+    assert "мосты НЕ запускаю" in sh          # нет /mavros/state → ошибка, а не тихое ожидание
+
+
+def test_worm_loop_joins_stand_discovery_range() -> None:
+    sh = (SIM / "help_scripts" / "worm_loop.sh").read_text()
+    assert "ROS_AUTOMATIC_DISCOVERY_RANGE" in sh and "LOCALHOST" in sh
+
+
 def test_clip_limits_tilt_yaw_rate_and_thrust() -> None:
     t = math.radians(15)
     assert cn.clip_cmd([1.0, -1.0, 9.0, 2.0], t, 1.5, 0.0, 0.8) == (t, -t, 1.5, 0.8)

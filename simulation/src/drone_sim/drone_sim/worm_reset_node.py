@@ -88,6 +88,12 @@ def height_from_range(r: float, range_min: float) -> float | None:
     return range_min if r == float("-inf") else r
 
 
+def is_arm_reject(text: str) -> bool:
+    """Отказ автопилота в арме: «PreArm: …» или «Arm: …». «Arming motors» — это успех."""
+    t = text.strip()
+    return t.startswith("PreArm:") or t.startswith("Arm:")
+
+
 class WormResetNode(Node):
     def __init__(self) -> None:
         super().__init__("worm_reset_node")
@@ -142,7 +148,7 @@ class WormResetNode(Node):
         self.state = m
 
     def _text_cb(self, m: StatusText) -> None:
-        if self.phase == "arm" and ("Arm" in m.text or "PreArm" in m.text):
+        if self.phase == "arm" and is_arm_reject(m.text):
             self.reject_pub.publish(String(data=m.text))
             self.get_logger().warn(f"автопилот: {m.text}")
 

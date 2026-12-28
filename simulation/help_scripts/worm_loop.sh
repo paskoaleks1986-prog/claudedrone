@@ -15,7 +15,7 @@ KEEP=0
 [[ "${1:-}" == "--" ]] && shift
 
 # shellcheck disable=SC2086
-bash "$SCRIPT_DIR/launch.sh" -s "$SESSION" -d --worm ${WORM_LOOP_LAUNCH_ARGS:---headless}
+bash "$SCRIPT_DIR/launch.sh" -s "$SESSION" -d -log --worm ${WORM_LOOP_LAUNCH_ARGS:---headless}
 cleanup() { (( KEEP )) || bash "$SCRIPT_DIR/kill_sim_stack.sh" -s "$SESSION" || true; }
 trap cleanup EXIT
 
@@ -24,4 +24,7 @@ source "${ROS_SETUP:-/opt/ros/jazzy/setup.bash}"
 source "$SIM_DIR/install/setup.bash"
 set -u
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
+# стенд живёт на loopback-discovery (launch.sh, G-0025) — внешний процесс обязан совпасть,
+# иначе узлы стенда не видны (поймано первым прогоном 2026-12-28: «нет подписчика»).
+export ROS_AUTOMATIC_DISCOVERY_RANGE="${STAND_DISCOVERY_RANGE:-LOCALHOST}"
 python3 "$SCRIPT_DIR/worm_episodes.py" "$@"

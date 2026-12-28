@@ -136,6 +136,8 @@ def main(argv: list[str]) -> int:
                     "в $DRONE_MEDIA_ROOT/sim/worm_records)")
     ap.add_argument("--out", default="", help="файл отчёта YAML")
     ap.add_argument("--no-land", action="store_true")
+    ap.add_argument("--wait-stand", type=float, default=300.0,
+                    help="ждать узлы стенда (подписчик /worm/episode_reset и /clock), с настенных")
     a = ap.parse_args(argv)
 
     import rclpy
@@ -188,11 +190,14 @@ def main(argv: list[str]) -> int:
 
     x, y, yaw = (float(v) for v in a.spawn.split(","))
     tilt = math.radians(a.tilt_deg)
-    end = time.monotonic() + 60
+    end = time.monotonic() + a.wait_stand
     while (reset_pub.get_subscription_count() == 0 or st["sim"] == 0.0) and time.monotonic() < end:
         time.sleep(0.2)
     if reset_pub.get_subscription_count() == 0:
-        print("worm_episodes: нет подписчика /worm/episode_reset — стенд --worm не поднят?")
+        print(f"worm_episodes: за {a.wait_stand:.0f} с нет подписчика /worm/episode_reset "
+              f"(/clock={st['sim']:.1f}) — стенд --worm не поднят или другой ROS_AUTOMATIC_DISCOVERY_RANGE?",
+              flush=True)
+        rclpy.shutdown()
         return 2
 
     episodes = []
