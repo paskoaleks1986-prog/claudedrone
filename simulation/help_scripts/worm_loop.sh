@@ -27,4 +27,12 @@ export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 # стенд живёт на loopback-discovery (launch.sh, G-0025) — внешний процесс обязан совпасть,
 # иначе узлы стенда не видны (поймано первым прогоном 2026-12-28: «нет подписчика»).
 export ROS_AUTOMATIC_DISCOVERY_RANGE="${STAND_DISCOVERY_RANGE:-LOCALHOST}"
-python3 "$SCRIPT_DIR/worm_episodes.py" "$@"
+rc=0
+python3 "$SCRIPT_DIR/worm_episodes.py" "$@" || rc=$?
+# лог узлов стенда (сброс, команды, рекордер) — рядом с записями: иначе следующий запуск его
+# перезапишет и отказ сброса разобрать нечем (ревью DESKTOP-1 2026-12-28)
+REC_ROOT="${DRONE_MEDIA_ROOT:-/data/drone_media}/sim/worm_records"
+LAST="$(ls -dt "$REC_ROOT"/*/ 2>/dev/null | head -1)"
+LOGF="${LOG_DIR:-/data/drone_media/sim/_runtime_logs}/$SESSION-krot.log"
+[[ -n "$LAST" && -f "$LOGF" ]] && cp "$LOGF" "${LAST%/}/stand-krot.log" || true
+exit "$rc"
