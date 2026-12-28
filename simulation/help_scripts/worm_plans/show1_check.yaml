@@ -1,0 +1,15 @@
+# Проверка цепочки показа 1 БЕЗ раннера: тот же угол и сброс с пола, взлёт на 1.0 м, 10 с,
+# посадка — контуром высоты скрипта по нижнему дальномеру. Это НЕ бейзлайн Б1: наклон ведёт
+# помощь по истине (assist), иначе дрон без GPS за 25 с уплывает в стену.
+episodes:
+- name: show1_check
+  spawn: [-7.325, -4.325, 3.14159265]
+  from_ground: true
+  hold_alt: 1.0
+  assist: true
+  segments:
+  - {t: 2.0, thrust: 0.0, hold: false, tag: idle0}
+  - {t: 6.0, tag: takeoff}
+  - {t: 10.0, tag: hov1.0}
+  - {t: 6.5, alt: 0.0, tag: land}
+  - {t: 2.0, thrust: 0.0, hold: false, tag: on_floor}

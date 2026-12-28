@@ -363,6 +363,24 @@ def test_measure_plan_segment_by_time_and_thrust_modes() -> None:
     assert we.plan_thrust(segs[2], 0.36, 0.34) == pytest.approx(0.8)       # заданная прямо
 
 
+def test_external_pilot_segment_holds_zero_thrust_only_on_floor(tmp_path) -> None:
+    """Отрезок внешнего пилота: скрипт держит тягу 0, пока пилот не начал и когда он замолчал
+    у пола; в воздухе при молчании НЕ вмешивается (ноль уронил бы дрон)."""
+    we = _episodes_mod()
+    f = tmp_path / "p.yaml"
+    f.write_text("episodes:\n  - from_ground: true\n    segments:\n      - {t: 40, external: true}\n")
+    assert we.load_plan(f)[0]["segments"][0]["external"] is True
+    assert we.SEG_DEFAULTS["external"] is False
+    assert not we.external_cmd([0.0, 0.0, 0.0, 0.0])            # заглушка скрипта
+    assert we.external_cmd([0.0, 0.0, 0.0, 0.2]) and we.external_cmd([0.01, 0.0, 0.0, 0.0])
+    assert not we.external_cmd([0.0, 0.0])                      # короткое сообщение — не команда
+    assert we.external_hold_zero(False, 0.0, 1.0)               # пилот ещё не начал — всегда ноль
+    assert not we.external_hold_zero(True, 0.1, 0.2)            # пилот управляет
+    assert we.external_hold_zero(True, 0.5, 0.30)               # замолчал, дрон у пола
+    assert not we.external_hold_zero(True, 0.5, 1.0)            # замолчал в воздухе
+    assert not we.external_hold_zero(True, 0.5, None)           # высоты нет — не вмешиваться
+
+
 def test_shipped_measure_plans_load() -> None:
     we = _episodes_mod()
     plans = sorted((SIM / "help_scripts" / "worm_plans").glob("*.yaml"))

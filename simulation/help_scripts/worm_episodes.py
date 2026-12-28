@@ -59,7 +59,7 @@ def script_len() -> float:
 
 
 SEG_DEFAULTS = {"t": 1.0, "roll": 0.0, "pitch": 0.0, "yaw_rate": 0.0, "dthrust": 0.0,
-                "thrust": None, "hold": True, "alt": None, "tag": ""}
+                "thrust": None, "hold": True, "alt": None, "tag": "", "external": False}
 
 
 def load_plan(path: Path) -> list[dict]:
@@ -81,6 +81,11 @@ def load_plan(path: Path) -> list[dict]:
     GPS уплывает ~0.1 м/с² и за 10 с уходит в стену. В отчёте эпизод помечается assist: true.
     from_ground: true у эпизода — сброс «с пола» (/worm/episode_reset_ground): узел сброса только
     армит, взлетает скрипт своей тягой (контур высоты начинает от пола).
+    external: true у отрезка — управляет ВНЕШНИЙ пилот (свой процесс, пишет в /worm/cmd_attitude):
+    скрипт своих команд не подаёт. Пока внешний пилот молчит (ни одной ненулевой команды), скрипт
+    держит тягу 0 — иначе узел команд по таймауту подаст тягу висения стоящему на полу дрону.
+    Если внешний пилот замолчал дольше 0.3 с, а дрон у пола — снова тяга 0 (в воздухе действует
+    таймаут узла команд: наклон 0, тяга висения).
     Пропущенные поля отрезка — нули, hold: true."""
     doc = yaml.safe_load(Path(path).read_text())
     out = []
@@ -117,6 +122,24 @@ def plan_thrust(sg: dict, hold_thrust: float, frozen: float) -> float:
     if sg["thrust"] is not None:
         return float(sg["thrust"])
     return (hold_thrust if sg["hold"] else frozen) + float(sg["dthrust"])
+
+
+def external_cmd(data) -> bool:
+    """Команда в /worm/cmd_attitude подана внешним пилотом, а не заглушкой скрипта (четыре нуля)."""
+    return len(data) >= 4 and any(abs(float(v)) > 1e-9 for v in data[:4])
+
+
+def external_hold_zero(seen: bool, silent_s: float, height: float | None,
+                       floor_height_m: float = 0.35, timeout_s: float = 0.3) -> bool:
+    """Подавать ли на отрезке внешнего пилота свою нулевую тягу: да, пока он не начал; да, если
+    замолчал дольше timeout_s и дрон у пола (нижний дальномер ≤ floor_height_m — та же высота, что
+    у защиты пола; стоящий дрон показывает 0.19–0.33 м). В воздухе — нет: там действует таймаут
+    узла команд (наклон 0, тяга висения), ноль уронил бы дрон."""
+    if not seen:
+        return True
+    if silent_s <= timeout_s:
+        return False
+    return height is not None and height <= floor_height_m
 
 
 def load_csv(path: Path) -> dict[str, list[float]]:
@@ -289,6 +312,13 @@ def main(argv: list[str]) -> int:
     node.create_subscription(Float32MultiArray, "/worm/measure_assist_cmd", on_assist, 10)
     reset_ground_pub = node.create_publisher(Pose2D, "/worm/episode_reset_ground", 10)
     cmd_pub = node.create_publisher(Float32MultiArray, "/worm/cmd_attitude", 10)
+    st["ext_wall"], st["ext_n"] = 0.0, 0
+
+    def on_cmd(m):                                  # чужая команда = не наша нулевая заглушка
+        if external_cmd(m.data):
+            st["ext_wall"], st["ext_n"] = time.monotonic(), st["ext_n"] + 1
+
+    node.create_subscription(Float32MultiArray, "/worm/cmd_attitude", on_cmd, 10)
     stop_pub = node.create_publisher(Empty, "/worm/record_stop", 10)
     ep_stop_pub = node.create_publisher(Empty, "/worm/episode_stop", 10)
     def spin() -> None:
@@ -393,6 +423,19 @@ def main(argv: list[str]) -> int:
             sg = plan_segment(t, item["segments"])
             if sg is None:
                 break
+            if sg["external"]:
+                if "ext_n0" not in info:
+                    info["ext_n0"] = st["ext_n"]
+                    print("   отрезок внешнего пилота: жду команды в /worm/cmd_attitude, держу тягу 0",
+                          flush=True)
+                seen = st["ext_n"] > info["ext_n0"]
+                if seen and "external_first_cmd_s" not in info:
+                    info["external_first_cmd_s"] = round(t, 2)
+                    print(f"   внешний пилот подал первую команду на {t:.2f} с", flush=True)
+                if external_hold_zero(seen, time.monotonic() - st["ext_wall"], st["h"]):
+                    cmd_pub.publish(Float32MultiArray(data=[0.0, 0.0, 0.0, 0.0]))
+                time.sleep(1.0 / a.rate)
+                continue
             if item["tof_guard_m"] > 0 and st["tof_min"] < item["tof_guard_m"]:
                 info["stopped"] = f"ToF {st['tof_min']:.2f} м < {item['tof_guard_m']} м на {t:.2f} с ({sg['tag']})"
                 print(f"   стоп скрипта: {info['stopped']}", flush=True)
