@@ -159,7 +159,7 @@ class WormResetNode(Node):
         self.ready_vz = float(p("ready_vz_mps", 0.10).value)
         self.ready_hold = float(p("ready_hold_s", 1.0).value)
         # тяга висения: паспорт стенда docs/stand_passport/2026-12-02_worm-nogps_live-headless
-        self.thrust0 = float(p("hover_thrust", 0.343).value)
+        self.thrust0 = float(p("hover_thrust", 0.318).value)
         self.kp = float(p("kp", 0.25).value)
         self.ki = float(p("ki", 0.20).value)
         self.kd = float(p("kd", 0.12).value)
