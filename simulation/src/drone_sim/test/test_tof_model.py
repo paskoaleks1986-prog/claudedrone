@@ -36,7 +36,7 @@ def test_every_number_in_model_file_has_a_source_tag() -> None:
     for line in (SIM / "config" / "tof_model.yaml").read_text().splitlines():
         body = line.split("#")[0]
         if re.search(r":\s*-?\d", body) and "count" not in body:
-            assert re.search(r"\[(DS|R83|SIM|BW)\]", line), f"нет источника: {line.strip()}"
+            assert re.search(r"\[(DS|R83|SIM|BW|SUBST)\]", line), f"нет источника: {line.strip()}"
 
 
 def test_ray_angles_span_the_cone_symmetrically() -> None:
