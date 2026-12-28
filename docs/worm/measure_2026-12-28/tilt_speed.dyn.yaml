@@ -1,0 +1,339 @@
+records_dir: /data/drone_media/sim/worm_records/20261228-104928
+plan: /tmp/claude-1000/s/341113241756/scratchpad/run1_plan.yaml
+episodes:
+- record: ep_001.csv
+  name: pitch3
+  entry_speed_mps: 0.01
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.0
+  measured:
+  - tag: pitch3
+    kind: tilt
+    axis: pitch
+    cmd_deg: 3.0
+    seconds: 4.9
+    tilt_true_deg: 3.23
+    v_start_mps: 0.037
+    v_end_mps: 2.513
+    accel_start_mps2: 0.543
+    accel_end_mps2: 0.558
+    g_tan_mps2: 0.514
+    fit:
+      v_ss_mps: 23.467
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0135
+      tau_at_edge: true
+    reached_of_v_ss: 0.11
+    z_min_m: 0.95
+    z_max_m: 0.99
+    path_m: 6.15
+- record: ep_002.csv
+  name: roll3
+  entry_speed_mps: 0.06
+  start_offset_m: 0.13
+  start_yaw_err_deg: 3.1
+  tof_min_m: 0.9
+  measured:
+  - tag: roll3
+    kind: tilt
+    axis: roll
+    cmd_deg: 3.0
+    seconds: 2.7
+    tilt_true_deg: 3.54
+    v_start_mps: 0.058
+    v_end_mps: 1.563
+    accel_start_mps2: 0.585
+    accel_end_mps2: 0.676
+    g_tan_mps2: 0.514
+    fit:
+      v_ss_mps: 26.974
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0185
+      tau_at_edge: true
+    reached_of_v_ss: 0.06
+    z_min_m: 0.97
+    z_max_m: 0.99
+    path_m: 3.63
+- record: ep_003.csv
+  name: pitch5
+  entry_speed_mps: 0.01
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.0
+  tof_min_m: 0.87
+  measured:
+  - tag: pitch5
+    kind: tilt
+    axis: pitch
+    cmd_deg: 5.0
+    seconds: 3.45
+    tilt_true_deg: 5.43
+    v_start_mps: -0.003
+    v_end_mps: 2.844
+    accel_start_mps2: 0.857
+    accel_end_mps2: 0.95
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 37.624
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0262
+      tau_at_edge: true
+    reached_of_v_ss: 0.08
+    z_min_m: 0.98
+    z_max_m: 1.01
+    path_m: 4.56
+- record: ep_004.csv
+  name: roll5
+  entry_speed_mps: 0.01
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.12
+  measured:
+  - tag: roll5
+    kind: tilt
+    axis: roll
+    cmd_deg: 5.0
+    seconds: 3.4
+    tilt_true_deg: 5.25
+    v_start_mps: -0.012
+    v_end_mps: 2.742
+    accel_start_mps2: 0.818
+    accel_end_mps2: 0.915
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 37.062
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0236
+      tau_at_edge: true
+    reached_of_v_ss: 0.07
+    z_min_m: 0.9
+    z_max_m: 0.92
+    path_m: 4.34
+- record: ep_005.csv
+  name: pitch8
+  entry_speed_mps: 0.0
+  start_offset_m: 0.03
+  start_yaw_err_deg: 3.7
+  tof_min_m: 1.02
+  measured:
+  - tag: pitch8
+    kind: tilt
+    axis: pitch
+    cmd_deg: 8.0
+    seconds: 2.75
+    tilt_true_deg: 8.93
+    v_start_mps: 0.231
+    v_end_mps: 3.765
+    accel_start_mps2: 1.541
+    accel_end_mps2: 1.494
+    g_tan_mps2: 1.378
+    fit:
+      v_ss_mps: 63.451
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.0239
+      tau_at_edge: true
+    reached_of_v_ss: 0.06
+    z_min_m: 0.94
+    z_max_m: 0.98
+    path_m: 5.57
+- record: ep_006.csv
+  name: roll8
+  entry_speed_mps: 0.01
+  start_offset_m: 0.0
+  start_yaw_err_deg: 0.0
+  tof_min_m: 0.81
+  measured:
+  - tag: roll8
+    kind: tilt
+    axis: roll
+    cmd_deg: 8.0
+    seconds: 2.75
+    tilt_true_deg: 8.4
+    v_start_mps: -0.008
+    v_end_mps: 3.467
+    accel_start_mps2: 1.35
+    accel_end_mps2: 1.425
+    g_tan_mps2: 1.378
+    fit:
+      v_ss_mps: 59.208
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.027
+      tau_at_edge: true
+    reached_of_v_ss: 0.06
+    z_min_m: 0.97
+    z_max_m: 1.01
+    path_m: 4.42
+- record: ep_007.csv
+  name: pitch3
+  entry_speed_mps: 0.03
+  start_offset_m: 0.02
+  start_yaw_err_deg: 0.0
+  tof_min_m: 0.82
+  measured:
+  - tag: pitch3
+    kind: tilt
+    axis: pitch
+    cmd_deg: 3.0
+    seconds: 4.9
+    tilt_true_deg: 3.43
+    v_start_mps: 0.001
+    v_end_mps: 2.552
+    accel_start_mps2: 0.521
+    accel_end_mps2: 0.608
+    g_tan_mps2: 0.514
+    fit:
+      v_ss_mps: 23.272
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0326
+      tau_at_edge: true
+    reached_of_v_ss: 0.11
+    z_min_m: 0.98
+    z_max_m: 1.01
+    path_m: 5.87
+- record: ep_008.csv
+  name: roll3
+  entry_speed_mps: 0.01
+  start_offset_m: 0.02
+  start_yaw_err_deg: 0.0
+  tof_min_m: 0.85
+  measured:
+  - tag: roll3
+    kind: tilt
+    axis: roll
+    cmd_deg: 3.0
+    seconds: 4.95
+    tilt_true_deg: 3.47
+    v_start_mps: -0.049
+    v_end_mps: 2.548
+    accel_start_mps2: 0.513
+    accel_end_mps2: 0.616
+    g_tan_mps2: 0.514
+    fit:
+      v_ss_mps: 22.809
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0443
+      tau_at_edge: true
+    reached_of_v_ss: 0.11
+    z_min_m: 0.94
+    z_max_m: 0.97
+    path_m: 5.58
+- record: ep_009.csv
+  name: pitch5
+  entry_speed_mps: 0.01
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.1
+  tof_min_m: 0.85
+  measured:
+  - tag: pitch5
+    kind: tilt
+    axis: pitch
+    cmd_deg: 5.0
+    seconds: 3.45
+    tilt_true_deg: 5.35
+    v_start_mps: -0.028
+    v_end_mps: 2.775
+    accel_start_mps2: 0.855
+    accel_end_mps2: 0.91
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 36.721
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0229
+      tau_at_edge: true
+    reached_of_v_ss: 0.08
+    z_min_m: 0.94
+    z_max_m: 0.97
+    path_m: 4.35
+- record: ep_010.csv
+  name: roll5
+  entry_speed_mps: 0.01
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.1
+  tof_min_m: 0.91
+  measured:
+  - tag: roll5
+    kind: tilt
+    axis: roll
+    cmd_deg: 5.0
+    seconds: 3.4
+    tilt_true_deg: 5.41
+    v_start_mps: 0.011
+    v_end_mps: 2.819
+    accel_start_mps2: 0.837
+    accel_end_mps2: 0.952
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 37.308
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.0288
+      tau_at_edge: true
+    reached_of_v_ss: 0.08
+    z_min_m: 1.0
+    z_max_m: 1.03
+    path_m: 4.58
+- record: ep_011.csv
+  name: pitch8
+  entry_speed_mps: 0.01
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.1
+  tof_min_m: 1.31
+  measured:
+  - tag: pitch8
+    kind: tilt
+    axis: pitch
+    cmd_deg: 8.0
+    seconds: 2.75
+    tilt_true_deg: 8.26
+    v_start_mps: -0.027
+    v_end_mps: 3.401
+    accel_start_mps2: 1.346
+    accel_end_mps2: 1.427
+    g_tan_mps2: 1.378
+    fit:
+      v_ss_mps: 58.131
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0218
+      tau_at_edge: true
+    reached_of_v_ss: 0.06
+    z_min_m: 1.01
+    z_max_m: 1.04
+    path_m: 4.23
+- record: ep_012.csv
+  name: roll8
+  entry_speed_mps: 0.02
+  start_offset_m: 0.0
+  start_yaw_err_deg: 1.6
+  tof_min_m: 1.13
+  measured:
+  - tag: roll8
+    kind: tilt
+    axis: roll
+    cmd_deg: 8.0
+    seconds: 2.75
+    tilt_true_deg: 7.42
+    v_start_mps: -0.07
+    v_end_mps: 3.129
+    accel_start_mps2: 1.24
+    accel_end_mps2: 1.245
+    g_tan_mps2: 1.378
+    fit:
+      v_ss_mps: 52.613
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.02
+      tau_at_edge: true
+    reached_of_v_ss: 0.06
+    z_min_m: 0.93
+    z_max_m: 0.96
+    path_m: 3.87

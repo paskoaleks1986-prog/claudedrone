@@ -1,0 +1,132 @@
+what: 'серия эпизодов стенда worm без GPS: сброс → взлёт → скрипт команд → запись'
+when: '2026-12-28 11:09:15'
+spawn: по плану (у каждого эпизода своя)
+plan: help_scripts/worm_plans/b2_2_yaw.yaml
+episodes_requested: 3
+episodes_ready: 3
+script_seconds: 20.0
+tilt_deg: 3.0
+reset_time_sim_s:
+  n: 3
+  min: 12.87
+  median: 14.57
+  max: 15.69
+reset_time_wall_s:
+  n: 3
+  min: 18.51
+  median: 20.01
+  max: 21.48
+arm_rejected_in_episodes: 0
+takeoff_drift_m:
+  n: 3
+  min: 0.01
+  median: 0.03
+  max: 0.05
+records_dir: /data/drone_media/sim/worm_records/20261228-110121
+record_rows:
+- 440
+- 440
+- 440
+channel_signs:
+  pitch_plus_dv_forward_mps:
+    n: 2
+    min: -0.01
+    median: 0.0
+    max: 0.01
+  roll_plus_dv_right_mps:
+    n: 2
+    min: 0.02
+    median: 0.02
+    max: 0.02
+  yaw_rate_plus_dyaw_rad:
+    n: 3
+    min: 1.42
+    median: 1.44
+    max: 1.46
+entry_speed_mps:
+  n: 3
+  min: 0.01
+  median: 0.03
+  max: 0.05
+tilt_est_err_deg:
+  n: 3
+  min: 0.05
+  median: 0.32
+  max: 0.61
+start_yaw_err_deg:
+  n: 3
+  min: 0.1
+  median: 0.2
+  max: 0.3
+records_near_obstacle: 0
+quality:
+- record: ep_007.csv
+  start_offset_m: 0.01
+  entry_speed_mps: 0.03
+  start_yaw_err_deg: 0.2
+  travel_m: 0.02
+  tilt_est_err_deg: 0.05
+  tilt_max_deg: 0.7
+  tof_min_m: 1.78
+  near_obstacle: 0.0
+- record: ep_008.csv
+  start_offset_m: 0.03
+  entry_speed_mps: 0.01
+  start_yaw_err_deg: 0.1
+  travel_m: 0.04
+  tilt_est_err_deg: 0.32
+  tilt_max_deg: 0.8
+  tof_min_m: 1.74
+  near_obstacle: 0.0
+- record: ep_009.csv
+  start_offset_m: 0.05
+  entry_speed_mps: 0.05
+  start_yaw_err_deg: 0.3
+  travel_m: 0.11
+  tilt_est_err_deg: 0.61
+  tilt_max_deg: 0.8
+  tof_min_m: 1.71
+  near_obstacle: 0.0
+episodes:
+- episode: 1
+  name: yaw
+  assist: true
+  ready: true
+  reset_sim_s: 12.87
+  reset_wall_s: 18.51
+  phases_s:
+    disarm: 0.07
+    teleport: 0.25
+    ground_settle: 4.86
+    set_mode: 0.1
+    arm: 0.7
+    climb: 6.9
+  arm_rejects: []
+- episode: 2
+  name: yaw
+  assist: true
+  ready: true
+  reset_sim_s: 15.69
+  reset_wall_s: 21.48
+  phases_s:
+    disarm: 1.09
+    teleport: 0.24
+    ground_settle: 4.86
+    set_mode: 0.1
+    arm: 0.8
+    climb: 8.6
+  arm_rejects: []
+- episode: 3
+  name: yaw
+  assist: true
+  ready: true
+  reset_sim_s: 14.57
+  reset_wall_s: 20.01
+  phases_s:
+    disarm: 0.37
+    teleport: 0.32
+    ground_settle: 4.78
+    set_mode: 0.1
+    arm: 0.8
+    climb: 8.2
+  arm_rejects: []

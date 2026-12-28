@@ -1,0 +1,447 @@
+records_dir: /data/drone_media/sim/worm_records/20261228-110121
+plan: help_scripts/worm_plans/b2_2_thrust.yaml
+episodes:
+- record: ep_001.csv
+  name: thrust_steps
+  entry_speed_mps: 0.0
+  start_offset_m: 0.02
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.71
+  measured:
+  - tag: dth+0.02
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.02
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.3644
+    accel_z_mps2: 0.606
+    vz_start_mps: 0.066
+    vz_end_mps: 0.476
+    tilt_true_deg: 0.24
+    dz_m: 0.208
+  - tag: dth-0.02
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: -0.02
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.3234
+    accel_z_mps2: -0.619
+    vz_start_mps: 0.045
+    vz_end_mps: -0.377
+    tilt_true_deg: 0.14
+    dz_m: -0.141
+  - tag: dth+0.05
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.05
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.3953
+    accel_z_mps2: 1.565
+    vz_start_mps: -0.013
+    vz_end_mps: 1.064
+    tilt_true_deg: 0.11
+    dz_m: 0.436
+  - tag: dth-0.05
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: -0.05
+    thrust_abs: null
+    seconds: 0.75
+    thrust_cmd: 0.2948
+    accel_z_mps2: -1.459
+    vz_start_mps: 0.104
+    vz_end_mps: -0.958
+    tilt_true_deg: 0.22
+    dz_m: -0.365
+  - tag: dth+0.10
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.1
+    thrust_abs: null
+    seconds: 0.5
+    thrust_cmd: 0.4448
+    accel_z_mps2: 3.359
+    vz_start_mps: -0.084
+    vz_end_mps: 1.448
+    tilt_true_deg: 0.25
+    dz_m: 0.403
+  - tag: dth-0.10
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: -0.1
+    thrust_abs: null
+    seconds: 0.5
+    thrust_cmd: 0.2392
+    accel_z_mps2: -3.352
+    vz_start_mps: 0.152
+    vz_end_mps: -1.408
+    tilt_true_deg: 0.25
+    dz_m: -0.377
+- record: ep_002.csv
+  name: thrust_limits
+  entry_speed_mps: 0.02
+  start_offset_m: 0.04
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.7
+  measured:
+  - tag: th0.50
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.5
+    seconds: 0.2
+    thrust_cmd: 0.5
+    accel_z_mps2: 5.597
+    vz_start_mps: 0.073
+    vz_end_mps: 0.969
+    tilt_true_deg: 0.71
+    dz_m: 0.137
+  - tag: th0.20
+    skipped: отрезок короче 0.25 с в записи
+  - tag: th0.65
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.65
+    seconds: 0.2
+    thrust_cmd: 0.65
+    accel_z_mps2: 7.034
+    vz_start_mps: 0.012
+    vz_end_mps: 1.001
+    tilt_true_deg: 11.09
+    dz_m: 0.129
+  - tag: th0.05
+    skipped: отрезок короче 0.25 с в записи
+  - tag: th0.80
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.8
+    seconds: 0.2
+    thrust_cmd: 0.8
+    accel_z_mps2: 6.829
+    vz_start_mps: 0.006
+    vz_end_mps: 1.006
+    tilt_true_deg: 16.89
+    dz_m: 0.13
+  - tag: th0.00
+    skipped: отрезок короче 0.25 с в записи
+- record: ep_003.csv
+  name: thrust_steps
+  entry_speed_mps: 0.01
+  start_offset_m: 0.02
+  start_yaw_err_deg: 0.4
+  tof_min_m: 1.65
+  measured:
+  - tag: dth+0.02
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.02
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.3651
+    accel_z_mps2: 0.688
+    vz_start_mps: 0.008
+    vz_end_mps: 0.435
+    tilt_true_deg: 0.2
+    dz_m: 0.168
+  - tag: dth-0.02
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: -0.02
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.3211
+    accel_z_mps2: -0.676
+    vz_start_mps: 0.01
+    vz_end_mps: -0.46
+    tilt_true_deg: 0.28
+    dz_m: -0.187
+  - tag: dth+0.05
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.05
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.3961
+    accel_z_mps2: 1.531
+    vz_start_mps: -0.002
+    vz_end_mps: 1.079
+    tilt_true_deg: 0.12
+    dz_m: 0.444
+  - tag: dth-0.05
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: -0.05
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.2953
+    accel_z_mps2: -1.513
+    vz_start_mps: 0.14
+    vz_end_mps: -0.859
+    tilt_true_deg: 0.22
+    dz_m: -0.294
+  - tag: dth+0.10
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.1
+    thrust_abs: null
+    seconds: 0.5
+    thrust_cmd: 0.4436
+    accel_z_mps2: 3.347
+    vz_start_mps: -0.063
+    vz_end_mps: 1.448
+    tilt_true_deg: 0.49
+    dz_m: 0.404
+  - tag: dth-0.10
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: -0.1
+    thrust_abs: null
+    seconds: 0.5
+    thrust_cmd: 0.2422
+    accel_z_mps2: -3.238
+    vz_start_mps: 0.125
+    vz_end_mps: -1.372
+    tilt_true_deg: 0.3
+    dz_m: -0.37
+- record: ep_004.csv
+  name: thrust_limits
+  entry_speed_mps: 0.02
+  start_offset_m: 0.02
+  start_yaw_err_deg: 0.1
+  tof_min_m: 1.75
+  measured:
+  - tag: th0.50
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.5
+    seconds: 0.2
+    thrust_cmd: 0.5
+    accel_z_mps2: 5.873
+    vz_start_mps: 0.037
+    vz_end_mps: 0.933
+    tilt_true_deg: 1.21
+    dz_m: 0.125
+  - tag: th0.20
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.2
+    seconds: 0.2
+    thrust_cmd: 0.2
+    accel_z_mps2: -4.346
+    vz_start_mps: 0.053
+    vz_end_mps: -0.646
+    tilt_true_deg: 0.57
+    dz_m: -0.085
+  - tag: th0.65
+    skipped: отрезок короче 0.25 с в записи
+  - tag: th0.05
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.05
+    seconds: 0.2
+    thrust_cmd: 0.05
+    accel_z_mps2: -7.844
+    vz_start_mps: 0.007
+    vz_end_mps: -1.334
+    tilt_true_deg: 0.14
+    dz_m: -0.181
+  - tag: th0.80
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.8
+    seconds: 0.2
+    thrust_cmd: 0.8
+    accel_z_mps2: 8.52
+    vz_start_mps: -0.063
+    vz_end_mps: 0.851
+    tilt_true_deg: 1.74
+    dz_m: 0.096
+  - tag: th0.00
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.0
+    seconds: 0.2
+    thrust_cmd: 0.0
+    accel_z_mps2: -10.56
+    vz_start_mps: 0.018
+    vz_end_mps: -1.397
+    tilt_true_deg: 0.05
+    dz_m: -0.184
+- record: ep_005.csv
+  name: thrust_steps
+  entry_speed_mps: 0.01
+  start_offset_m: 0.04
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.73
+  measured:
+  - tag: dth+0.02
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.02
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.3588
+    accel_z_mps2: 0.66
+    vz_start_mps: -0.098
+    vz_end_mps: 0.342
+    tilt_true_deg: 0.2
+    dz_m: 0.102
+  - tag: dth-0.02
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: -0.02
+    thrust_abs: null
+    seconds: 0.75
+    thrust_cmd: 0.3193
+    accel_z_mps2: -0.634
+    vz_start_mps: 0.002
+    vz_end_mps: -0.459
+    tilt_true_deg: 0.28
+    dz_m: -0.195
+  - tag: dth+0.05
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.05
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.3944
+    accel_z_mps2: 1.523
+    vz_start_mps: 0.038
+    vz_end_mps: 1.119
+    tilt_true_deg: 0.16
+    dz_m: 0.473
+  - tag: dth-0.05
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: -0.05
+    thrust_abs: null
+    seconds: 0.7
+    thrust_cmd: 0.2939
+    accel_z_mps2: -1.439
+    vz_start_mps: 0.169
+    vz_end_mps: -0.784
+    tilt_true_deg: 0.31
+    dz_m: -0.258
+  - tag: dth+0.10
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.1
+    thrust_abs: null
+    seconds: 0.45
+    thrust_cmd: 0.4402
+    accel_z_mps2: 3.36
+    vz_start_mps: -0.073
+    vz_end_mps: 1.328
+    tilt_true_deg: 0.29
+    dz_m: 0.346
+  - tag: dth-0.10
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: -0.1
+    thrust_abs: null
+    seconds: 0.5
+    thrust_cmd: 0.2373
+    accel_z_mps2: -3.112
+    vz_start_mps: 0.053
+    vz_end_mps: -1.291
+    tilt_true_deg: 0.23
+    dz_m: -0.332
+- record: ep_006.csv
+  name: thrust_limits
+  entry_speed_mps: 0.02
+  start_offset_m: 0.02
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.72
+  measured:
+  - tag: th0.50
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.5
+    seconds: 0.2
+    thrust_cmd: 0.5
+    accel_z_mps2: 5.676
+    vz_start_mps: 0.017
+    vz_end_mps: 0.697
+    tilt_true_deg: 0.59
+    dz_m: 0.082
+  - tag: th0.20
+    skipped: отрезок короче 0.25 с в записи
+  - tag: th0.65
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.65
+    seconds: 0.2
+    thrust_cmd: 0.65
+    accel_z_mps2: 6.543
+    vz_start_mps: -0.06
+    vz_end_mps: 0.773
+    tilt_true_deg: 10.47
+    dz_m: 0.086
+  - tag: th0.05
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.05
+    seconds: 0.2
+    thrust_cmd: 0.05
+    accel_z_mps2: -8.122
+    vz_start_mps: 0.059
+    vz_end_mps: -1.203
+    tilt_true_deg: 0.03
+    dz_m: -0.155
+  - tag: th0.80
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: 0.8
+    seconds: 0.2
+    thrust_cmd: 0.8
+    accel_z_mps2: 6.516
+    vz_start_mps: -0.066
+    vz_end_mps: 0.822
+    tilt_true_deg: 4.66
+    dz_m: 0.094
+  - tag: th0.00
+    skipped: отрезок короче 0.25 с в записи

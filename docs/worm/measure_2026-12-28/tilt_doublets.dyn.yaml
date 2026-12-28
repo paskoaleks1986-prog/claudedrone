@@ -1,0 +1,1076 @@
+records_dir: /data/drone_media/sim/worm_records/20261228-110121
+plan: help_scripts/worm_plans/b2_2_tilt_doublets.yaml
+episodes:
+- record: ep_010.csv
+  name: doublet_pitch
+  entry_speed_mps: 0.01
+  start_offset_m: 0.07
+  start_yaw_err_deg: 0.4
+  tof_min_m: 0.5
+  measured:
+  - tag: pitch+5
+    kind: tilt
+    axis: pitch
+    cmd_deg: 5.0
+    seconds: 0.9
+    tilt_true_deg: 4.28
+    v_start_mps: -0.196
+    v_end_mps: 0.45
+    accel_start_mps2: 0.723
+    accel_end_mps2: 0.55
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 28.042
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.0081
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.97
+    z_max_m: 0.99
+    path_m: 0.17
+  - tag: pitch-5
+    kind: tilt
+    axis: pitch
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -5.72
+    v_start_mps: 0.3
+    v_end_mps: 0.441
+    accel_start_mps2: 0.928
+    accel_end_mps2: 0.614
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 21.992
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.086
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.96
+    z_max_m: 0.97
+    path_m: 0.34
+  - tag: pitch-5
+    kind: tilt
+    axis: pitch
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -5.82
+    v_start_mps: -0.186
+    v_end_mps: 0.961
+    accel_start_mps2: 1.035
+    accel_end_mps2: 1.013
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 41.622
+      tau_s: 41.14
+      delay_s: 0.0
+      rms_mps: 0.0078
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.94
+    z_max_m: 0.96
+    path_m: 0.77
+  - tag: pitch+5
+    kind: tilt
+    axis: pitch
+    cmd_deg: 5.0
+    seconds: 0.95
+    tilt_true_deg: 4.11
+    v_start_mps: -1.189
+    v_end_mps: 0.196
+    accel_start_mps2: 0.69
+    accel_end_mps2: 0.365
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: -0.047
+      tau_s: 0.2
+      delay_s: 0.0
+      rms_mps: 0.1248
+      tau_at_edge: false
+    reached_of_v_ss: -4.16
+    z_min_m: 0.97
+    z_max_m: 0.98
+    path_m: 1.27
+  - tag: pitch+10
+    skipped: отрезок короче 0.25 с в записи
+- record: ep_011.csv
+  name: doublet_roll
+  entry_speed_mps: 0.01
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.0
+  tof_min_m: 0.67
+  measured:
+  - tag: roll+5
+    kind: tilt
+    axis: roll
+    cmd_deg: 5.0
+    seconds: 0.95
+    tilt_true_deg: 5.0
+    v_start_mps: -0.04
+    v_end_mps: 0.58
+    accel_start_mps2: 0.841
+    accel_end_mps2: 0.66
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 34.018
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.0099
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.92
+    z_max_m: 0.94
+    path_m: 0.19
+  - tag: roll-5
+    kind: tilt
+    axis: roll
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -4.66
+    v_start_mps: 0.592
+    v_end_mps: 0.293
+    accel_start_mps2: 0.789
+    accel_end_mps2: 0.458
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 12.427
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.1008
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.93
+    z_max_m: 0.95
+    path_m: 0.54
+  - tag: roll-5
+    kind: tilt
+    axis: roll
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -4.78
+    v_start_mps: 0.259
+    v_end_mps: 0.8
+    accel_start_mps2: 0.851
+    accel_end_mps2: 0.842
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 34.868
+      tau_s: 41.14
+      delay_s: 0.0
+      rms_mps: 0.0045
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.92
+    z_max_m: 0.95
+    path_m: 0.18
+  - tag: roll+5
+    kind: tilt
+    axis: roll
+    cmd_deg: 5.0
+    seconds: 0.95
+    tilt_true_deg: 5.34
+    v_start_mps: -0.581
+    v_end_mps: 0.386
+    accel_start_mps2: 0.848
+    accel_end_mps2: 0.486
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 18.602
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0867
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.92
+    z_max_m: 0.94
+    path_m: 0.49
+  - tag: roll+10
+    kind: tilt
+    axis: roll
+    cmd_deg: 10.0
+    seconds: 0.95
+    tilt_true_deg: 10.06
+    v_start_mps: 0.165
+    v_end_mps: 1.199
+    accel_start_mps2: 1.777
+    accel_end_mps2: 1.337
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 68.934
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.0294
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.89
+    z_max_m: 0.94
+    path_m: 0.64
+  - tag: roll-10
+    kind: tilt
+    axis: roll
+    cmd_deg: -10.0
+    seconds: 0.95
+    tilt_true_deg: -9.57
+    v_start_mps: 1.445
+    v_end_mps: 0.637
+    accel_start_mps2: 1.585
+    accel_end_mps2: 1.002
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 27.592
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.2086
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.9
+    z_max_m: 0.95
+    path_m: 1.34
+  - tag: roll-10
+    kind: tilt
+    axis: roll
+    cmd_deg: -10.0
+    seconds: 0.95
+    tilt_true_deg: -9.56
+    v_start_mps: 0.72
+    v_end_mps: 1.599
+    accel_start_mps2: 1.642
+    accel_end_mps2: 1.667
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 16.606
+      tau_s: 9.43
+      delay_s: 0.0
+      rms_mps: 0.008
+      tau_at_edge: false
+    reached_of_v_ss: 0.1
+    z_min_m: 0.91
+    z_max_m: 0.92
+    path_m: 0.19
+  - tag: roll+10
+    kind: tilt
+    axis: roll
+    cmd_deg: 10.0
+    seconds: 0.95
+    tilt_true_deg: 10.65
+    v_start_mps: -0.949
+    v_end_mps: 0.742
+    accel_start_mps2: 1.744
+    accel_end_mps2: 1.129
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 35.472
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.2
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.92
+    z_max_m: 0.93
+    path_m: 0.82
+  - tag: roll+15
+    kind: tilt
+    axis: roll
+    cmd_deg: 15.0
+    seconds: 0.9
+    tilt_true_deg: 15.37
+    v_start_mps: 0.604
+    v_end_mps: 1.708
+    accel_start_mps2: 2.678
+    accel_end_mps2: 2.027
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: 107.73
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.0435
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.88
+    z_max_m: 0.94
+    path_m: 1.2
+  - tag: roll-15
+    kind: tilt
+    axis: roll
+    cmd_deg: -15.0
+    seconds: 0.35
+    tilt_true_deg: 0.35
+    v_start_mps: 2.437
+    v_end_mps: -0.59
+    accel_start_mps2: .nan
+    accel_end_mps2: -1.829
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: -0.816
+      tau_s: 0.22
+      delay_s: 0.0
+      rms_mps: 0.0343
+      tau_at_edge: false
+    reached_of_v_ss: 0.72
+    z_min_m: 0.86
+    z_max_m: 0.88
+    path_m: 1.02
+- record: ep_012.csv
+  name: doublet_pitch
+  entry_speed_mps: 0.02
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.24
+  measured:
+  - tag: pitch+5
+    kind: tilt
+    axis: pitch
+    cmd_deg: 5.0
+    seconds: 0.9
+    tilt_true_deg: 4.94
+    v_start_mps: -0.016
+    v_end_mps: 0.546
+    accel_start_mps2: 0.829
+    accel_end_mps2: 0.667
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 31.931
+      tau_s: 41.14
+      delay_s: 0.2
+      rms_mps: 0.0109
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.93
+    z_max_m: 0.95
+    path_m: 0.2
+  - tag: pitch-5
+    kind: tilt
+    axis: pitch
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -4.99
+    v_start_mps: 0.572
+    v_end_mps: 0.321
+    accel_start_mps2: 0.831
+    accel_end_mps2: 0.503
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 13.53
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.1103
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.94
+    z_max_m: 0.95
+    path_m: 0.54
+  - tag: pitch-5
+    kind: tilt
+    axis: pitch
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -5.01
+    v_start_mps: 0.212
+    v_end_mps: 0.825
+    accel_start_mps2: 0.853
+    accel_end_mps2: 0.864
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 16.52
+      tau_s: 18.61
+      delay_s: 0.0
+      rms_mps: 0.0038
+      tau_at_edge: false
+    reached_of_v_ss: 0.05
+    z_min_m: 0.93
+    z_max_m: 0.95
+    path_m: 0.23
+  - tag: pitch+5
+    kind: tilt
+    axis: pitch
+    cmd_deg: 5.0
+    seconds: 0.95
+    tilt_true_deg: 5.01
+    v_start_mps: -0.695
+    v_end_mps: 0.37
+    accel_start_mps2: 0.838
+    accel_end_mps2: 0.559
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 18.568
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0882
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.93
+    z_max_m: 0.94
+    path_m: 0.61
+  - tag: pitch+10
+    kind: tilt
+    axis: pitch
+    cmd_deg: 10.0
+    seconds: 0.9
+    tilt_true_deg: 9.89
+    v_start_mps: -0.069
+    v_end_mps: 1.072
+    accel_start_mps2: 1.685
+    accel_end_mps2: 1.28
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 67.298
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.0228
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.9
+    z_max_m: 0.94
+    path_m: 0.34
+  - tag: pitch-10
+    kind: tilt
+    axis: pitch
+    cmd_deg: -10.0
+    seconds: 0.95
+    tilt_true_deg: -10.28
+    v_start_mps: 1.097
+    v_end_mps: 0.661
+    accel_start_mps2: 1.641
+    accel_end_mps2: 0.902
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 28.944
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.2132
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.9
+    z_max_m: 0.98
+    path_m: 1.0
+  - tag: pitch-10
+    kind: tilt
+    axis: pitch
+    cmd_deg: -10.0
+    seconds: 0.95
+    tilt_true_deg: -10.11
+    v_start_mps: 0.341
+    v_end_mps: 1.668
+    accel_start_mps2: 1.707
+    accel_end_mps2: 1.754
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 12.633
+      tau_s: 6.71
+      delay_s: 0.0
+      rms_mps: 0.0066
+      tau_at_edge: false
+    reached_of_v_ss: 0.13
+    z_min_m: 0.92
+    z_max_m: 0.93
+    path_m: 0.57
+  - tag: pitch+10
+    kind: tilt
+    axis: pitch
+    cmd_deg: 10.0
+    seconds: 0.95
+    tilt_true_deg: 10.09
+    v_start_mps: -1.408
+    v_end_mps: 0.644
+    accel_start_mps2: 1.684
+    accel_end_mps2: 0.896
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 27.739
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.2293
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.91
+    z_max_m: 0.95
+    path_m: 1.33
+  - tag: pitch+15
+    kind: tilt
+    axis: pitch
+    cmd_deg: 15.0
+    seconds: 0.95
+    tilt_true_deg: 14.83
+    v_start_mps: -0.176
+    v_end_mps: 1.717
+    accel_start_mps2: 2.517
+    accel_end_mps2: 2.012
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: 97.411
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.04
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.87
+    z_max_m: 0.95
+    path_m: 0.51
+  - tag: pitch-15
+    kind: tilt
+    axis: pitch
+    cmd_deg: -15.0
+    seconds: 0.95
+    tilt_true_deg: -15.75
+    v_start_mps: 1.667
+    v_end_mps: 1.033
+    accel_start_mps2: 2.444
+    accel_end_mps2: 1.637
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: 46.649
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.3201
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.87
+    z_max_m: 0.97
+    path_m: 1.52
+  - tag: pitch-15
+    kind: tilt
+    axis: pitch
+    cmd_deg: -15.0
+    seconds: 0.95
+    tilt_true_deg: -15.21
+    v_start_mps: 0.5
+    v_end_mps: 2.548
+    accel_start_mps2: 2.644
+    accel_end_mps2: 2.71
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: 33.241
+      tau_s: 11.83
+      delay_s: 0.0
+      rms_mps: 0.0105
+      tau_at_edge: false
+    reached_of_v_ss: 0.08
+    z_min_m: 0.91
+    z_max_m: 0.92
+    path_m: 0.89
+  - tag: pitch+15
+    kind: tilt
+    axis: pitch
+    cmd_deg: 15.0
+    seconds: 0.95
+    tilt_true_deg: 15.43
+    v_start_mps: -2.178
+    v_end_mps: 1.042
+    accel_start_mps2: 2.527
+    accel_end_mps2: 1.458
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: 50.066
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.3124
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.89
+    z_max_m: 0.95
+    path_m: 1.97
+- record: ep_013.csv
+  name: doublet_roll
+  entry_speed_mps: 0.02
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.0
+  tof_min_m: 0.52
+  measured:
+  - tag: roll+5
+    kind: tilt
+    axis: roll
+    cmd_deg: 5.0
+    seconds: 0.9
+    tilt_true_deg: 5.71
+    v_start_mps: 0.182
+    v_end_mps: 0.648
+    accel_start_mps2: 0.962
+    accel_end_mps2: 0.785
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 38.515
+      tau_s: 41.14
+      delay_s: 0.2
+      rms_mps: 0.0126
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.9
+    z_max_m: 0.93
+    path_m: 0.48
+  - tag: roll-5
+    kind: tilt
+    axis: roll
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -3.84
+    v_start_mps: 0.886
+    v_end_mps: 0.181
+    accel_start_mps2: 0.664
+    accel_end_mps2: 0.341
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: -0.049
+      tau_s: 0.2
+      delay_s: 0.0
+      rms_mps: 0.1194
+      tau_at_edge: false
+    reached_of_v_ss: -3.69
+    z_min_m: 0.9
+    z_max_m: 0.94
+    path_m: 0.95
+  - tag: roll-5
+    kind: tilt
+    axis: roll
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -4.42
+    v_start_mps: 0.668
+    v_end_mps: 0.724
+    accel_start_mps2: 0.787
+    accel_end_mps2: 0.775
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 31.44
+      tau_s: 41.14
+      delay_s: 0.0
+      rms_mps: 0.0082
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.91
+    z_max_m: 0.94
+    path_m: 0.51
+  - tag: roll+5
+    kind: tilt
+    axis: roll
+    cmd_deg: 5.0
+    seconds: 0.95
+    tilt_true_deg: 5.56
+    v_start_mps: -0.09
+    v_end_mps: 0.396
+    accel_start_mps2: 0.91
+    accel_end_mps2: 0.525
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 19.589
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0961
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.91
+    z_max_m: 0.93
+    path_m: 0.54
+  - tag: roll+10
+    kind: tilt
+    axis: roll
+    cmd_deg: 10.0
+    seconds: 0.6
+    tilt_true_deg: 9.29
+    v_start_mps: 0.848
+    v_end_mps: 0.598
+    accel_start_mps2: 1.573
+    accel_end_mps2: 1.021
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 60.248
+      tau_s: 41.14
+      delay_s: 0.2
+      rms_mps: 0.0218
+      tau_at_edge: true
+    reached_of_v_ss: 0.01
+    z_min_m: 0.89
+    z_max_m: 0.93
+    path_m: 0.82
+- record: ep_014.csv
+  name: doublet_pitch
+  entry_speed_mps: 0.0
+  start_offset_m: 0.02
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.35
+  measured:
+  - tag: pitch+5
+    kind: tilt
+    axis: pitch
+    cmd_deg: 5.0
+    seconds: 0.95
+    tilt_true_deg: 4.95
+    v_start_mps: -0.012
+    v_end_mps: 0.577
+    accel_start_mps2: 0.843
+    accel_end_mps2: 0.691
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 33.444
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.0099
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.99
+    z_max_m: 1.01
+    path_m: 0.22
+  - tag: pitch-5
+    kind: tilt
+    axis: pitch
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -4.91
+    v_start_mps: 0.604
+    v_end_mps: 0.322
+    accel_start_mps2: 0.824
+    accel_end_mps2: 0.5
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 13.837
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.1062
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.98
+    z_max_m: 0.99
+    path_m: 0.55
+  - tag: pitch-5
+    kind: tilt
+    axis: pitch
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -4.77
+    v_start_mps: 0.239
+    v_end_mps: 0.79
+    accel_start_mps2: 0.815
+    accel_end_mps2: 0.837
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 14.268
+      tau_s: 16.62
+      delay_s: 0.0
+      rms_mps: 0.0032
+      tau_at_edge: false
+    reached_of_v_ss: 0.06
+    z_min_m: 0.98
+    z_max_m: 0.99
+    path_m: 0.19
+  - tag: pitch+5
+    kind: tilt
+    axis: pitch
+    cmd_deg: 5.0
+    seconds: 0.9
+    tilt_true_deg: 5.23
+    v_start_mps: -0.629
+    v_end_mps: 0.359
+    accel_start_mps2: 0.848
+    accel_end_mps2: 0.491
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 19.558
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0801
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.98
+    z_max_m: 1.0
+    path_m: 0.51
+  - tag: pitch+10
+    kind: tilt
+    axis: pitch
+    cmd_deg: 10.0
+    seconds: 0.9
+    tilt_true_deg: 9.9
+    v_start_mps: 0.023
+    v_end_mps: 1.047
+    accel_start_mps2: 1.58
+    accel_end_mps2: 1.254
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 12.502
+      tau_s: 7.52
+      delay_s: 0.25
+      rms_mps: 0.0218
+      tau_at_edge: false
+    reached_of_v_ss: 0.08
+    z_min_m: 0.96
+    z_max_m: 1.0
+    path_m: 0.42
+  - tag: pitch-10
+    kind: tilt
+    axis: pitch
+    cmd_deg: -10.0
+    seconds: 0.95
+    tilt_true_deg: -10.21
+    v_start_mps: 1.162
+    v_end_mps: 0.591
+    accel_start_mps2: 1.621
+    accel_end_mps2: 0.851
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 24.463
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.2356
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.95
+    z_max_m: 1.02
+    path_m: 1.11
+  - tag: pitch-10
+    kind: tilt
+    axis: pitch
+    cmd_deg: -10.0
+    seconds: 0.95
+    tilt_true_deg: -9.95
+    v_start_mps: 0.484
+    v_end_mps: 1.675
+    accel_start_mps2: 1.754
+    accel_end_mps2: 1.783
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 73.768
+      tau_s: 41.14
+      delay_s: 0.0
+      rms_mps: 0.0083
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.95
+    z_max_m: 1.0
+    path_m: 0.43
+  - tag: pitch+10
+    kind: tilt
+    axis: pitch
+    cmd_deg: 10.0
+    seconds: 0.95
+    tilt_true_deg: 10.28
+    v_start_mps: -1.352
+    v_end_mps: 0.79
+    accel_start_mps2: 1.733
+    accel_end_mps2: 1.187
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 40.285
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.1796
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.97
+    z_max_m: 0.99
+    path_m: 1.16
+  - tag: pitch+15
+    kind: tilt
+    axis: pitch
+    cmd_deg: 15.0
+    seconds: 0.95
+    tilt_true_deg: 14.87
+    v_start_mps: -0.023
+    v_end_mps: 1.758
+    accel_start_mps2: 2.561
+    accel_end_mps2: 1.956
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: 99.964
+      tau_s: 41.14
+      delay_s: 0.25
+      rms_mps: 0.0341
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.93
+    z_max_m: 0.99
+    path_m: 0.67
+  - tag: pitch-15
+    kind: tilt
+    axis: pitch
+    cmd_deg: -15.0
+    seconds: 0.95
+    tilt_true_deg: -15.69
+    v_start_mps: 1.855
+    v_end_mps: 0.89
+    accel_start_mps2: 2.493
+    accel_end_mps2: 1.261
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: 35.559
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.3671
+      tau_at_edge: true
+    reached_of_v_ss: 0.03
+    z_min_m: 0.93
+    z_max_m: 1.02
+    path_m: 1.79
+  - tag: pitch-15
+    kind: tilt
+    axis: pitch
+    cmd_deg: -15.0
+    seconds: 0.95
+    tilt_true_deg: -15.1
+    v_start_mps: 0.839
+    v_end_mps: 2.571
+    accel_start_mps2: 2.662
+    accel_end_mps2: 2.713
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: 57.765
+      tau_s: 20.84
+      delay_s: 0.0
+      rms_mps: 0.01
+      tau_at_edge: false
+    reached_of_v_ss: 0.04
+    z_min_m: 0.94
+    z_max_m: 0.98
+    path_m: 0.57
+  - tag: pitch+15
+    kind: tilt
+    axis: pitch
+    cmd_deg: 15.0
+    seconds: 0.95
+    tilt_true_deg: 15.56
+    v_start_mps: -1.968
+    v_end_mps: 1.09
+    accel_start_mps2: 2.527
+    accel_end_mps2: 1.494
+    g_tan_mps2: 2.628
+    fit:
+      v_ss_mps: 53.868
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.2956
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.93
+    z_max_m: 1.0
+    path_m: 1.75
+- record: ep_015.csv
+  name: doublet_roll
+  entry_speed_mps: 0.02
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.1
+  tof_min_m: 0.57
+  measured:
+  - tag: roll+5
+    kind: tilt
+    axis: roll
+    cmd_deg: 5.0
+    seconds: 0.9
+    tilt_true_deg: 5.16
+    v_start_mps: 0.098
+    v_end_mps: 0.603
+    accel_start_mps2: 0.892
+    accel_end_mps2: 0.703
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 34.431
+      tau_s: 41.14
+      delay_s: 0.2
+      rms_mps: 0.0157
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.96
+    z_max_m: 0.99
+    path_m: 0.34
+  - tag: roll-5
+    kind: tilt
+    axis: roll
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -4.28
+    v_start_mps: 0.741
+    v_end_mps: 0.218
+    accel_start_mps2: 0.728
+    accel_end_mps2: 0.33
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 6.922
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.1196
+      tau_at_edge: true
+    reached_of_v_ss: 0.03
+    z_min_m: 0.97
+    z_max_m: 0.98
+    path_m: 0.74
+  - tag: roll-5
+    kind: tilt
+    axis: roll
+    cmd_deg: -5.0
+    seconds: 0.95
+    tilt_true_deg: -4.62
+    v_start_mps: 0.473
+    v_end_mps: 0.746
+    accel_start_mps2: 0.794
+    accel_end_mps2: 0.785
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 32.256
+      tau_s: 41.14
+      delay_s: 0.0
+      rms_mps: 0.0055
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.96
+    z_max_m: 0.98
+    path_m: 0.18
+  - tag: roll+5
+    kind: tilt
+    axis: roll
+    cmd_deg: 5.0
+    seconds: 0.95
+    tilt_true_deg: 5.22
+    v_start_mps: -0.312
+    v_end_mps: 0.404
+    accel_start_mps2: 0.853
+    accel_end_mps2: 0.526
+    g_tan_mps2: 0.858
+    fit:
+      v_ss_mps: 21.43
+      tau_s: 41.14
+      delay_s: 0.3
+      rms_mps: 0.0761
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.96
+    z_max_m: 0.98
+    path_m: 0.31
+  - tag: roll+10
+    kind: tilt
+    axis: roll
+    cmd_deg: 10.0
+    seconds: 0.95
+    tilt_true_deg: 10.62
+    v_start_mps: 0.527
+    v_end_mps: 1.285
+    accel_start_mps2: 1.8
+    accel_end_mps2: 1.432
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: 68.237
+      tau_s: 41.14
+      delay_s: 0.2
+      rms_mps: 0.0321
+      tau_at_edge: true
+    reached_of_v_ss: 0.02
+    z_min_m: 0.94
+    z_max_m: 0.98
+    path_m: 1.09
+  - tag: roll-10
+    kind: tilt
+    axis: roll
+    cmd_deg: -10.0
+    seconds: 0.7
+    tilt_true_deg: -8.54
+    v_start_mps: 2.0
+    v_end_mps: 0.206
+    accel_start_mps2: 1.397
+    accel_end_mps2: 0.435
+    g_tan_mps2: 1.729
+    fit:
+      v_ss_mps: -0.128
+      tau_s: 0.2
+      delay_s: 0.0
+      rms_mps: 0.1735
+      tau_at_edge: false
+    reached_of_v_ss: -1.61
+    z_min_m: 0.94
+    z_max_m: 0.99
+    path_m: 1.52

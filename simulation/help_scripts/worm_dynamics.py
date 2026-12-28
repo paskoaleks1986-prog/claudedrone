@@ -41,7 +41,8 @@ def body_vel(rec: dict, i: int) -> tuple[float, float]:
     return vx * math.cos(yaw) + vy * math.sin(yaw), vx * math.sin(yaw) - vy * math.cos(yaw)
 
 
-def find_segments(rec: dict, segments: list[dict], tol: float = 1e-3) -> list[tuple[int, int] | None]:
+def find_segments(rec: dict, segments: list[dict], tol: float = 1e-3,
+                  assist: bool = False) -> list[tuple[int, int] | None]:
     """Индексы [i, j] каждого отрезка плана в записи. Ищется подряд: первая строка пилота, где
     команда наклона и рыскания совпала с отрезком; конец — где перестала совпадать или вышло
     время отрезка. Отрезки без отличий от соседа (висение подряд) делятся по длительности."""
@@ -53,21 +54,36 @@ def find_segments(rec: dict, segments: list[dict], tol: float = 1e-3) -> list[tu
     for sg in segments:
         want = (math.radians(sg["roll"]), math.radians(sg["pitch"]), float(sg["yaw_rate"]))
 
-        def match(k: int) -> bool:
-            return (rec["cmd_src"][k] == 1.0 and abs(rec["roll_cmd"][k] - want[0]) < tol
-                    and abs(rec["pitch_cmd"][k] - want[1]) < tol
-                    and abs(rec["yaw_rate_cmd"][k] - want[2]) < tol)
+        # с помощью замерам (assist) на отрезках без своего наклона в команде лежит добавка удержания —
+        # наклон там не сверяется; отрезок с выключенным контуром высоты узнаётся по ПОСТОЯННОЙ тяге
+        loose = assist and not sg["roll"] and not sg["pitch"]
+        frozen = not sg["hold"] or sg["thrust"] is not None
+
+        def match(k: int, sg=sg, want=want, loose=loose, frozen=frozen) -> bool:
+            if rec["cmd_src"][k] != 1.0 or abs(rec["yaw_rate_cmd"][k] - want[2]) >= tol:
+                return False
+            if not loose and (abs(rec["roll_cmd"][k] - want[0]) >= tol
+                              or abs(rec["pitch_cmd"][k] - want[1]) >= tol):
+                return False
+            if frozen:
+                if sg["thrust"] is not None:
+                    return abs(rec["thrust_cmd"][k] - float(sg["thrust"])) < 1e-4
+                k2 = k + 1 if k + 1 < n else k - 1
+                return abs(rec["thrust_cmd"][k] - rec["thrust_cmd"][k2]) < 1e-6
+            return True
 
         k = i
         while k < n and not match(k):
             k += 1
-        if k >= n or k - i > int(1.0 / dt):          # отрезок не начался (скрипт остановлен)
+        if k >= n or k - i > int((1.0 if not frozen else 8.0) / dt):   # отрезок не начался (скрипт остановлен)
             out.append(None)
             continue
         j, limit = k, k + int(round(sg["t"] / dt)) - 1
         while j + 1 < n and j < limit and match(j + 1):
             j += 1
         out.append((k, j))
+        if not frozen and j - k + 1 < int(round(sg["t"] / dt)) - 2:
+            j = k                                    # отрезок оборван следующим — искать сразу за началом
         i = j + 1
     return out
 
@@ -167,7 +183,8 @@ def yaw_run(rec: dict, i: int, j: int, rate_cmd: float) -> dict:
 
 def analyse(rec: dict, item: dict) -> list[dict]:
     rows = []
-    for sg, span in zip(item["segments"], find_segments(rec, item["segments"])):
+    for sg, span in zip(item["segments"],
+                        find_segments(rec, item["segments"], assist=item.get("assist", False))):
         if span is None or sg["tag"] in ("hover", "brake", ""):
             continue
         i, j = span
