@@ -134,8 +134,10 @@ def generate_launch_description():
         Node(package='drone_sim', executable='height_worm_node',
              name='height_worm_node', output='screen', condition=IfCondition(worm),
              parameters=[sim_time, {'seed': ParameterValue(tof_seed, value_type=int)}]),
+        # кольцо V5 (/krot/tof_ring*, шесть лучей через 60°) в профиле worm НЕ запускается: у модели
+        # worm восемь датчиков через 45°, каналы ch0…5 были бы подписаны чужими углами
         Node(package='drone_sim', executable='tof_ring_node',
-             name='tof_ring_node', output='screen',
+             name='tof_ring_node', output='screen', condition=UnlessCondition(worm),
              parameters=[sim_time,
                          {'noise_sigma_frac': ParameterValue(tof_noise, value_type=float),
                           'p_dropout': ParameterValue(tof_pdrop, value_type=float),

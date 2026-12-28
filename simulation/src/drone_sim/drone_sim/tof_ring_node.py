@@ -6,7 +6,7 @@ v5-krot Этап-1. Sim-сторона obs-фида: собирает 6 луче
 клипит на tof_clip_m. RL читает этот массив → строит obs[0:6] tof + obs[6:12] hit.
 
 ВХОД (gz, sensor QoS BEST_EFFORT):
-    /drone/vl53l0x/ch{0..5}   sensor_msgs/LaserScan (ranges[0])
+    /drone/vl53l0x/ch{0..N-1} sensor_msgs/LaserScan (ranges[0]); N = 6 (V5) или по раскладке worm (8)
 ВЫХОД (proposal-имя, согласовать с interface):
     /krot/tof_ring            std_msgs/Float32MultiArray, 6 float, МЕТРЫ, клип [tof_min, tof_clip]
                               no-hit (inf / > clip) → tof_clip (sentinel «чисто до предела»)
@@ -222,7 +222,7 @@ class TofRingNode(Node):
             UInt8MultiArray, self.get_parameter("stale_topic").value, 10)
         self.create_timer(1.0 / rate, self._publish)
         self.get_logger().info(
-            f"tof_ring_node: /drone/vl53l0x/ch0..5 → {out_topic} (clip {self.clip}m) "
+            f"tof_ring_node: /drone/vl53l0x/ch0..{self.n - 1} → {out_topic} (clip {self.clip}m) "
             f"+ {raw_topic} (физ. {self.range_max}m) @ {rate:.0f}Hz "
             f"(canon {g.sensor_angles_deg}"
             + (f"; NOISE per-measurement σfrac={self.noise.sigma_frac} "

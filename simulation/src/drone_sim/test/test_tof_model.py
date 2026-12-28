@@ -198,3 +198,12 @@ def test_generated_worm_model_has_eight_sensors_on_the_ring() -> None:
 def test_v5_ring_node_still_has_six_beams(make_node) -> None:
     n = _stub(make_node(TofRingNode))
     assert n.n == 6
+
+
+def test_v5_ring_node_is_not_started_in_worm_profile() -> None:
+    """У модели worm восемь датчиков: узел V5 подписал бы каналы ch0…5 углами через 60°."""
+    text = (SIM / "src" / "drone_sim" / "launch" / "krot_bridges.launch.py").read_text()
+    i = text.index("name='tof_ring_node'")
+    assert "condition=UnlessCondition(worm)" in text[i:i + 80]
+    j = text.index("name='tof_worm_node'")
+    assert "condition=IfCondition(worm)" in text[j:j + 80]
