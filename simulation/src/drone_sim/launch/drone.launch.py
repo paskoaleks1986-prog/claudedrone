@@ -236,6 +236,16 @@ def generate_launch_description():
                 '@sensor_msgs/msg/LaserScan'
                 '[gz.msgs.LaserScan',
 
+                # каналы 6 и 7 — кольцо worm из восьми датчиков (tof_model.yaml); у модели V5
+                # их нет, мост просто не получает сообщений
+                '/drone/vl53l0x/ch6'
+                '@sensor_msgs/msg/LaserScan'
+                '[gz.msgs.LaserScan',
+
+                '/drone/vl53l0x/ch7'
+                '@sensor_msgs/msg/LaserScan'
+                '[gz.msgs.LaserScan',
+
                 # Joint state — для bridge ObsBuilder (servo_angle = sg90_joint pos / π).
                 # gz публикует gz.msgs.Model, мы маппим в sensor_msgs/JointState.
                 # Topic в ROS2 = f'/world/{world_name}/model/iris_claudedrone/joint_state',

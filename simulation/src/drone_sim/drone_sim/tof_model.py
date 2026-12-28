@@ -28,6 +28,7 @@ class TofModel:
     bias_max_m: float
     p_dropout: float
     src: str = ""
+    angles_deg: tuple[float, ...] = ()   # оси датчиков кольца worm; пусто — раскладка drone_geometry.yaml
 
     @classmethod
     def load(cls, path: str | Path | None = None) -> "TofModel":
@@ -39,7 +40,10 @@ class TofModel:
         m = cls(rate_hz=float(t["rate_hz"]), fov_deg=float(t["fov_deg"]), rays=int(t["rays"]),
                 range_min_m=float(t["range_min_m"]), range_max_m=float(t["range_max_m"]),
                 sigma_frac=float(n["sigma_frac"]), sigma_floor_m=float(n["sigma_floor_m"]),
-                bias_max_m=float(n["bias_max_m"]), p_dropout=float(n["p_dropout"]), src=str(p))
+                bias_max_m=float(n["bias_max_m"]), p_dropout=float(n["p_dropout"]), src=str(p),
+                angles_deg=tuple(float(a) for a in t.get("angles_deg", ())))
+        if m.angles_deg and len(m.angles_deg) != int(t["count"]):
+            raise ValueError(f"{p}: count={t['count']}, а углов в angles_deg {len(m.angles_deg)}")
         if m.rays < 1 or m.rays % 2 == 0:
             raise ValueError(f"{p}: rays={m.rays} — нужно нечётное ≥1 (центральный луч = ось датчика)")
         return m

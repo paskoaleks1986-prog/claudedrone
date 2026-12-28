@@ -437,7 +437,7 @@ def test_floor_guard_zeroes_tilt_near_floor_at_any_thrust() -> None:
 def test_record_row_carries_floor_guard_mark() -> None:
     args = ((1.0, 2.0, 0.21, 0.5, 0.0, 0.0), (0.0, 0.0, 0.0), [1.2] * 6, 0.01, 0.22,
             (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 9.8))
-    assert rn.FIELDS[-1] == "floor_guard"
+    assert rn.FIELDS[-2:] == ["floor_guard", "yaw_ap"]
     on = dict(zip(rn.FIELDS, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.25, 1.0, 1.0), *args)))
     old = dict(zip(rn.FIELDS, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.25, 1.0), *args)))   # узел без отметки
     assert float(on["floor_guard"]) == 1.0 and float(old["floor_guard"]) == 0.0
@@ -511,6 +511,22 @@ def test_reset_info_carries_retries_and_estimate_to_meta():
     assert d["estimate_at_ready"].startswith("гироскоп +0.000")
 
 
+# ── запись worm_record_v1: число лучей из раскладки, курс автопилота ──
+def test_record_v1_columns_follow_beam_count_and_carry_autopilot_yaw() -> None:
+    f8 = rn.fields(8)
+    assert rn.FORMAT == "worm_record_v1"
+    assert [c for c in f8 if c.startswith("tof") and c[3:].isdigit()] == [f"tof{i}" for i in range(8)]
+    assert f8[-1] == "yaw_ap" and "tof_age" in f8 and len(set(f8)) == len(f8)
+    assert rn.fields(6)[:15] == rn.BASE_FIELDS                 # шесть лучей — те же первые колонки, что в v0
+    row = rn.make_row(0.05, (0.0, 0.0, 0.0, 0.3, 1.0), (1.0, 2.0, 1.0, 0.5, 0.0, 0.0), (0.0, 0.0, 0.0),
+                      [0.1 * i for i in range(8)], 0.02, 1.0, (0.0,) * 8, n_tof=8, yaw_ap=0.7)
+    d = dict(zip(f8, row))
+    assert len(row) == len(f8) and float(d["tof7"]) == pytest.approx(0.7) and float(d["yaw_ap"]) == 0.7
+    assert float(d["yaw"]) == 0.5 and float(d["tof_age"]) == pytest.approx(0.02)
+    short = dict(zip(f8, rn.make_row(0.05, None, None, (0.0, 0.0, 0.0), [1.0] * 3, 0.0, 0.2, None, n_tof=8)))
+    assert math.isnan(float(short["tof5"])) and math.isnan(float(short["yaw_ap"]))   # нет данных — nan
+
+
 def test_reset_retry_counter_counts_retries_not_the_final_failure():
     """Три повтора — это три сообщения в /worm/reset_retry; четвёртая неудача — отказ, не повтор."""
     from drone_sim.worm_reset_node import next_retry
@@ -519,3 +535,16 @@ def test_reset_retry_counter_counts_retries_not_the_final_failure():
         done, sent = nxt, sent + 1
     assert (done, sent) == (3, 3)
     assert next_retry(0, 0) is None                       # повторы выключены — сразу отказ
+
+
+def test_reset_node_shifts_phase_timer_on_sim_clock_jump():
+    """Запрос сброса сразу после старта узла: часы 0 → 31 с. Отсчёт фазы не должен дать тайм-аут."""
+    from drone_sim.worm_reset_node import clock_jump
+    assert clock_jump(None, 0.0) == 0.0                       # первый шаг — сравнивать не с чем
+    assert clock_jump(5.0, 5.1) == 0.0 and clock_jump(5.0, 5.9) == 0.0   # обычный ход, даже с задержкой
+    assert clock_jump(0.0, 31.4) == pytest.approx(31.4)       # старт: время симуляции пришло
+    assert clock_jump(40.0, 2.0) == pytest.approx(-38.0)      # стенд перезапущен: время назад
+    t_phase, prev = 0.0, 0.0                                  # фаза началась «в нуле»
+    now = 31.4
+    t_phase += clock_jump(prev, now)
+    assert now - t_phase == pytest.approx(0.0)                # 10 с тайм-аута отсчитываются заново
