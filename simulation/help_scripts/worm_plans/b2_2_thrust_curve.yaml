@@ -1,0 +1,199 @@
+# План замеров B2-2: кривая «команда тяги → ускорение» импульсами 0.20…0.60 (ревью DESKTOP-1 #251 п.3)
+# и наклон 5° / 10° у стоящего на полу дрона при тяге ниже отрыва (вопрос rl-lab, тема 46).
+# Низкие импульсы — с 2.2 м (дрон проваливается), высокие — с 1.0 м (подскакивает до ~3 м).
+episodes:
+- name: curve_low
+  spawn: &id001
+  - 4.0
+  - 0.0
+  - 0.0
+  hold_alt: 2.2
+  tof_guard_m: 0.4
+  assist: true
+  segments:
+  - t: 7.0
+    tag: hover
+  - t: 0.5
+    thrust: 0.3
+    hold: false
+    tag: th0.30
+  - t: 4.0
+    tag: hover
+  - t: 0.4
+    thrust: 0.2
+    hold: false
+    tag: th0.20
+  - t: 5.0
+    tag: hover
+- name: curve_high
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.4
+  assist: true
+  segments:
+  - t: 3.0
+    tag: hover
+  - t: 0.5
+    thrust: 0.4
+    hold: false
+    tag: th0.40
+  - t: 4.0
+    tag: hover
+  - t: 0.5
+    thrust: 0.5
+    hold: false
+    tag: th0.50
+  - t: 5.0
+    tag: hover
+  - t: 0.4
+    thrust: 0.6
+    hold: false
+    tag: th0.60
+  - t: 6.0
+    tag: hover
+- name: curve_low
+  spawn: *id001
+  hold_alt: 2.2
+  tof_guard_m: 0.4
+  assist: true
+  segments:
+  - t: 7.0
+    tag: hover
+  - t: 0.5
+    thrust: 0.3
+    hold: false
+    tag: th0.30
+  - t: 4.0
+    tag: hover
+  - t: 0.4
+    thrust: 0.2
+    hold: false
+    tag: th0.20
+  - t: 5.0
+    tag: hover
+- name: curve_high
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.4
+  assist: true
+  segments:
+  - t: 3.0
+    tag: hover
+  - t: 0.5
+    thrust: 0.4
+    hold: false
+    tag: th0.40
+  - t: 4.0
+    tag: hover
+  - t: 0.5
+    thrust: 0.5
+    hold: false
+    tag: th0.50
+  - t: 5.0
+    tag: hover
+  - t: 0.4
+    thrust: 0.6
+    hold: false
+    tag: th0.60
+  - t: 6.0
+    tag: hover
+- name: curve_low
+  spawn: *id001
+  hold_alt: 2.2
+  tof_guard_m: 0.4
+  assist: true
+  segments:
+  - t: 7.0
+    tag: hover
+  - t: 0.5
+    thrust: 0.3
+    hold: false
+    tag: th0.30
+  - t: 4.0
+    tag: hover
+  - t: 0.4
+    thrust: 0.2
+    hold: false
+    tag: th0.20
+  - t: 5.0
+    tag: hover
+- name: curve_high
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.4
+  assist: true
+  segments:
+  - t: 3.0
+    tag: hover
+  - t: 0.5
+    thrust: 0.4
+    hold: false
+    tag: th0.40
+  - t: 4.0
+    tag: hover
+  - t: 0.5
+    thrust: 0.5
+    hold: false
+    tag: th0.50
+  - t: 5.0
+    tag: hover
+  - t: 0.4
+    thrust: 0.6
+    hold: false
+    tag: th0.60
+  - t: 6.0
+    tag: hover
+- name: ground_tilt
+  spawn: *id001
+  from_ground: true
+  hold_alt: 1.0
+  segments:
+  - t: 2.0
+    thrust: 0.15
+    hold: false
+    tag: idle
+  - t: 3.0
+    thrust: 0.15
+    pitch: 5
+    hold: false
+    tag: gpitch5
+  - t: 1.0
+    thrust: 0.15
+    hold: false
+    tag: idle
+  - t: 3.0
+    thrust: 0.25
+    roll: 10
+    hold: false
+    tag: groll10
+  - t: 2.0
+    thrust: 0.0
+    hold: false
+    tag: idle
+- name: ground_tilt
+  spawn: *id001
+  from_ground: true
+  hold_alt: 1.0
+  segments:
+  - t: 2.0
+    thrust: 0.15
+    hold: false
+    tag: idle
+  - t: 3.0
+    thrust: 0.15
+    pitch: 5
+    hold: false
+    tag: gpitch5
+  - t: 1.0
+    thrust: 0.15
+    hold: false
+    tag: idle
+  - t: 3.0
+    thrust: 0.25
+    roll: 10
+    hold: false
+    tag: groll10
+  - t: 2.0
+    thrust: 0.0
+    hold: false
+    tag: idle
