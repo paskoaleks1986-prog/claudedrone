@@ -31,8 +31,8 @@ import os
 import glob
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.conditions import IfCondition, UnlessCondition
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from ament_index_python.packages import get_package_share_directory
@@ -100,7 +100,10 @@ def generate_launch_description():
         'worm', default_value='false',
         description='true=профиль claude-drone-worm: второй экземпляр tof_ring_node публикует '
                     '/worm/tof — конус лучей (минимум по лучам), шум и частота из '
-                    'config/tof_model.yaml. Узлы /krot/* работают как прежде (центральный луч).')
+                    'config/tof_model.yaml; запускаются worm_cmd_node, worm_reset_node, '
+                    'worm_recorder_node; узлы команд СКОРОСТИ V5 (vel_setpoint_mux, '
+                    'yaw_slave_node, reset_node, flight_recorder, wall_gt_node) НЕ запускаются. '
+                    'false (по умолчанию) — профиль V5 без изменений.')
     worm = LaunchConfiguration('worm')
     sim_time = {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                                value_type=bool)}
@@ -137,18 +140,37 @@ def generate_launch_description():
                          {'noise_sigma_frac': ParameterValue(tof_noise, value_type=float),
                           'p_dropout': ParameterValue(tof_pdrop, value_type=float),
                           'seed': ParameterValue(tof_seed, value_type=int)}]),
+        # ── профиль worm (B2-1): единственный путь команд — worm_cmd_node (наклон и тяга);
+        #    узлы скорости V5, их сброс и рекордер в этом профиле НЕ запускаются ──
+        Node(package='drone_sim', executable='worm_cmd_node',
+             name='worm_cmd_node', output='screen', condition=IfCondition(worm),
+             parameters=[sim_time]),
+        Node(package='drone_sim', executable='worm_reset_node',
+             name='worm_reset_node', output='screen', condition=IfCondition(worm),
+             respawn=True, respawn_delay=2.0,
+             parameters=[sim_time,
+                         {'world': os.environ.get('DEFAULT_WORLD', ''),
+                          'hold_alt_m': ParameterValue(hold_alt, value_type=float)}]),
+        Node(package='drone_sim', executable='worm_recorder_node',
+             name='worm_recorder_node', output='screen',
+             condition=IfCondition(PythonExpression(
+                 ["'", worm, "' == 'true' and '", record, "' == 'true'"])),
+             parameters=[sim_time,
+                         {'world': os.environ.get('DEFAULT_WORLD', ''),
+                          'session': os.environ.get('SIM_SESSION', 'sim'),
+                          'run_id': ParameterValue(run_id, value_type=str)}]),
         Node(package='drone_sim', executable='wall_gt_node',
-             name='wall_gt_node', output='screen',
+             name='wall_gt_node', output='screen', condition=UnlessCondition(worm),
              parameters=[sim_time,
                          {'arena': arena,
                           'pose_source': ParameterValue(gt_source, value_type=str),
                           'world': world}]),
         Node(package='drone_sim', executable='yaw_slave_node',
-             name='yaw_slave_node', output='screen',
+             name='yaw_slave_node', output='screen', condition=UnlessCondition(worm),
              parameters=[sim_time,
                          {'follow_dir': ParameterValue(follow_dir, value_type=int)}]),
         Node(package='drone_sim', executable='vel_setpoint_mux',
-             name='vel_setpoint_mux', output='screen',
+             name='vel_setpoint_mux', output='screen', condition=UnlessCondition(worm),
              parameters=[sim_time,
                          {'hold_alt': ParameterValue(hold_alt, value_type=float),
                           'latch_alt_from_odom': ParameterValue(latch_alt, value_type=bool)}]),
@@ -164,6 +186,7 @@ def generate_launch_description():
         # (живой-но-глухой случай закрыт discovery на loopback + gz CLI killpg)
         Node(package='drone_sim', executable='reset_node',
              name='reset_node', output='screen', respawn=True, respawn_delay=2.0,
+             condition=UnlessCondition(worm),
              parameters=[sim_time,
                          {'world': os.environ.get('DEFAULT_WORLD', ''),
                           'hold_alt_m': ParameterValue(hold_alt, value_type=float)}]),
@@ -172,7 +195,8 @@ def generate_launch_description():
         # штамп на приёме). Границы эпизодов = /krot/episode_reset.
         Node(package='drone_sim', executable='flight_recorder',
              name='flight_recorder', output='screen',
-             condition=IfCondition(record),
+             condition=IfCondition(PythonExpression(
+                 ["'", worm, "' != 'true' and '", record, "' == 'true'"])),
              parameters=[sim_time,
                          {'world': os.environ.get('DEFAULT_WORLD', ''),
                           'run_id': ParameterValue(run_id, value_type=str),

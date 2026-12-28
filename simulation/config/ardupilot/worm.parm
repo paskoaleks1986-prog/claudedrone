@@ -24,3 +24,11 @@ EK3_SRC1_YAW 1
 # SET_ATTITUDE_TARGET thrust field is THRUST 0..1, not climb rate
 # (bit 3, ArduCopter/mode.h:1205). Goal R2: policy commands thrust.
 GUID_OPTIONS 8
+
+# Compass declination by hand. Without GPS the autopilot has no location,
+# so COMPASS_AUTODEC cannot look the declination up and yaw is off by it
+# (measured 12.4 deg, stand passport 2026-12-02). SITL home is Canberra;
+# SITL builds the magnetic field with the declination of that place.
+# Value in radians. Re-measured by stand passport (docs/worm).
+COMPASS_AUTODEC 0
+COMPASS_DEC 0.2164

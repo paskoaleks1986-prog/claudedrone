@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""worm_recorder_node — запись эпизодов стенда в профиле worm, формат worm_record_v0 (WORM1 B2-1 п.3).
+
+Запись нужна для паритета быстрой среды со стендом (цель R6) и для экзамена политики.
+Формат читает worm-env: worm_env/parity.py::load_record — CSV с заголовком, шаг = control_dt.
+
+Обязательные колонки worm_record_v0:
+    t                                         с sim от начала эпизода (сигнал «готов»)
+    roll_cmd, pitch_cmd, yaw_rate_cmd, thrust_cmd   что ушло автопилоту (/worm/cmd_applied)
+    x, y, z, yaw                              ИСТИННАЯ поза Gazebo (м, рад)
+    tof0 … tof5                               /worm/tof (м)
+Дополнительные (читатель v0 их пропускает):
+    cmd_src                                   1 пилот, 2 служебный (взлёт/удержание), 3 таймаут
+    roll_gt, pitch_gt, vx_gt, vy_gt, vz_gt    истина Gazebo: наклон; скорость в мире (разность поз)
+    height                                    /worm/height (нижний дальномер), м
+    roll_imu, pitch_imu                       наклон по оценке автопилота (/mavros/imu/data)
+    gyro_x, gyro_y, gyro_z                    угловые скорости IMU, рад/с, кадр тела FLU
+    acc_x, acc_y, acc_z                       ускорения IMU, м/с², кадр тела FLU
+    tof_age                                   возраст замера /worm/tof на момент строки, с
+
+ИСТИННАЯ ПОЗА ИДЁТ ТОЛЬКО В ФАЙЛ. Узел читает её напрямую из gz-transport и ни в один топик
+ROS не публикует (цель R3: пилоту истина недоступна).
+
+Границы эпизода: начало — /worm/episode_ready true; конец — следующий /worm/episode_reset,
+/worm/record_stop или остановка узла. На эпизод два файла в out_dir/run_id/:
+    ep_NNN.csv, ep_NNN.meta.json (мир, поза спавна, время старта стенда и время дампа
+    параметров автопилота — для строгой проверки R1 на экзамене, версия кода).
+"""
+from __future__ import annotations
+
+import csv
+import json
+import math
+import os
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import rclpy
+from rclpy.executors import ExternalShutdownException
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+
+from geometry_msgs.msg import Pose2D
+from sensor_msgs.msg import Imu, LaserScan, Range
+from std_msgs.msg import Bool, Empty, Float32MultiArray
+
+FORMAT = "worm_record_v0"
+BASE_FIELDS = ["t", "roll_cmd", "pitch_cmd", "yaw_rate_cmd", "thrust_cmd",
+               "x", "y", "z", "yaw", "tof0", "tof1", "tof2", "tof3", "tof4", "tof5"]
+EXTRA_FIELDS = ["cmd_src", "roll_gt", "pitch_gt", "vx_gt", "vy_gt", "vz_gt", "height",
+                "roll_imu", "pitch_imu", "gyro_x", "gyro_y", "gyro_z",
+                "acc_x", "acc_y", "acc_z", "tof_age"]
+FIELDS = BASE_FIELDS + EXTRA_FIELDS
+
+
+def euler_from_quat(w: float, x: float, y: float, z: float) -> tuple[float, float, float]:
+    roll = math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
+    pitch = math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))
+    yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+    return roll, pitch, yaw
+
+
+def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu) -> list[str]:
+    """Одна строка записи. cmd = (roll, pitch, yaw_rate, thrust, src); truth = (x, y, z, yaw,
+    roll, pitch); vel = (vx, vy, vz); tof — 6 дальностей; imu = (roll, pitch, gx, gy, gz,
+    ax, ay, az). Нет данных → nan."""
+    nan = float("nan")
+    cmd = cmd or (nan, nan, nan, nan, nan)
+    truth = truth or (nan,) * 6
+    tof = list(tof) if tof else [nan] * 6
+    imu = imu or (nan,) * 8
+    vals = [t, *cmd[:4], *truth[:4], *tof[:6], cmd[4], truth[4], truth[5], *vel, height,
+            *imu, tof_age]
+    return [f"{v:.6f}" for v in vals]
+
+
+def stand_meta(log_dir: Path, session: str = "sim") -> dict:
+    """Время старта стенда и время дампа параметров автопилота (для строгой проверки R1)."""
+    def read(name: str) -> dict | None:
+        try:
+            return json.loads((log_dir / name).read_text())
+        except (OSError, ValueError):
+            return None
+
+    start = read(f"{session}-stand-start.json")
+    # профиль worm снимает свой дамп в отдельный файл (.worm) — общий может быть от старого
+    # запуска с GPS; берём дамп того профиля, в котором поднят стенд
+    worm = bool(start) and start.get("profile") == "worm"
+    dump = read(f"{session}-ap-params.worm.meta.json") if worm else None
+    return {"stand_start": start,
+            "ap_params_dump": dump or read(f"{session}-ap-params.meta.json")}
+
+
+class WormRecorder(Node):
+    def __init__(self) -> None:
+        super().__init__("worm_recorder_node")
+        p = self.declare_parameter
+        self.dt = float(p("control_dt", 0.05).value)
+        self.world = str(p("world", os.environ.get("DEFAULT_WORLD", "")).value)
+        self.model = str(p("gz_model_name", "iris_claudedrone").value)
+        root = str(p("out_dir", "").value) or os.path.join(
+            os.environ.get("DRONE_MEDIA_ROOT", "/data/drone_media"), "sim", "worm_records")
+        run_id = str(p("run_id", "").value) or time.strftime("%Y%m%d-%H%M%S")
+        self.dir = Path(root) / run_id
+        self.log_dir = Path(str(p("log_dir", os.environ.get("LOG_DIR", "/tmp/sim-logs")).value))
+        self.session = str(p("session", "sim").value)
+
+        self._lock = threading.Lock()
+        self._truth: tuple | None = None          # x, y, z, yaw, roll, pitch
+        self._truth_t: float | None = None
+        self._vel = (float("nan"),) * 3
+        self._cmd: tuple | None = None
+        self._tof: list[float] | None = None
+        self._tof_t: float | None = None
+        self._height = float("nan")
+        self._imu: tuple | None = None
+        self._spawn: Pose2D | None = None
+        self._f = None
+        self._w = None
+        self._t0 = 0.0
+        self._n = 0
+        self._ep = 0
+
+        gz_topic = f"/world/{self.world}/dynamic_pose/info"
+        from gz.msgs10.pose_v_pb2 import Pose_V
+        from gz.transport13 import Node as GzNode
+        self._gz = GzNode()
+        if not self._gz.subscribe(Pose_V, gz_topic, self._gz_cb):
+            raise SystemExit(f"worm_recorder_node: gz subscribe {gz_topic} не удался")
+
+        self.create_subscription(Float32MultiArray, "/worm/cmd_applied", self._cmd_cb, 10)
+        self.create_subscription(LaserScan, "/worm/tof", self._tof_cb, 10)
+        self.create_subscription(Range, "/worm/height", self._height_cb, 10)
+        self.create_subscription(Imu, "/mavros/imu/data", self._imu_cb, qos_profile_sensor_data)
+        self.create_subscription(Bool, "/worm/episode_ready", self._ready_cb, 10)
+        self.create_subscription(Pose2D, "/worm/episode_reset", self._reset_cb, 10)
+        self.create_subscription(Empty, "/worm/record_stop", lambda _m: self._close("stop"), 10)
+        self.create_timer(self.dt, self._tick)
+        self.get_logger().info(
+            f"worm_recorder_node: {FORMAT}, шаг {self.dt} с sim → {self.dir}; истина Gazebo "
+            f"{gz_topic} (только в файл)")
+
+    def _now(self) -> float:
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    # ── входы ──
+    def _gz_cb(self, msg) -> None:
+        for pose in msg.pose:
+            if pose.name != self.model:
+                continue
+            q = pose.orientation
+            roll, pitch, yaw = euler_from_quat(q.w, q.x, q.y, q.z)
+            st = msg.header.stamp
+            t = st.sec + st.nsec * 1e-9
+            new = (pose.position.x, pose.position.y, pose.position.z, yaw, roll, pitch)
+            with self._lock:
+                if self._truth is not None and self._truth_t is not None and t > self._truth_t:
+                    d = t - self._truth_t
+                    a = 1.0 - math.exp(-d / 0.05)          # сглаживание разностной скорости
+                    raw = tuple((new[i] - self._truth[i]) / d for i in range(3))
+                    old = tuple(0.0 if math.isnan(v) else v for v in self._vel)
+                    self._vel = tuple(old[i] + a * (raw[i] - old[i]) for i in range(3))
+                self._truth, self._truth_t = new, t
+            return
+
+    def _cmd_cb(self, m: Float32MultiArray) -> None:
+        if len(m.data) >= 5:
+            self._cmd = tuple(float(v) for v in m.data[:5])
+
+    def _tof_cb(self, m: LaserScan) -> None:
+        self._tof = [float(v) for v in m.ranges[:6]]
+        self._tof_t = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+
+    def _height_cb(self, m: Range) -> None:
+        self._height = float(m.range)
+
+    def _imu_cb(self, m: Imu) -> None:
+        q, g, a = m.orientation, m.angular_velocity, m.linear_acceleration
+        roll, pitch, _ = euler_from_quat(q.w, q.x, q.y, q.z)
+        self._imu = (roll, pitch, g.x, g.y, g.z, a.x, a.y, a.z)
+
+    def _reset_cb(self, m: Pose2D) -> None:
+        self._close("reset")
+        self._spawn = m
+
+    def _ready_cb(self, m: Bool) -> None:
+        if m.data:
+            self._open()
+
+    # ── файл ──
+    def _open(self) -> None:
+        self._close("reopen")
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._ep += 1
+        base = self.dir / f"ep_{self._ep:03d}"
+        self._f = base.with_suffix(".csv").open("w", newline="")
+        self._w = csv.writer(self._f)
+        self._w.writerow(FIELDS)
+        self._t0, self._n = self._now(), 0
+        self._meta_path = base.with_suffix(".meta.json")
+        sp = self._spawn
+        self._meta = {
+            "format": FORMAT, "fields": FIELDS, "control_dt": self.dt, "world": self.world,
+            "episode": self._ep, "sim_t0": self._t0, "wall_start": time.strftime("%F %T"),
+            "spawn": None if sp is None else {"x": sp.x, "y": sp.y, "yaw": sp.theta},
+            "code_sha": _git_sha(), **stand_meta(self.log_dir, self.session)}
+        self._meta_path.write_text(json.dumps(self._meta, ensure_ascii=False, indent=2) + "\n")
+        self.get_logger().info(f"запись эпизода {self._ep} → {base}.csv")
+
+    def _close(self, why: str) -> None:
+        if self._f is None:
+            return
+        self._f.close()
+        self._f = self._w = None
+        self._meta.update({"rows": self._n, "duration_s": self._n * self.dt, "closed_by": why})
+        self._meta_path.write_text(json.dumps(self._meta, ensure_ascii=False, indent=2) + "\n")
+        self.get_logger().info(f"эпизод {self._ep} закрыт ({why}): {self._n} строк")
+
+    def _tick(self) -> None:
+        if self._w is None:
+            return
+        now = self._now()
+        with self._lock:
+            truth, vel = self._truth, self._vel
+        age = float("nan") if self._tof_t is None else now - self._tof_t
+        self._w.writerow(make_row(now - self._t0, self._cmd, truth, vel, self._tof, age,
+                                  self._height, self._imu))
+        self._n += 1
+
+
+def _git_sha() -> str:
+    try:
+        here = Path(__file__).resolve().parent
+        return subprocess.run(["git", "-C", str(here), "rev-parse", "--short", "HEAD"],
+                              capture_output=True, text=True, timeout=5).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def main() -> None:
+    rclpy.init()
+    node = WormRecorder()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        node._close("shutdown")
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

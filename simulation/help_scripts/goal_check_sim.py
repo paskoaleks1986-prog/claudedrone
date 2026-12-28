@@ -3,6 +3,12 @@
 
     goal_check_sim.py R1 [--dump <файл .parm>]     # профиль без GPS
     goal_check_sim.py R2 [--dump <файл .parm>]     # тяга = тяга (часть simulation в R2)
+    goal_check_sim.py R1 --exam <ep_NNN.meta.json>  # строгий режим для экзамена в Gazebo
+
+Строгий режим (--exam, WORM1 B2-1 п.4): запись экзамена (worm_recorder_node) несёт время
+старта стенда и время дампа параметров. Проверка требует: стенд запущен в профиле worm; дамп
+снят ПОСЛЕ старта этого стенда (то есть в этом запуске); дамп на диске — тот же, что в записи.
+Иначе FAIL: параметры могли быть от другого запуска.
 
 Проверка читает ДАМП ДЕЙСТВУЮЩИХ параметров автопилота, снятый при последнем запуске стенда
 В ПРОФИЛЕ БЕЗ GPS (launch.sh --worm → <session>-ap-params.worm.parm; help_scripts/
@@ -57,6 +63,28 @@ def check_r2(params: dict[str, float]) -> list[str]:
     return []
 
 
+def check_exam(record_meta: dict, dump_meta: dict) -> list[str]:
+    """Нарушения строгой привязки R1 к запуску стенда. Пусто = дамп снят в запуске записи."""
+    st, dm = record_meta.get("stand_start"), record_meta.get("ap_params_dump")
+    if not st or "started_epoch" not in st:
+        return ["в записи нет времени старта стенда (stand_start) — запись сделана не "
+                "worm_recorder_node или стенд поднят старым launch.sh"]
+    if not dm or "taken_epoch" not in dm:
+        return ["в записи нет времени дампа параметров (ap_params_dump)"]
+    bad = []
+    if st.get("profile") != "worm":
+        bad.append(f"стенд записи запущен в профиле «{st.get('profile')}», нужен worm")
+    if dm.get("profile") != "worm":
+        bad.append(f"дамп в записи снят в профиле «{dm.get('profile')}», нужен worm")
+    if dm["taken_epoch"] < st["started_epoch"]:
+        bad.append(f"дамп снят ({dm.get('taken')}) РАНЬШЕ старта стенда ({st.get('started')}) — "
+                   "это параметры другого запуска")
+    if dump_meta.get("taken_epoch") != dm["taken_epoch"]:
+        bad.append(f"дамп на диске снят {dump_meta.get('taken')}, а в записи — {dm.get('taken')}: "
+                   "после записи стенд перезапускали, проверять нужно дамп запуска записи")
+    return bad
+
+
 def main(argv: list[str]) -> int:
     if not argv or argv[0] not in ("R1", "R2"):
         print(__doc__)
@@ -64,6 +92,12 @@ def main(argv: list[str]) -> int:
     req = argv[0]
     log_dir = Path(os.environ.get("LOG_DIR", DEFAULT_LOG_DIR))
     session = os.environ.get("SIM_SESSION", "sim")
+    if "--exam" in argv:                    # сессия стенда — из самой записи экзамена
+        try:
+            st = json.loads(Path(argv[argv.index("--exam") + 1]).read_text()).get("stand_start")
+            session = (st or {}).get("session") or session
+        except (OSError, ValueError, IndexError):
+            pass
     dump = Path(argv[argv.index("--dump") + 1]) if "--dump" in argv else \
         log_dir / f"{session}-ap-params.worm.parm"
     if not dump.is_file():
@@ -74,6 +108,12 @@ def main(argv: list[str]) -> int:
     meta_path = dump.with_name(dump.name.replace(".parm", ".meta.json"))
     taken = json.loads(meta_path.read_text()).get("taken", "?") if meta_path.is_file() else "?"
     bad = check_r1(params) if req == "R1" else check_r2(params)
+    if "--exam" in argv:
+        rec = Path(argv[argv.index("--exam") + 1])
+        if not rec.is_file() or not meta_path.is_file():
+            print(f"{req} FAIL: нет файла записи экзамена {rec} или описания дампа {meta_path}")
+            return 1
+        bad = check_exam(json.loads(rec.read_text()), json.loads(meta_path.read_text())) + bad
     if bad:
         print(f"{req} FAIL: {bad[0]}")
         for line in bad[1:]:
