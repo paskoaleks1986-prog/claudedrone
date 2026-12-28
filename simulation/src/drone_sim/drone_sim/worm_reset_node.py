@@ -191,6 +191,8 @@ class WormResetNode(Node):
         self.ready_pub = self.create_publisher(Bool, "/worm/episode_ready", 10)
         self.gate_pub = self.create_publisher(Bool, "/worm/cmd_gate", 10)
         self.phase_pub = self.create_publisher(String, "/worm/reset_phase", 20)
+        # как начат эпизод — рекордеру в meta.json: "reset_hold=truth|none;start=air|ground"
+        self.info_pub = self.create_publisher(String, "/worm/reset_info", 10)
         self.reject_pub = self.create_publisher(String, "/worm/arm_reject", 20)
         self.sys_pub = self.create_publisher(Float32MultiArray, "/worm/cmd_attitude_sys", 10)
         # помощь ЗАМЕРАМ (B2-2): добавка наклона удержания точки по истине — скрипту замеров, пока
@@ -275,6 +277,8 @@ class WormResetNode(Node):
     def _reset_cb(self, m: Pose2D, takeoff: bool = True) -> None:
         self.takeoff = takeoff
         self.target = m
+        hold = "truth" if (self.place_hold and takeoff) else "none"
+        self.info_pub.publish(String(data=f"reset_hold={hold};start={'air' if takeoff else 'ground'}"))
         self.gate_pub.publish(Bool(data=False))
         self.hh = None
         self.ph = None

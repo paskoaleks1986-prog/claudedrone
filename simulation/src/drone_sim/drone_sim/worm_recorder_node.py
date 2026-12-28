@@ -44,7 +44,7 @@ from rclpy.qos import qos_profile_sensor_data
 
 from geometry_msgs.msg import Pose2D
 from sensor_msgs.msg import Imu, LaserScan, Range
-from std_msgs.msg import Bool, Empty, Float32MultiArray
+from std_msgs.msg import Bool, Empty, Float32MultiArray, String
 
 FORMAT = "worm_record_v0"
 BASE_FIELDS = ["t", "roll_cmd", "pitch_cmd", "yaw_rate_cmd", "thrust_cmd",
@@ -60,6 +60,16 @@ def euler_from_quat(w: float, x: float, y: float, z: float) -> tuple[float, floa
     pitch = math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))
     yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
     return roll, pitch, yaw
+
+
+def parse_reset_info(text: str) -> dict[str, str]:
+    """Строка /worm/reset_info «ключ=значение;…» → словарь (чужие и битые куски пропускаются)."""
+    out = {}
+    for part in text.split(";"):
+        k, sep, v = part.partition("=")
+        if sep and k.strip() in ("reset_hold", "start"):
+            out[k.strip()] = v.strip()
+    return out
 
 
 def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu) -> list[str]:
@@ -138,6 +148,11 @@ class WormRecorder(Node):
         self.create_subscription(Pose2D, "/worm/episode_reset", self._reset_cb, 10)
         self.create_subscription(Pose2D, "/worm/episode_reset_ground", self._reset_cb, 10)
         self.create_subscription(Empty, "/worm/record_stop", lambda _m: self._close("stop"), 10)
+        self._reset_info: dict[str, str] = {}
+        self._assist = False
+        self.create_subscription(String, "/worm/reset_info", self._info_cb, 10)
+        self.create_subscription(Bool, "/worm/measure_assist",
+                                 lambda m: setattr(self, "_assist", bool(m.data)), 10)
         self.create_timer(self.dt, self._tick)
         self.get_logger().info(
             f"worm_recorder_node: {FORMAT}, шаг {self.dt} с sim → {self.dir}; истина Gazebo "
@@ -182,6 +197,9 @@ class WormRecorder(Node):
         roll, pitch, _ = euler_from_quat(q.w, q.x, q.y, q.z)
         self._imu = (roll, pitch, g.x, g.y, g.z, a.x, a.y, a.z)
 
+    def _info_cb(self, m: String) -> None:
+        self._reset_info = parse_reset_info(m.data)
+
     def _reset_cb(self, m: Pose2D) -> None:
         self._close("reset")
         self._spawn = m
@@ -206,6 +224,10 @@ class WormRecorder(Node):
             "format": FORMAT, "fields": FIELDS, "control_dt": self.dt, "world": self.world,
             "episode": self._ep, "sim_t0": self._t0, "wall_start": time.strftime("%F %T"),
             "spawn": None if sp is None else {"x": sp.x, "y": sp.y, "yaw": sp.theta},
+            # reset_hold: truth — точку до «готов» держал узел сброса по истинной позе Gazebo;
+            # measure_assist — скрипт замеров добавлял наклон удержания по истине (не для обучения)
+            "reset_hold": self._reset_info.get("reset_hold", "unknown"),
+            "start": self._reset_info.get("start", "unknown"), "measure_assist": self._assist,
             "code_sha": _git_sha(), **stand_meta(self.log_dir, self.session)}
         self._meta_path.write_text(json.dumps(self._meta, ensure_ascii=False, indent=2) + "\n")
         self.get_logger().info(f"запись эпизода {self._ep} → {base}.csv")

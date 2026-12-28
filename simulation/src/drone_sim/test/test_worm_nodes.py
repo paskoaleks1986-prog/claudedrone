@@ -384,3 +384,11 @@ def test_reset_node_has_ground_start_that_skips_takeoff() -> None:
     assert '"/worm/episode_reset_ground"' in src and "takeoff=False" in src
     rec = (SIM / "src/drone_sim/drone_sim/worm_recorder_node.py").read_text()
     assert '"/worm/episode_reset_ground"' in rec      # запись эпизода «с пола» тоже закрывается сбросом
+
+
+def test_record_meta_says_how_episode_was_started() -> None:
+    from drone_sim.worm_recorder_node import parse_reset_info
+    assert parse_reset_info("reset_hold=truth;start=air") == {"reset_hold": "truth", "start": "air"}
+    assert parse_reset_info("мусор;start=ground;x=1") == {"start": "ground"}
+    src = (SIM / "src/drone_sim/drone_sim/worm_recorder_node.py").read_text()
+    assert '"reset_hold"' in src and '"measure_assist"' in src
