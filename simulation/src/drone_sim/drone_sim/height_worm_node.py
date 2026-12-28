@@ -35,9 +35,12 @@ def height_reading(raw: float, bias: float, range_min: float, range_max: float) 
         return float("nan")
     if not math.isfinite(raw) or raw > range_max:
         return float("inf")
-    d = raw + bias
-    if d < range_min:
+    # слепая зона — свойство ИСТИННОЙ дальности, а не показания: иначе стоящий на полу дрон
+    # (0.245 м) терял бы замер только в эпизодах с отрицательным смещением — случайный признак
+    # (вопрос rl-lab 2026-12-28). Смещение прибавляется после.
+    if raw < range_min:
         return float("-inf")                       # ближе слепой зоны (REP-117)
+    d = raw + bias
     return float("inf") if d > range_max else d
 
 
