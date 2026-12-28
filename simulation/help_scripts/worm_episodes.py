@@ -241,6 +241,21 @@ def stat3(vals: list[float]) -> dict:
             "max": round(max(vals), 2)}
 
 
+def first_episode(first: int, total: int) -> int:
+    """Номер первого эпизода серии: 1…total; вне диапазона — ошибка, а не тихий пустой прогон."""
+    if not 1 <= first <= total:
+        raise SystemExit(f"--first {first}: в серии эпизоды 1…{total}")
+    return first
+
+
+def series_exit_code(ready: int, run: int, total: int, first: int, stopped_at: int | None) -> int:
+    """0 — все эпизоды от first до конца готовы; 4 — остановка на «не готов» (--stop-on-fail);
+    1 — серия пройдена, но часть эпизодов не готова."""
+    if stopped_at is not None:
+        return 4
+    return 0 if ready == run == total - first + 1 else 1
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--episodes", type=int, default=10)
@@ -254,6 +269,10 @@ def main(argv: list[str]) -> int:
                     "в $DRONE_MEDIA_ROOT/sim/worm_records)")
     ap.add_argument("--out", default="", help="файл отчёта YAML")
     ap.add_argument("--no-land", action="store_true")
+    ap.add_argument("--first", type=int, default=1, help="номер эпизода, с которого начать (продолжение серии)")
+    ap.add_argument("--stop-on-fail", action="store_true",
+                    help="сброс ответил «не готов» → закончить, код возврата 4 (worm_loop.sh --restart "
+                         "перезапускает стенд и продолжает с этого эпизода)")
     ap.add_argument("--plan", default="", help="план замеров YAML (см. load_plan): свои поза сброса и "
                     "отрезки команд на каждый эпизод; --episodes, --spawn, --seconds не действуют")
     ap.add_argument("--wait-stand", type=float, default=300.0,
@@ -368,7 +387,8 @@ def main(argv: list[str]) -> int:
     episodes = []
     hh = None                                       # ни один эпизод мог не выйти на «готов»
     spawns = []
-    for ep in range(1, a.episodes + 1):
+    stopped_at = None
+    for ep in range(first_episode(a.first, a.episodes), a.episodes + 1):
         item = plan[ep - 1] if plan else None
         if item:
             x, y, yaw = item["spawn"]
@@ -403,6 +423,9 @@ def main(argv: list[str]) -> int:
               f"({info['reset_wall_s']} с настенных); отказы арма: {info['arm_rejects'] or 'нет'}; повторов сброса: {len(info['reset_retries'])}",
               flush=True)
         if not st["ready"]:
+            if a.stop_on_fail:
+                stopped_at = ep
+                break
             continue
         # ── скрипт команд: роль пилота ──
         hold_alt = item["hold_alt"] if item else a.hold_alt
@@ -513,6 +536,7 @@ def main(argv: list[str]) -> int:
         "spawn": {"x": x, "y": y, "yaw": yaw} if not plan else "по плану (у каждого эпизода своя)",
         "plan": a.plan or None,
         "episodes_requested": a.episodes, "episodes_ready": len(ok),
+        "first_episode": a.first, "episodes_run": len(episodes), "stopped_at_episode": stopped_at,
         "script_seconds": a.seconds, "tilt_deg": a.tilt_deg,
         "reset_time_sim_s": stat3([e["reset_sim_s"] for e in ok]),
         "reset_time_wall_s": stat3([e["reset_wall_s"] for e in ok]),
@@ -535,7 +559,7 @@ def main(argv: list[str]) -> int:
         Path(a.out).write_text(text)
     print(text)
     finish()
-    return 0 if len(ok) == a.episodes else 1
+    return series_exit_code(len(ok), len(episodes), a.episodes, a.first, stopped_at)
 
 
 if __name__ == "__main__":
