@@ -518,6 +518,10 @@ source '$ROS_SETUP'
 export GZ_PARTITION='$GZ_PARTITION'
 export ROS_DOMAIN_ID='$ROS_DOMAIN_ID'
 export DEFAULT_WORLD='$WORLD'
+# рекордер worm кладёт в запись время старта и дамп параметров ЭТОГО стенда (строгий R1):
+# без имени сессии он читал файлы сессии sim — чужого запуска (поймано 2026-12-28).
+export SIM_SESSION='$SESSION'
+export LOG_DIR='$LOG_DIR'
 if [[ -f install/setup.bash ]]; then source install/setup.bash; fi
 # --no-daemon: кэш ros2-демона от ПРЕДЫДУЩЕГО стенда отдаёт /mavros/state мгновенно
 # (поймано паспортом стенда 2026-12-02) — тогда мосты стартуют раньше автопилота.

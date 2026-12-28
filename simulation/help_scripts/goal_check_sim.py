@@ -92,6 +92,12 @@ def main(argv: list[str]) -> int:
     req = argv[0]
     log_dir = Path(os.environ.get("LOG_DIR", DEFAULT_LOG_DIR))
     session = os.environ.get("SIM_SESSION", "sim")
+    if "--exam" in argv:                    # сессия стенда — из самой записи экзамена
+        try:
+            st = json.loads(Path(argv[argv.index("--exam") + 1]).read_text()).get("stand_start")
+            session = (st or {}).get("session") or session
+        except (OSError, ValueError, IndexError):
+            pass
     dump = Path(argv[argv.index("--dump") + 1]) if "--dump" in argv else \
         log_dir / f"{session}-ap-params.worm.parm"
     if not dump.is_file():

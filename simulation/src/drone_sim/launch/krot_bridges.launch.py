@@ -157,6 +157,7 @@ def generate_launch_description():
                  ["'", worm, "' == 'true' and '", record, "' == 'true'"])),
              parameters=[sim_time,
                          {'world': os.environ.get('DEFAULT_WORLD', ''),
+                          'session': os.environ.get('SIM_SESSION', 'sim'),
                           'run_id': ParameterValue(run_id, value_type=str)}]),
         Node(package='drone_sim', executable='wall_gt_node',
              name='wall_gt_node', output='screen', condition=UnlessCondition(worm),

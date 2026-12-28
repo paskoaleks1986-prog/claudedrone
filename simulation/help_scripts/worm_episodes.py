@@ -116,6 +116,37 @@ def channel_signs(rec: dict[str, list[float]], dt: float) -> dict[str, float]:
     return out
 
 
+def episode_quality(rec: dict[str, list[float]], spawn_xy: tuple[float, float],
+                    near_obstacle_m: float = 0.30) -> dict[str, float]:
+    """Качество эпизода по ИСТИННОЙ позе записи — то, чего не видно по флагу «готов».
+      start_offset_m     где дрон в начале записи относительно точки сброса (снос за взлёт)
+      entry_speed_mps    горизонтальная скорость в начале записи
+      travel_m           смещение за эпизод (начало → конец)
+      tilt_est_err_deg   средняя |истинный наклон − оценка автопилота| (крен и тангаж)
+      tilt_max_deg       наибольший истинный наклон
+      tof_min_m          наименьшая дальность по кольцу ToF
+      near_obstacle      1.0, если tof_min_m < near_obstacle_m (стена или предмет рядом — знаки и паритет
+                         по ней недостоверны)"""
+    n = len(rec.get("t", []))
+    if not n:
+        return {}
+    mean = lambda v: sum(v) / len(v)                                             # noqa: E731
+    er = abs(mean([a - b for a, b in zip(rec["roll_gt"], rec["roll_imu"])]))
+    ep = abs(mean([a - b for a, b in zip(rec["pitch_gt"], rec["pitch_imu"])]))
+    tof = [v for i in range(6) for v in rec[f"tof{i}"] if math.isfinite(v)]
+    tof_min = min(tof) if tof else float("nan")
+    return {
+        "start_offset_m": round(math.hypot(rec["x"][0] - spawn_xy[0], rec["y"][0] - spawn_xy[1]), 2),
+        "entry_speed_mps": round(math.hypot(rec["vx_gt"][0], rec["vy_gt"][0]), 2),
+        "travel_m": round(math.hypot(rec["x"][-1] - rec["x"][0], rec["y"][-1] - rec["y"][0]), 2),
+        "tilt_est_err_deg": round(math.degrees(max(er, ep)), 2),
+        "tilt_max_deg": round(math.degrees(max(max(abs(v) for v in rec["roll_gt"]),
+                                               max(abs(v) for v in rec["pitch_gt"]))), 1),
+        "tof_min_m": round(tof_min, 2),
+        "near_obstacle": 1.0 if tof_min < near_obstacle_m else 0.0,
+    }
+
+
 def stat3(vals: list[float]) -> dict:
     if not vals:
         return {"n": 0}
@@ -131,7 +162,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--tilt-deg", type=float, default=3.0, help="амплитуда наклона в скрипте")
     ap.add_argument("--hold-alt", type=float, default=1.0)
     ap.add_argument("--rate", type=float, default=20.0, help="частота команд пилота, Гц")
-    ap.add_argument("--reset-timeout", type=float, default=120.0, help="ждать «готов», с настенных")
+    ap.add_argument("--reset-timeout", type=float, default=220.0, help="ждать «готов», с настенных")
     ap.add_argument("--records", default="", help="каталог записей (по умолчанию — самый новый "
                     "в $DRONE_MEDIA_ROOT/sim/worm_records)")
     ap.add_argument("--out", default="", help="файл отчёта YAML")
@@ -186,7 +217,20 @@ def main(argv: list[str]) -> int:
     cmd_pub = node.create_publisher(Float32MultiArray, "/worm/cmd_attitude", 10)
     stop_pub = node.create_publisher(Empty, "/worm/record_stop", 10)
     ep_stop_pub = node.create_publisher(Empty, "/worm/episode_stop", 10)
-    threading.Thread(target=rclpy.spin, args=(node,), daemon=True).start()
+    def spin() -> None:
+        try:
+            rclpy.spin(node)
+        except Exception:  # noqa: BLE001 — остановка контекста при выходе
+            pass
+
+    spin_thread = threading.Thread(target=spin, daemon=True)
+    spin_thread.start()
+
+    def finish() -> None:
+        # без join поток spin иногда рушил интерпретатор на выходе (exit 134 при готовом отчёте)
+        if rclpy.ok():
+            rclpy.shutdown()
+        spin_thread.join(timeout=3.0)
 
     x, y, yaw = (float(v) for v in a.spawn.split(","))
     tilt = math.radians(a.tilt_deg)
@@ -197,7 +241,7 @@ def main(argv: list[str]) -> int:
         print(f"worm_episodes: за {a.wait_stand:.0f} с нет подписчика /worm/episode_reset "
               f"(/clock={st['sim']:.1f}) — стенд --worm не поднят или другой ROS_AUTOMATIC_DISCOVERY_RANGE?",
               flush=True)
-        rclpy.shutdown()
+        finish()
         return 2
 
     episodes = []
@@ -270,7 +314,7 @@ def main(argv: list[str]) -> int:
         runs = sorted((d for d in root.glob("*") if d.is_dir()), key=lambda d: d.stat().st_mtime)
         rec_dir = runs[-1] if runs else None
     time.sleep(1.0)
-    signs, drift, rows = [], [], []
+    signs, drift, rows, quality = [], [], [], []
     if rec_dir:
         for f in sorted(rec_dir.glob("ep_*.csv"))[-a.episodes:]:
             rec = load_csv(f)
@@ -280,6 +324,7 @@ def main(argv: list[str]) -> int:
             meta = json.loads(f.with_suffix("").with_suffix(".meta.json").read_text())
             signs.append(channel_signs(rec, float(meta["control_dt"])))
             drift.append(math.hypot(rec["x"][0] - x, rec["y"][0] - y))
+            quality.append({"record": f.name, **episode_quality(rec, (x, y))})
     ok = [e for e in episodes if e["ready"]]
     keys = sorted({k for s in signs for k in s})
     report = {
@@ -293,13 +338,17 @@ def main(argv: list[str]) -> int:
         "takeoff_drift_m": stat3(drift),
         "records_dir": str(rec_dir) if rec_dir else None, "record_rows": rows,
         "channel_signs": {k: stat3([s[k] for s in signs if k in s]) for k in keys},
+        "entry_speed_mps": stat3([q["entry_speed_mps"] for q in quality]),
+        "tilt_est_err_deg": stat3([q["tilt_est_err_deg"] for q in quality]),
+        "records_near_obstacle": int(sum(q["near_obstacle"] for q in quality)),
+        "quality": quality,
         "episodes": episodes}
     text = yaml.safe_dump(report, allow_unicode=True, sort_keys=False)
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.out).write_text(text)
     print(text)
-    rclpy.shutdown()
+    finish()
     return 0 if len(ok) == a.episodes else 1
 
 

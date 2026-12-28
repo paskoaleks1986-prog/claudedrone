@@ -78,15 +78,19 @@ def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu)
 
 def stand_meta(log_dir: Path, session: str = "sim") -> dict:
     """Время старта стенда и время дампа параметров автопилота (для строгой проверки R1)."""
-    out: dict = {}
-    for key, name in (("stand_start", f"{session}-stand-start.json"),
-                      ("ap_params_dump", f"{session}-ap-params.meta.json")):
-        f = log_dir / name
+    def read(name: str) -> dict | None:
         try:
-            out[key] = json.loads(f.read_text())
+            return json.loads((log_dir / name).read_text())
         except (OSError, ValueError):
-            out[key] = None
-    return out
+            return None
+
+    start = read(f"{session}-stand-start.json")
+    # профиль worm снимает свой дамп в отдельный файл (.worm) — общий может быть от старого
+    # запуска с GPS; берём дамп того профиля, в котором поднят стенд
+    worm = bool(start) and start.get("profile") == "worm"
+    dump = read(f"{session}-ap-params.worm.meta.json") if worm else None
+    return {"stand_start": start,
+            "ap_params_dump": dump or read(f"{session}-ap-params.meta.json")}
 
 
 class WormRecorder(Node):

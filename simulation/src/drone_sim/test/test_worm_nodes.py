@@ -224,3 +224,59 @@ def test_exam_fails_on_gps_profile_and_on_replaced_dump() -> None:
 
 def test_exam_fails_without_stand_start_in_record() -> None:
     assert gc.check_exam({"ap_params_dump": {"taken_epoch": 1}}, {"taken_epoch": 1})
+
+
+def test_recorder_takes_stand_files_of_its_own_session(tmp_path) -> None:
+    # стенд 2026-12-28: сессия worm, а рекордер читал sim-* — в записи был дамп от 02.12
+    import json as _j
+    (tmp_path / "sim-ap-params.meta.json").write_text(_j.dumps({"taken_epoch": 1, "profile": "gps"}))
+    (tmp_path / "worm-stand-start.json").write_text(
+        _j.dumps({"started_epoch": 1000, "profile": "worm", "session": "worm"}))
+    (tmp_path / "worm-ap-params.meta.json").write_text(_j.dumps({"taken_epoch": 5, "profile": "gps"}))
+    (tmp_path / "worm-ap-params.worm.meta.json").write_text(
+        _j.dumps({"taken_epoch": 1040, "profile": "worm"}))
+    m = rn.stand_meta(tmp_path, "worm")
+    assert m["stand_start"]["session"] == "worm"
+    assert m["ap_params_dump"] == {"taken_epoch": 1040, "profile": "worm"}
+    assert gc.check_exam(m, {"taken_epoch": 1040}) == []
+    assert rn.stand_meta(tmp_path, "nosuch") == {"stand_start": None, "ap_params_dump": None}
+
+
+def test_stand_passes_its_session_to_worm_nodes() -> None:
+    sh = (SIM / "help_scripts" / "launch.sh").read_text()
+    assert "export SIM_SESSION='$SESSION'" in sh and "export LOG_DIR='$LOG_DIR'" in sh
+    assert "'session': os.environ.get('SIM_SESSION'" in LAUNCH.read_text()
+
+
+# ── качество эпизода по записи (worm_episodes.py) ──
+def _episodes_mod():
+    spec = importlib.util.spec_from_file_location("worm_episodes",
+                                                  SIM / "help_scripts" / "worm_episodes.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _flight(n: int = 40, **over) -> dict[str, list[float]]:
+    base = {k: [0.0] * n for k in ("t", "x", "y", "vx_gt", "vy_gt", "roll_gt", "pitch_gt",
+                                   "roll_imu", "pitch_imu")}
+    base.update({f"tof{i}": [2.0] * n for i in range(6)})
+    base.update(over)
+    return base
+
+
+def test_episode_quality_reports_takeoff_drift_and_entry_speed() -> None:
+    we = _episodes_mod()
+    q = we.episode_quality(_flight(x=[3.0] * 39 + [7.0], y=[4.0] * 40, vx_gt=[1.2] + [0.0] * 39),
+                           (0.0, 0.0))
+    assert q["start_offset_m"] == 5.0 and q["entry_speed_mps"] == 1.2 and q["travel_m"] == 4.0
+    assert q["near_obstacle"] == 0.0
+
+
+def test_episode_quality_flags_record_near_obstacle_and_tilt_estimate_error() -> None:
+    we = _episodes_mod()
+    q = we.episode_quality(_flight(tof2=[2.0] * 20 + [0.18] * 20,
+                                roll_gt=[math.radians(1.5)] * 40), (0.0, 0.0))
+    assert q["near_obstacle"] == 1.0 and q["tof_min_m"] == 0.18
+    assert abs(q["tilt_est_err_deg"] - 1.5) < 0.01
+    assert we.episode_quality({}, (0.0, 0.0)) == {}
