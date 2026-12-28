@@ -392,3 +392,25 @@ def test_record_meta_says_how_episode_was_started() -> None:
     assert parse_reset_info("мусор;start=ground;x=1") == {"start": "ground"}
     src = (SIM / "src/drone_sim/drone_sim/worm_recorder_node.py").read_text()
     assert '"reset_hold"' in src and '"measure_assist"' in src
+
+
+# ── защита пола узла команд: наклон у стоящего дрона обнуляется, отметка в записи ──
+def test_floor_guard_zeroes_tilt_only_near_floor_below_hover() -> None:
+    hover, h_floor, tilt = 0.343, 0.35, math.radians(5.0)
+    assert cn.floor_guard(tilt, 0.0, 0.25, 0.22, hover, h_floor) == (0.0, 0.0, True)
+    assert cn.floor_guard(0.0, -tilt, 0.25, float("-inf"), hover, h_floor) == (0.0, 0.0, True)  # слепая зона
+    assert cn.floor_guard(0.0, 0.0, 0.25, 0.22, hover, h_floor) == (0.0, 0.0, False)   # обнулять нечего
+    assert cn.floor_guard(tilt, 0.0, 0.40, 0.22, hover, h_floor) == (tilt, 0.0, False)  # тяга отрыва
+    assert cn.floor_guard(tilt, 0.0, 0.25, 0.80, hover, h_floor) == (tilt, 0.0, False)  # в воздухе
+    assert cn.floor_guard(tilt, 0.0, 0.25, float("inf"), hover, h_floor) == (tilt, 0.0, False)
+    for unknown in (None, float("nan")):                                   # показаний нет — не вмешиваемся
+        assert cn.floor_guard(tilt, 0.0, 0.25, unknown, hover, h_floor) == (tilt, 0.0, False)
+
+
+def test_record_row_carries_floor_guard_mark() -> None:
+    args = ((1.0, 2.0, 0.21, 0.5, 0.0, 0.0), (0.0, 0.0, 0.0), [1.2] * 6, 0.01, 0.22,
+            (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 9.8))
+    assert rn.FIELDS[-1] == "floor_guard"
+    on = dict(zip(rn.FIELDS, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.25, 1.0, 1.0), *args)))
+    old = dict(zip(rn.FIELDS, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.25, 1.0), *args)))   # узел без отметки
+    assert float(on["floor_guard"]) == 1.0 and float(old["floor_guard"]) == 0.0

@@ -32,3 +32,12 @@ GUID_OPTIONS 8
 # Value in radians. Re-measured by stand passport (docs/worm).
 COMPASS_AUTODEC 0
 COMPASS_DEC 0.2164
+
+# Roll rate loop gains at one third of the pitch ones (TASK-160, measured
+# 2026-12-28, records 20261228-12xxxx). The model has Ixx 0.008 vs Iyy 0.015
+# and a longer roll arm (0.21 m vs 0.13 m), so equal gains give the roll
+# loop about 3x the loop gain of pitch: the drone oscillated in roll
+# (gyro_x std 0.33 rad/s vs 0.001 in pitch). With these values: 0.002.
+ATC_RAT_RLL_P 0.045
+ATC_RAT_RLL_I 0.045
+ATC_RAT_RLL_D 0.0012

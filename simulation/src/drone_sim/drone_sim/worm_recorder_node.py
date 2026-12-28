@@ -16,6 +16,8 @@
     roll_imu, pitch_imu                       наклон по оценке автопилота (/mavros/imu/data)
     gyro_x, gyro_y, gyro_z                    угловые скорости IMU, рад/с, кадр тела FLU
     acc_x, acc_y, acc_z                       ускорения IMU, м/с², кадр тела FLU
+    floor_guard                               1 — узел команд обнулил наклон пилота у пола
+                                              (защита пола worm_cmd_node); в meta — floor_guard_rows
     tof_age                                   возраст замера /worm/tof на момент строки, с
 
 ИСТИННАЯ ПОЗА ИДЁТ ТОЛЬКО В ФАЙЛ. Узел читает её напрямую из gz-transport и ни в один топик
@@ -51,7 +53,7 @@ BASE_FIELDS = ["t", "roll_cmd", "pitch_cmd", "yaw_rate_cmd", "thrust_cmd",
                "x", "y", "z", "yaw", "tof0", "tof1", "tof2", "tof3", "tof4", "tof5"]
 EXTRA_FIELDS = ["cmd_src", "roll_gt", "pitch_gt", "vx_gt", "vy_gt", "vz_gt", "height",
                 "roll_imu", "pitch_imu", "gyro_x", "gyro_y", "gyro_z",
-                "acc_x", "acc_y", "acc_z", "tof_age"]
+                "acc_x", "acc_y", "acc_z", "tof_age", "floor_guard"]
 FIELDS = BASE_FIELDS + EXTRA_FIELDS
 
 
@@ -73,16 +75,17 @@ def parse_reset_info(text: str) -> dict[str, str]:
 
 
 def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu) -> list[str]:
-    """Одна строка записи. cmd = (roll, pitch, yaw_rate, thrust, src); truth = (x, y, z, yaw,
+    """Одна строка записи. cmd = (roll, pitch, yaw_rate, thrust, src[, floor_guard]); truth = (x, y, z, yaw,
     roll, pitch); vel = (vx, vy, vz); tof — 6 дальностей; imu = (roll, pitch, gx, gy, gz,
     ax, ay, az). Нет данных → nan."""
     nan = float("nan")
     cmd = cmd or (nan, nan, nan, nan, nan)
+    guard = cmd[5] if len(cmd) > 5 else 0.0
     truth = truth or (nan,) * 6
     tof = list(tof) if tof else [nan] * 6
     imu = imu or (nan,) * 8
     vals = [t, *cmd[:4], *truth[:4], *tof[:6], cmd[4], truth[4], truth[5], *vel, height,
-            *imu, tof_age]
+            *imu, tof_age, guard]
     return [f"{v:.6f}" for v in vals]
 
 
@@ -183,7 +186,7 @@ class WormRecorder(Node):
 
     def _cmd_cb(self, m: Float32MultiArray) -> None:
         if len(m.data) >= 5:
-            self._cmd = tuple(float(v) for v in m.data[:5])
+            self._cmd = tuple(float(v) for v in m.data[:6])
 
     def _tof_cb(self, m: LaserScan) -> None:
         self._tof = [float(v) for v in m.ranges[:6]]
@@ -217,7 +220,7 @@ class WormRecorder(Node):
         self._f = base.with_suffix(".csv").open("w", newline="")
         self._w = csv.writer(self._f)
         self._w.writerow(FIELDS)
-        self._t0, self._n = self._now(), 0
+        self._t0, self._n, self._guard_rows = self._now(), 0, 0
         self._meta_path = base.with_suffix(".meta.json")
         sp = self._spawn
         self._meta = {
@@ -237,7 +240,8 @@ class WormRecorder(Node):
             return
         self._f.close()
         self._f = self._w = None
-        self._meta.update({"rows": self._n, "duration_s": self._n * self.dt, "closed_by": why})
+        self._meta.update({"rows": self._n, "duration_s": self._n * self.dt, "closed_by": why,
+                           "floor_guard_rows": self._guard_rows})
         self._meta_path.write_text(json.dumps(self._meta, ensure_ascii=False, indent=2) + "\n")
         self.get_logger().info(f"эпизод {self._ep} закрыт ({why}): {self._n} строк")
 
@@ -251,6 +255,8 @@ class WormRecorder(Node):
         self._w.writerow(make_row(now - self._t0, self._cmd, truth, vel, self._tof, age,
                                   self._height, self._imu))
         self._n += 1
+        if self._cmd is not None and len(self._cmd) > 5 and self._cmd[5] > 0.5:
+            self._guard_rows += 1
 
 
 def _git_sha() -> str:

@@ -16,11 +16,20 @@
   /worm/cmd_gate          std_msgs/Bool — false: узел молчит (сброс эпизода, моторы выключены)
   /mavros/imu/data        sensor_msgs/Imu — курс по оценке автопилота (бортовой), нужен только
         как начальное значение интегратора рыскания
+  /worm/height            sensor_msgs/Range — нижний дальномер (не истина), для защиты пола
 ВЫХОД:
   /mavros/setpoint_raw/attitude  mavros_msgs/AttitudeTarget, rate_hz (по умолчанию 50 Гц sim)
-  /worm/cmd_applied              Float32MultiArray [roll, pitch, yaw_rate, thrust, source] —
-        что реально ушло автопилоту после ограничений; source: 1 пилот, 2 служебный,
-        3 таймаут (нулевой наклон и тяга висения)
+  /worm/cmd_applied              Float32MultiArray [roll, pitch, yaw_rate, thrust, source,
+        floor_guard] — что реально ушло автопилоту после ограничений; source: 1 пилот,
+        2 служебный, 3 таймаут (нулевой наклон и тяга висения); floor_guard: 1 — защита пола
+        обнулила наклон пилота в этом такте
+
+Защита пола (floor_guard, по умолчанию включена): дрон у пола (нижний дальномер ≤
+floor_guard_height_m или в слепой зоне) и тяга пилота ниже тяги висения → наклон пилота
+обнуляется. Причина — замер стенда 2026-12-28 (docs/worm/stand_dynamics.md §6а): при тяге ниже
+отрыва команда наклона 5–10° через 2–3 с срывает стоящий дрон — он едет по полу и
+переворачивается. Быстрая среда в этом случае завершает эпизод (floor_tilt). Порог высоты —
+ОЦЕНКА: на полу дальномер показывает 0.21–0.31 м. Замеры наклона у пола — floor_guard:=false.
 
 Почему курс интегрируется здесь: автопилот принимает кватернион цели; при каждом новом
 сообщении цель заменяется. Узел ведёт цель по курсу сам (yaw += yaw_rate·dt) и добавляет
@@ -40,7 +49,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 
 from mavros_msgs.msg import AttitudeTarget
-from sensor_msgs.msg import Imu
+from sensor_msgs.msg import Imu, Range
 from std_msgs.msg import Bool, Float32MultiArray
 
 SRC_PILOT, SRC_SYS, SRC_TIMEOUT = 1, 2, 3
@@ -70,6 +79,16 @@ def clip_cmd(cmd, tilt_max: float, yaw_rate_max: float, thrust_min: float,
     c = lambda v, lo, hi: min(hi, max(lo, v))            # noqa: E731
     return (c(r, -tilt_max, tilt_max), c(p, -tilt_max, tilt_max),
             c(w, -yaw_rate_max, yaw_rate_max), c(th, thrust_min, thrust_max))
+
+
+def floor_guard(roll: float, pitch: float, thrust: float, height: float | None,
+                hover: float, floor_height: float) -> tuple[float, float, bool]:
+    """Обнулить наклон у стоящего на полу дрона. height — показание нижнего дальномера:
+    None или nan — показаний нет (защита не действует), −inf — слепая зона (дрон у пола),
+    +inf — дальше рабочей дальности. Возвращает (roll, pitch, сработала ли)."""
+    if height is None or math.isnan(height) or height > floor_height or thrust >= hover:
+        return roll, pitch, False
+    return 0.0, 0.0, bool(roll or pitch)
 
 
 def quat_from_euler(roll: float, pitch: float, yaw: float) -> tuple[float, float, float, float]:
@@ -109,6 +128,12 @@ class WormCmdNode(Node):
         self.thrust_max = float(p("thrust_max", 0.8).value)
         # тяга висения: паспорт стенда docs/stand_passport/2026-12-02_worm-nogps_live-headless
         self.hover = float(p("hover_thrust", 0.343).value)
+        p("floor_guard", True)                    # читается каждый такт: ros2 param set … false
+        self.floor_height = float(p("floor_guard_height_m", 0.35).value)
+        self.height_timeout = float(p("height_timeout_s", 0.5).value)
+        self._height: float | None = None
+        self._height_t: float | None = None
+        self._guard_active = False
 
         self._pilot: tuple[float, ...] | None = None
         self._sys: tuple[float, ...] | None = None
@@ -125,6 +150,7 @@ class WormCmdNode(Node):
         self.create_subscription(Float32MultiArray, "/worm/cmd_attitude_sys", self._sys_cb, 10)
         self.create_subscription(Bool, "/worm/cmd_gate", self._gate_cb, 10)
         self.create_subscription(Imu, "/mavros/imu/data", self._imu_cb, qos_profile_sensor_data)
+        self.create_subscription(Range, "/worm/height", self._height_cb, 10)
         self.att_pub = self.create_publisher(AttitudeTarget, "/mavros/setpoint_raw/attitude", 10)
         self.applied_pub = self.create_publisher(Float32MultiArray, "/worm/cmd_applied", 10)
         self.create_timer(1.0 / self.rate, self._tick)
@@ -154,6 +180,9 @@ class WormCmdNode(Node):
             self._yaw_ref = None
         self._gate = bool(m.data)
 
+    def _height_cb(self, m: Range) -> None:
+        self._height, self._height_t = float(m.range), self._now()
+
     def _imu_cb(self, m: Imu) -> None:
         q = m.orientation
         self._yaw_est = yaw_from_quat(q.w, q.x, q.y, q.z)
@@ -180,6 +209,15 @@ class WormCmdNode(Node):
                SRC_TIMEOUT: (0.0, 0.0, 0.0, self.hover)}[src]
         roll, pitch, yaw_rate, thrust = clip_cmd(raw, self.tilt_max, self.yaw_rate_max,
                                                  self.thrust_min, self.thrust_max)
+        guard = False
+        if src == SRC_PILOT and self.get_parameter("floor_guard").value:
+            fresh = self._height_t is not None and (now - self._height_t) <= self.height_timeout
+            roll, pitch, guard = floor_guard(roll, pitch, thrust, self._height if fresh else None,
+                                             self.hover, self.floor_height)
+        if guard != self._guard_active:
+            self.get_logger().info("защита пола: наклон пилота обнулён (дрон у пола, тяга ниже "
+                                   "висения)" if guard else "защита пола: снята")
+            self._guard_active = guard
         self._yaw_ref = (self._yaw_ref + yaw_rate * dt + math.pi) % (2 * math.pi) - math.pi
 
         m = AttitudeTarget()
@@ -191,7 +229,7 @@ class WormCmdNode(Node):
         m.thrust = thrust
         self.att_pub.publish(m)
         self.applied_pub.publish(Float32MultiArray(
-            data=[roll, pitch, yaw_rate, thrust, float(src)]))
+            data=[roll, pitch, yaw_rate, thrust, float(src), float(guard)]))
 
 
 def main() -> None:
