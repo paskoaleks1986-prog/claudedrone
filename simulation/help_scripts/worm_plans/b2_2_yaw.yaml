@@ -1,0 +1,46 @@
+# План замеров B2-2 п.2: рыскание без GPS, команда ±0.5 и ±1.0 рад/с по 3 с.
+# assist: true — точку между отрезками держит помощь по истине (иначе дрон уплывает в стену).
+episodes:
+- name: yaw
+  spawn: &id001
+  - 4.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  segments: &id002
+  - t: 2.0
+    tag: hover
+  - t: 3.0
+    yaw_rate: 0.5
+    tag: yaw+0.5
+  - t: 2.0
+    tag: hover
+  - t: 3.0
+    yaw_rate: -0.5
+    tag: yaw-0.5
+  - t: 2.0
+    tag: hover
+  - t: 3.0
+    yaw_rate: 1.0
+    tag: yaw+1.0
+  - t: 2.0
+    tag: hover
+  - t: 3.0
+    yaw_rate: -1.0
+    tag: yaw-1.0
+  - t: 2.0
+    tag: hover
+  assist: true
+- name: yaw
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  segments: *id002
+  assist: true
+- name: yaw
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  segments: *id002
+  assist: true

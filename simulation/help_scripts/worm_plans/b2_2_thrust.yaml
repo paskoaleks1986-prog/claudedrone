@@ -1,0 +1,125 @@
+# План замеров B2-2 п.2: ступеньки тяги ±0.02, ±0.05, ±0.10 от висения и короткие импульсы
+# заданной тяги (0…0.95) — линейность и ограничение снизу и сверху. Контур высоты на ступеньке выключен.
+# assist: true — точку между отрезками держит помощь по истине (иначе дрон уплывает в стену).
+episodes:
+- name: thrust_steps
+  spawn: &id001
+  - 4.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  tof_guard_m: 0.4
+  segments: &id002
+  - t: 5.0
+    tag: hover
+  - t: 0.8
+    dthrust: 0.02
+    hold: false
+    tag: dth+0.02
+  - t: 3.5
+    tag: hover
+  - t: 0.8
+    dthrust: -0.02
+    hold: false
+    tag: dth-0.02
+  - t: 3.5
+    tag: hover
+  - t: 0.8
+    dthrust: 0.05
+    hold: false
+    tag: dth+0.05
+  - t: 3.5
+    tag: hover
+  - t: 0.8
+    dthrust: -0.05
+    hold: false
+    tag: dth-0.05
+  - t: 3.5
+    tag: hover
+  - t: 0.6
+    dthrust: 0.1
+    hold: false
+    tag: dth+0.10
+  - t: 3.5
+    tag: hover
+  - t: 0.6
+    dthrust: -0.1
+    hold: false
+    tag: dth-0.10
+  - t: 3.5
+    tag: hover
+  assist: true
+- name: thrust_limits
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.4
+  segments: &id003
+  - t: 5.0
+    tag: hover
+  - t: 0.25
+    thrust: 0.5
+    hold: false
+    tag: th0.50
+  - t: 4.0
+    tag: hover
+  - t: 0.25
+    thrust: 0.2
+    hold: false
+    tag: th0.20
+  - t: 4.0
+    tag: hover
+  - t: 0.25
+    thrust: 0.65
+    hold: false
+    tag: th0.65
+  - t: 4.0
+    tag: hover
+  - t: 0.25
+    thrust: 0.05
+    hold: false
+    tag: th0.05
+  - t: 4.0
+    tag: hover
+  - t: 0.25
+    thrust: 0.8
+    hold: false
+    tag: th0.80
+  - t: 4.0
+    tag: hover
+  - t: 0.25
+    thrust: 0.0
+    hold: false
+    tag: th0.00
+  - t: 4.0
+    tag: hover
+  - t: 0.25
+    thrust: 0.95
+    hold: false
+    tag: th0.95
+  - t: 4.0
+    tag: hover
+  assist: true
+- name: thrust_steps
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.4
+  segments: *id002
+  assist: true
+- name: thrust_limits
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.4
+  segments: *id003
+  assist: true
+- name: thrust_steps
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.4
+  segments: *id002
+  assist: true
+- name: thrust_limits
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.4
+  segments: *id003
+  assist: true

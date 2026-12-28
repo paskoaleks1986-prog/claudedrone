@@ -136,6 +136,7 @@ class WormRecorder(Node):
         self.create_subscription(Imu, "/mavros/imu/data", self._imu_cb, qos_profile_sensor_data)
         self.create_subscription(Bool, "/worm/episode_ready", self._ready_cb, 10)
         self.create_subscription(Pose2D, "/worm/episode_reset", self._reset_cb, 10)
+        self.create_subscription(Pose2D, "/worm/episode_reset_ground", self._reset_cb, 10)
         self.create_subscription(Empty, "/worm/record_stop", lambda _m: self._close("stop"), 10)
         self.create_timer(self.dt, self._tick)
         self.get_logger().info(

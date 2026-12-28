@@ -1,0 +1,193 @@
+# План замеров B2-2 п.1: постоянный наклон 3°, 5°, 8° вперёд (pitch) и вбок (roll) → скорость по истине.
+# Мир indoor_room. Вперёд: коридор вдоль x через проём (y=0), от x=-6.3 до стены x=+8 — 14 м.
+# Вбок: правая половина, от y=+3.6 к y=-5 (roll + = вправо = −y при курсе 0) — 8.6 м.
+# Курс сброса ВЕЗДЕ 0 — как при старте стенда: после переноса с поворотом оценка курса автопилота
+# расходится с истиной и дрон сносит (замер 2026-12-28, TASK-154).
+# Длительности — из расчёта «сопротивления нет»: путь разгон + торможение помещается в мир.
+episodes:
+- name: pitch3
+  spawn: &id001
+  - -6.3
+  - 0.0
+  - 0.0
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 5.0
+    pitch: 3
+    tag: pitch3
+  - t: 5.0
+    pitch: -3
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: pitch5
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 3.5
+    pitch: 5
+    tag: pitch5
+  - t: 3.5
+    pitch: -5
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: pitch8
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 2.8
+    pitch: 8
+    tag: pitch8
+  - t: 2.8
+    pitch: -8
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: roll3
+  spawn: &id002
+  - 4.0
+  - 3.6
+  - 0.0
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 3.5
+    roll: 3
+    tag: roll3
+  - t: 3.5
+    roll: -3
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: roll5
+  spawn: *id002
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 2.8
+    roll: 5
+    tag: roll5
+  - t: 2.8
+    roll: -5
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: roll8
+  spawn: *id002
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 2.2
+    roll: 8
+    tag: roll8
+  - t: 2.2
+    roll: -8
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: pitch3
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 5.0
+    pitch: 3
+    tag: pitch3
+  - t: 5.0
+    pitch: -3
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: pitch5
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 3.5
+    pitch: 5
+    tag: pitch5
+  - t: 3.5
+    pitch: -5
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: pitch8
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 2.8
+    pitch: 8
+    tag: pitch8
+  - t: 2.8
+    pitch: -8
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: roll3
+  spawn: *id002
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 3.5
+    roll: 3
+    tag: roll3
+  - t: 3.5
+    roll: -3
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: roll5
+  spawn: *id002
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 2.8
+    roll: 5
+    tag: roll5
+  - t: 2.8
+    roll: -5
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: roll8
+  spawn: *id002
+  hold_alt: 1.0
+  tof_guard_m: 0.9
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 2.2
+    roll: 8
+    tag: roll8
+  - t: 2.2
+    roll: -8
+    tag: brake
+  - t: 1.0
+    tag: hover

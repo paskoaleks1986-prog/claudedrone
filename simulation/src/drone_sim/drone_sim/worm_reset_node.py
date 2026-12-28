@@ -167,6 +167,7 @@ class WormResetNode(Node):
 
         self.state = State()
         self.phase = "idle"
+        self.takeoff = True
         self.t_phase = 0.0
         self.target: Pose2D | None = None
         self.hh: HeightHold | None = None
@@ -184,6 +185,7 @@ class WormResetNode(Node):
         self.create_subscription(StatusText, "/mavros/statustext/recv", self._text_cb,
                                  qos_profile_sensor_data)
         self.create_subscription(Pose2D, "/worm/episode_reset", self._reset_cb, 10)
+        self.create_subscription(Pose2D, "/worm/episode_reset_ground", self._reset_ground_cb, 10)
         self.create_subscription(Range, "/worm/height", self._height_cb, 10)
         self.create_subscription(Empty, "/worm/episode_stop", self._stop_cb, 10)
         self.ready_pub = self.create_publisher(Bool, "/worm/episode_ready", 10)
@@ -191,6 +193,13 @@ class WormResetNode(Node):
         self.phase_pub = self.create_publisher(String, "/worm/reset_phase", 20)
         self.reject_pub = self.create_publisher(String, "/worm/arm_reject", 20)
         self.sys_pub = self.create_publisher(Float32MultiArray, "/worm/cmd_attitude_sys", 10)
+        # помощь ЗАМЕРАМ (B2-2): добавка наклона удержания точки по истине — скрипту замеров, пока
+        # он сам не наклоняет дрон. Выключена, пока скрипт не попросит (/worm/measure_assist);
+        # пилот-политика этот топик не читает, в наблюдение он не входит.
+        self.assist = False
+        self.assist_pub = self.create_publisher(Float32MultiArray, "/worm/measure_assist_cmd", 10)
+        self.create_subscription(Bool, "/worm/measure_assist",
+                                 lambda m: setattr(self, "assist", bool(m.data)), 10)
         self.noise_pub = self.create_publisher(Empty, "/krot/noise_reset", 10)
         self.mode_srv = self.create_client(SetMode, "/mavros/set_mode")
         self.arm_srv = self.create_client(CommandBool, "/mavros/cmd/arming")
@@ -259,7 +268,12 @@ class WormResetNode(Node):
             self.reject_pub.publish(String(data=m.text))
             self.get_logger().warn(f"автопилот: {m.text}")
 
-    def _reset_cb(self, m: Pose2D) -> None:
+    def _reset_ground_cb(self, m: Pose2D) -> None:
+        """Сброс «с пола»: перенос → арм → «готов» НА ПОЛУ. Взлетает пилот своей тягой."""
+        self._reset_cb(m, takeoff=False)
+
+    def _reset_cb(self, m: Pose2D, takeoff: bool = True) -> None:
+        self.takeoff = takeoff
         self.target = m
         self.gate_pub.publish(Bool(data=False))
         self.hh = None
@@ -273,6 +287,11 @@ class WormResetNode(Node):
         self._to("stop")
 
     def _height_cb(self, m: Range) -> None:
+        if self.phase == "ground" and self.assist and self.ph is not None:
+            h = height_from_range(float(m.range), float(m.min_range))   # эпизод «с пола»: только помощь
+            if h is not None:
+                self.assist_pub.publish(Float32MultiArray(data=list(self._place_cmd(h))))
+            return
         if self.phase not in ("climb", "hold") or self.hh is None:
             return
         h = height_from_range(float(m.range), float(m.min_range))
@@ -282,6 +301,8 @@ class WormResetNode(Node):
         thrust = self.hh.update(t, h)
         roll, pitch, yaw_rate = self._place_cmd(h)
         self.sys_pub.publish(Float32MultiArray(data=[roll, pitch, yaw_rate, thrust]))
+        if self.assist and self.phase == "hold":
+            self.assist_pub.publish(Float32MultiArray(data=[roll, pitch, yaw_rate]))
 
     # ── служебное ──
     def _now(self) -> float:
@@ -388,7 +409,15 @@ class WormResetNode(Node):
             if el > 15.0:
                 self._fail("режим GUIDED_NOGPS не принят за 15 с")
         elif ph == "arm":
-            if self.state.armed:
+            if self.state.armed and not self.takeoff:
+                self.gate_pub.publish(Bool(data=True))
+                self.ready_pub.publish(Bool(data=True))
+                t = self.target
+                self.ph = (PlaceHold(t.x, t.y, t.theta)
+                           if self.assist and self._gz_start() else None)
+                self._ph_t = None
+                self._to("ground", "моторы включены, дрон на полу; тяга — от пилота")
+            elif self.state.armed:
                 self.hh = HeightHold(self.hold_alt, self.thrust0, kp=self.kp, ki=self.ki,
                                      kd=self.kd, climb_rate=self.climb_rate)
                 self._ok_since = None
