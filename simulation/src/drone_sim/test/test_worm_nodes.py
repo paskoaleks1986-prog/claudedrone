@@ -397,7 +397,7 @@ def test_record_meta_says_how_episode_was_started() -> None:
 # ── защита пола узла команд: наклон у стоящего дрона обнуляется, отметка в записи ──
 def test_floor_guard_zeroes_tilt_only_near_floor_below_hover() -> None:
     h_floor, hover = cn.floor_guard_thresholds()               # общий файл: те же числа у среды
-    assert (h_floor, hover) == (0.35, 0.342)
+    assert (h_floor, hover) == (0.35, 0.318)
     tilt = math.radians(5.0)
     assert cn.floor_guard(tilt, 0.0, 0.25, 0.22, hover, h_floor) == (0.0, 0.0, True)
     assert cn.floor_guard(0.0, -tilt, 0.25, float("-inf"), hover, h_floor) == (0.0, 0.0, True)  # слепая зона

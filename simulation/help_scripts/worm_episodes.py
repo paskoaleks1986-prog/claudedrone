@@ -371,14 +371,14 @@ def main(argv: list[str]) -> int:
             continue
         # ── скрипт команд: роль пилота ──
         hold_alt = item["hold_alt"] if item else a.hold_alt
-        hh = HeightHold(hold_alt, thrust0=0.343, climb_rate=0.5)
+        hh = HeightHold(hold_alt, thrust0=0.318, climb_rate=0.5)
         hh.z_ref = a.hold_alt if not item else 1.0   # взлёт узла сброса — на 1 м; дальше плавно к hold_alt
         if item and item["from_ground"]:
             hh.z_ref = None                          # с пола: контур начинает от текущего отсчёта
         t0, last_h_t = st["sim"], None
-        thrust = 0.343
+        thrust = 0.318
         recent: list[float] = []                    # тяга контура за последнюю секунду — для заморозки
-        frozen, was_hold = 0.343, True
+        frozen, was_hold = 0.318, True
         seconds = sum(sg["t"] for sg in item["segments"]) if item else a.seconds
         while st["sim"] - t0 < seconds:
             t = st["sim"] - t0
@@ -420,7 +420,7 @@ def main(argv: list[str]) -> int:
     if hh is not None and not a.no_land:
         print("посадка …", flush=True)
         t_end = time.monotonic() + 25
-        z_ref, last_h_t, thrust = a.hold_alt, None, 0.343
+        z_ref, last_h_t, thrust = a.hold_alt, None, 0.318
         while time.monotonic() < t_end:
             z_ref = max(0.0, z_ref - 0.3 / a.rate)
             hh.hold_alt = hh.z_ref = z_ref

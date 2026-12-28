@@ -138,7 +138,7 @@ class WormCmdNode(Node):
         self.thrust_min = float(p("thrust_min", 0.0).value)
         self.thrust_max = float(p("thrust_max", 0.8).value)
         # тяга висения: паспорт стенда docs/stand_passport/2026-12-02_worm-nogps_live-headless
-        self.hover = float(p("hover_thrust", 0.343).value)
+        self.hover = float(p("hover_thrust", 0.318).value)
         p("floor_guard", True)                    # читается каждый такт: ros2 param set … false
         self.floor_height, self.floor_thrust = floor_guard_thresholds()
         self.height_timeout = float(p("height_timeout_s", 0.5).value)
