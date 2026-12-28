@@ -1,0 +1,199 @@
+# План замеров B2-2 п.3: потеря высоты при наклоне с ПОСТОЯННОЙ тягой (контур высоты выключен).
+# free0 — та же замороженная тяга без наклона: опорное вертикальное ускорение. Курс сброса везде 0.
+episodes:
+- name: drop_pitch5
+  spawn: &id001
+  - -6.3
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 2.5
+    pitch: 5
+    hold: false
+    tag: drop_pitch5
+  - t: 2.5
+    pitch: -5
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: drop_pitch8
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 2.0
+    pitch: 8
+    hold: false
+    tag: drop_pitch8
+  - t: 2.0
+    pitch: -8
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: drop_pitch15
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 1.5
+    pitch: 15
+    hold: false
+    tag: drop_pitch15
+  - t: 1.5
+    pitch: -15
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: drop_roll8
+  spawn: &id002
+  - 4.0
+  - 3.6
+  - 0.0
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 2.0
+    roll: 8
+    hold: false
+    tag: drop_roll8
+  - t: 2.0
+    roll: -8
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: drop_roll15
+  spawn: *id002
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 1.5
+    roll: 15
+    hold: false
+    tag: drop_roll15
+  - t: 1.5
+    roll: -15
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: drop_pitch5
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 2.5
+    pitch: 5
+    hold: false
+    tag: drop_pitch5
+  - t: 2.5
+    pitch: -5
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: drop_pitch8
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 2.0
+    pitch: 8
+    hold: false
+    tag: drop_pitch8
+  - t: 2.0
+    pitch: -8
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: drop_pitch15
+  spawn: *id001
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 1.5
+    pitch: 15
+    hold: false
+    tag: drop_pitch15
+  - t: 1.5
+    pitch: -15
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: drop_roll8
+  spawn: *id002
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 2.0
+    roll: 8
+    hold: false
+    tag: drop_roll8
+  - t: 2.0
+    roll: -8
+    tag: brake
+  - t: 1.0
+    tag: hover
+- name: drop_roll15
+  spawn: *id002
+  hold_alt: 1.5
+  tof_guard_m: 0.9
+  segments:
+  - t: 5.0
+    tag: hover
+  - t: 1.5
+    hold: false
+    tag: free0
+  - t: 1.5
+    roll: 15
+    hold: false
+    tag: drop_roll15
+  - t: 1.5
+    roll: -15
+    tag: brake
+  - t: 1.0
+    tag: hover

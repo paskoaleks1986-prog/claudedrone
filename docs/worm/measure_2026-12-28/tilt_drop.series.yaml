@@ -1,0 +1,327 @@
+what: 'серия эпизодов стенда worm без GPS: сброс → взлёт → скрипт команд → запись'
+when: '2026-12-28 11:18:13'
+spawn: по плану (у каждого эпизода своя)
+plan: help_scripts/worm_plans/b2_2_tilt_drop.yaml
+episodes_requested: 10
+episodes_ready: 10
+script_seconds: 20.0
+tilt_deg: 3.0
+reset_time_sim_s:
+  n: 10
+  min: 14.0
+  median: 18.29
+  max: 27.09
+reset_time_wall_s:
+  n: 10
+  min: 14.54
+  median: 18.8
+  max: 27.79
+arm_rejected_in_episodes: 5
+takeoff_drift_m:
+  n: 10
+  min: 0.0
+  median: 0.02
+  max: 0.06
+records_dir: /data/drone_media/sim/worm_records/20261228-110121
+record_rows:
+- 209
+- 230
+- 170
+- 230
+- 210
+- 251
+- 60
+- 138
+- 230
+- 107
+channel_signs:
+  pitch_plus_dv_forward_mps:
+    n: 4
+    min: 1.89
+    median: 2.21
+    max: 3.16
+  roll_plus_dv_right_mps:
+    n: 3
+    min: 2.24
+    median: 2.3
+    max: 2.96
+  thrust_plus_dvz_mps:
+    n: 1
+    min: 0.67
+    median: 0.67
+    max: 0.67
+entry_speed_mps:
+  n: 10
+  min: 0.0
+  median: 0.01
+  max: 0.04
+tilt_est_err_deg:
+  n: 10
+  min: 0.06
+  median: 0.33
+  max: 1.6
+start_yaw_err_deg:
+  n: 10
+  min: 0.0
+  median: 0.05
+  max: 0.3
+records_near_obstacle: 0
+quality:
+- record: ep_016.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.03
+  start_yaw_err_deg: 0.0
+  travel_m: 5.82
+  tilt_est_err_deg: 0.08
+  tilt_max_deg: 10.5
+  tof_min_m: 0.9
+  near_obstacle: 0.0
+- record: ep_017.csv
+  start_offset_m: 0.06
+  entry_speed_mps: 0.03
+  start_yaw_err_deg: 0.0
+  travel_m: 8.56
+  tilt_est_err_deg: 0.45
+  tilt_max_deg: 8.5
+  tof_min_m: 1.21
+  near_obstacle: 0.0
+- record: ep_018.csv
+  start_offset_m: 0.02
+  entry_speed_mps: 0.03
+  start_yaw_err_deg: 0.3
+  travel_m: 5.86
+  tilt_est_err_deg: 0.32
+  tilt_max_deg: 15.7
+  tof_min_m: 0.91
+  near_obstacle: 0.0
+- record: ep_019.csv
+  start_offset_m: 0.05
+  entry_speed_mps: 0.01
+  start_yaw_err_deg: 0.2
+  travel_m: 4.85
+  tilt_est_err_deg: 0.06
+  tilt_max_deg: 8.4
+  tof_min_m: 0.83
+  near_obstacle: 0.0
+- record: ep_020.csv
+  start_offset_m: 0.01
+  entry_speed_mps: 0.01
+  start_yaw_err_deg: 0.0
+  travel_m: 4.72
+  tilt_est_err_deg: 0.07
+  tilt_max_deg: 15.4
+  tof_min_m: 1.09
+  near_obstacle: 0.0
+- record: ep_021.csv
+  start_offset_m: 0.01
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.1
+  travel_m: 7.94
+  tilt_est_err_deg: 0.35
+  tilt_max_deg: 5.4
+  tof_min_m: 1.13
+  near_obstacle: 0.0
+- record: ep_022.csv
+  start_offset_m: 0.06
+  entry_speed_mps: 0.04
+  start_yaw_err_deg: 0.2
+  travel_m: 0.56
+  tilt_est_err_deg: 0.95
+  tilt_max_deg: 1.0
+  tof_min_m: 0.95
+  near_obstacle: 0.0
+- record: ep_023.csv
+  start_offset_m: 0.03
+  entry_speed_mps: 0.01
+  start_yaw_err_deg: 0.1
+  travel_m: 5.73
+  tilt_est_err_deg: 1.6
+  tilt_max_deg: 13.7
+  tof_min_m: 1.02
+  near_obstacle: 0.0
+- record: ep_024.csv
+  start_offset_m: 0.01
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 4.18
+  tilt_est_err_deg: 0.09
+  tilt_max_deg: 8.3
+  tof_min_m: 0.95
+  near_obstacle: 0.0
+- record: ep_025.csv
+  start_offset_m: 0.02
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.83
+  tilt_est_err_deg: 0.37
+  tilt_max_deg: 0.6
+  tof_min_m: 0.93
+  near_obstacle: 0.0
+episodes:
+- episode: 1
+  name: drop_pitch5
+  assist: false
+  ready: true
+  reset_sim_s: 16.56
+  reset_wall_s: 17.22
+  phases_s:
+    disarm: 0.05
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 3.2
+    climb: 8.1
+  arm_rejects:
+  - 'Arm: AHRS: EKF3 Roll/Pitch inconsistent 10 deg. Wa'
+  - 'Arm: AHRS: EKF3 Roll/Pitch inconsistent 45 deg. Wa'
+  - 'Arm: AHRS: EKF3 still initialising'
+  - 'Arm: EKF attitude is bad'
+  - 'Arm: Need Alt Estimate'
+  stopped: ToF 0.68 м < 0.9 м на 10.47 с (brake)
+- episode: 2
+  name: drop_pitch8
+  assist: false
+  ready: true
+  reset_sim_s: 23.14
+  reset_wall_s: 23.35
+  phases_s:
+    disarm: 0.42
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 7.8
+    climb: 9.7
+  arm_rejects:
+  - 'Arm: AHRS: EKF3 Yaw inconsistent 78 deg. Wait or r'
+  - 'Arm: AHRS: EKF3 still initialising'
+  - 'Arm: Accels inconsistent'
+  - 'Arm: EKF attitude is bad'
+  - 'Arm: Need Alt Estimate'
+- episode: 3
+  name: drop_pitch15
+  assist: false
+  ready: true
+  reset_sim_s: 15.07
+  reset_wall_s: 15.94
+  phases_s:
+    disarm: 0.76
+    teleport: 0.31
+    ground_settle: 4.79
+    set_mode: 0.1
+    arm: 0.8
+    climb: 8.3
+  arm_rejects: []
+  stopped: ToF 0.61 м < 0.9 м на 8.53 с (brake)
+- episode: 4
+  name: drop_roll8
+  assist: false
+  ready: true
+  reset_sim_s: 18.37
+  reset_wall_s: 18.75
+  phases_s:
+    disarm: 0.16
+    teleport: 0.29
+    ground_settle: 4.81
+    set_mode: 0.1
+    arm: 3.8
+    climb: 9.2
+  arm_rejects:
+  - 'Arm: AHRS: EKF3 still initialising'
+  - 'Arm: EKF attitude is bad'
+  - 'Arm: Need Alt Estimate'
+- episode: 5
+  name: drop_roll15
+  assist: false
+  ready: true
+  reset_sim_s: 18.4
+  reset_wall_s: 18.9
+  phases_s:
+    disarm: 0.29
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 2.8
+    climb: 10.1
+  arm_rejects:
+  - 'Arm: AHRS: EKF3 Yaw inconsistent 92 deg. Wait or r'
+  - 'Arm: AHRS: EKF3 still initialising'
+  - 'Arm: EKF attitude is bad'
+  - 'Arm: Need Alt Estimate'
+- episode: 6
+  name: drop_pitch5
+  assist: false
+  ready: true
+  reset_sim_s: 14.0
+  reset_wall_s: 14.54
+  phases_s:
+    disarm: 0.38
+    teleport: 0.29
+    ground_settle: 4.81
+    set_mode: 0.1
+    arm: 0.8
+    climb: 7.6
+  arm_rejects: []
+- episode: 7
+  name: drop_pitch8
+  assist: false
+  ready: true
+  reset_sim_s: 14.25
+  reset_wall_s: 14.74
+  phases_s:
+    disarm: 0.85
+    teleport: 0.27
+    ground_settle: 4.83
+    set_mode: 0.1
+    arm: 0.8
+    climb: 7.4
+  arm_rejects: []
+  stopped: ToF 0.88 м < 0.9 м на 3.03 с (hover)
+- episode: 8
+  name: drop_pitch15
+  assist: false
+  ready: true
+  reset_sim_s: 27.09
+  reset_wall_s: 27.79
+  phases_s:
+    disarm: 0.57
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 0.8
+    climb: 20.5
+  arm_rejects: []
+  stopped: ToF 0.86 м < 0.9 м на 6.93 с (drop_pitch15)
+- episode: 9
+  name: drop_roll8
+  assist: false
+  ready: true
+  reset_sim_s: 18.65
+  reset_wall_s: 19.44
+  phases_s:
+    disarm: 0.55
+    teleport: 0.31
+    ground_settle: 4.79
+    set_mode: 0.1
+    arm: 2.8
+    climb: 10.1
+  arm_rejects:
+  - 'Arm: AHRS: EKF3 Roll/Pitch inconsistent 27 deg. Wa'
+  - 'Arm: AHRS: EKF3 Yaw inconsistent 89 deg. Wait or r'
+  - 'Arm: AHRS: EKF3 still initialising'
+  - 'Arm: EKF attitude is bad'
+  - 'Arm: Need Alt Estimate'
+- episode: 10
+  name: drop_roll15
+  assist: false
+  ready: true
+  reset_sim_s: 18.2
+  reset_wall_s: 18.84
+  phases_s:
+    disarm: 0.38
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 0.8
+    climb: 11.8
+  arm_rejects: []
+  stopped: ToF 0.87 м < 0.9 м на 5.37 с (free0)

@@ -1,0 +1,207 @@
+what: 'серия эпизодов стенда worm без GPS: сброс → взлёт → скрипт команд → запись'
+when: '2026-12-28 11:06:58'
+spawn: по плану (у каждого эпизода своя)
+plan: help_scripts/worm_plans/b2_2_thrust.yaml
+episodes_requested: 6
+episodes_ready: 6
+script_seconds: 20.0
+tilt_deg: 3.0
+reset_time_sim_s:
+  n: 6
+  min: 13.39
+  median: 16.8
+  max: 30.2
+reset_time_wall_s:
+  n: 6
+  min: 13.91
+  median: 18.89
+  max: 30.98
+arm_rejected_in_episodes: 2
+takeoff_drift_m:
+  n: 6
+  min: 0.02
+  median: 0.02
+  max: 0.04
+records_dir: /data/drone_media/sim/worm_records/20261228-110121
+record_rows:
+- 608
+- 695
+- 608
+- 695
+- 609
+- 696
+channel_signs:
+  roll_plus_dv_right_mps:
+    n: 6
+    min: 0.03
+    median: 0.05
+    max: 0.51
+  thrust_plus_dvz_mps:
+    n: 2
+    min: 0.88
+    median: 2.14
+    max: 3.4
+entry_speed_mps:
+  n: 6
+  min: 0.0
+  median: 0.01
+  max: 0.02
+tilt_est_err_deg:
+  n: 6
+  min: 0.12
+  median: 0.33
+  max: 0.55
+start_yaw_err_deg:
+  n: 6
+  min: 0.0
+  median: 0.0
+  max: 0.4
+records_near_obstacle: 0
+quality:
+- record: ep_001.csv
+  start_offset_m: 0.02
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.37
+  tilt_est_err_deg: 0.25
+  tilt_max_deg: 16.6
+  tof_min_m: 1.71
+  near_obstacle: 0.0
+- record: ep_002.csv
+  start_offset_m: 0.04
+  entry_speed_mps: 0.02
+  start_yaw_err_deg: 0.0
+  travel_m: 0.26
+  tilt_est_err_deg: 0.12
+  tilt_max_deg: 20.5
+  tof_min_m: 1.7
+  near_obstacle: 0.0
+- record: ep_003.csv
+  start_offset_m: 0.02
+  entry_speed_mps: 0.01
+  start_yaw_err_deg: 0.4
+  travel_m: 0.16
+  tilt_est_err_deg: 0.54
+  tilt_max_deg: 12.9
+  tof_min_m: 1.65
+  near_obstacle: 0.0
+- record: ep_004.csv
+  start_offset_m: 0.02
+  entry_speed_mps: 0.02
+  start_yaw_err_deg: 0.1
+  travel_m: 0.11
+  tilt_est_err_deg: 0.55
+  tilt_max_deg: 16.3
+  tof_min_m: 1.75
+  near_obstacle: 0.0
+- record: ep_005.csv
+  start_offset_m: 0.04
+  entry_speed_mps: 0.01
+  start_yaw_err_deg: 0.0
+  travel_m: 0.24
+  tilt_est_err_deg: 0.41
+  tilt_max_deg: 14.8
+  tof_min_m: 1.73
+  near_obstacle: 0.0
+- record: ep_006.csv
+  start_offset_m: 0.02
+  entry_speed_mps: 0.02
+  start_yaw_err_deg: 0.0
+  travel_m: 0.19
+  tilt_est_err_deg: 0.14
+  tilt_max_deg: 15.3
+  tof_min_m: 1.72
+  near_obstacle: 0.0
+episodes:
+- episode: 1
+  name: thrust_steps
+  assist: true
+  ready: true
+  reset_sim_s: 30.2
+  reset_wall_s: 30.98
+  phases_s:
+    disarm: 0.1
+    teleport: 0.29
+    ground_settle: 4.82
+    set_mode: 0.2
+    arm: 18.72
+    climb: 6.08
+  arm_rejects:
+  - 'Arm: Accels inconsistent'
+  - 'Arm: Gyros inconsistent'
+- episode: 2
+  name: thrust_limits
+  assist: true
+  ready: true
+  reset_sim_s: 17.28
+  reset_wall_s: 17.63
+  phases_s:
+    disarm: 0.47
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 4.8
+    climb: 6.8
+  arm_rejects:
+  - 'Arm: AHRS: EKF3 still initialising'
+  - 'Arm: EKF attitude is bad'
+  - 'Arm: Need Alt Estimate'
+  - 'PreArm: AHRS: EKF3 still initialising'
+  - 'PreArm: EKF attitude is bad'
+  - 'PreArm: Need Alt Estimate'
+- episode: 3
+  name: thrust_steps
+  assist: true
+  ready: true
+  reset_sim_s: 16.32
+  reset_wall_s: 16.81
+  phases_s:
+    disarm: 0.41
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 0.8
+    climb: 9.9
+  arm_rejects: []
+- episode: 4
+  name: thrust_limits
+  assist: true
+  ready: true
+  reset_sim_s: 13.39
+  reset_wall_s: 13.91
+  phases_s:
+    disarm: 0.69
+    teleport: 0.29
+    ground_settle: 4.81
+    set_mode: 0.1
+    arm: 0.8
+    climb: 6.7
+  arm_rejects: []
+- episode: 5
+  name: thrust_steps
+  assist: true
+  ready: true
+  reset_sim_s: 13.72
+  reset_wall_s: 20.15
+  phases_s:
+    disarm: 0.5
+    teleport: 0.2
+    ground_settle: 4.9
+    set_mode: 0.1
+    arm: 0.8
+    climb: 7.2
+  arm_rejects: []
+- episode: 6
+  name: thrust_limits
+  assist: true
+  ready: true
+  reset_sim_s: 21.35
+  reset_wall_s: 27.21
+  phases_s:
+    disarm: 0.34
+    teleport: 0.32
+    ground_settle: 4.88
+    set_mode: 0.1
+    arm: 0.7
+    climb: 15.0
+  arm_rejects: []

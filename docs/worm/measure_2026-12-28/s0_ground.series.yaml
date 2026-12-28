@@ -1,0 +1,257 @@
+what: 'серия эпизодов стенда worm без GPS: сброс → взлёт → скрипт команд → запись'
+when: '2026-12-28 11:22:42'
+spawn: по плану (у каждого эпизода своя)
+plan: help_scripts/worm_plans/s0_ground.yaml
+episodes_requested: 9
+episodes_ready: 9
+script_seconds: 20.0
+tilt_deg: 3.0
+reset_time_sim_s:
+  n: 9
+  min: 5.64
+  median: 6.39
+  max: 7.0
+reset_time_wall_s:
+  n: 9
+  min: 5.96
+  median: 6.74
+  max: 7.45
+arm_rejected_in_episodes: 0
+takeoff_drift_m:
+  n: 9
+  min: 0.0
+  median: 0.0
+  max: 0.0
+records_dir: /data/drone_media/sim/worm_records/20261228-110121
+record_rows:
+- 640
+- 352
+- 373
+- 427
+- 480
+- 353
+- 373
+- 427
+- 480
+channel_signs:
+  thrust_plus_dvz_mps:
+    n: 9
+    min: -0.04
+    median: 1.38
+    max: 3.13
+entry_speed_mps:
+  n: 9
+  min: 0.0
+  median: 0.0
+  max: 0.0
+tilt_est_err_deg:
+  n: 9
+  min: 0.11
+  median: 0.26
+  max: 0.28
+start_yaw_err_deg:
+  n: 9
+  min: 0.0
+  median: 0.0
+  max: 0.0
+records_near_obstacle: 0
+quality:
+- record: ep_026.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.01
+  tilt_est_err_deg: 0.11
+  tilt_max_deg: 0.6
+  tof_min_m: 1.69
+  near_obstacle: 0.0
+- record: ep_027.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.02
+  tilt_est_err_deg: 0.27
+  tilt_max_deg: 0.8
+  tof_min_m: 1.74
+  near_obstacle: 0.0
+- record: ep_028.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.02
+  tilt_est_err_deg: 0.2
+  tilt_max_deg: 0.8
+  tof_min_m: 1.69
+  near_obstacle: 0.0
+- record: ep_029.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.01
+  tilt_est_err_deg: 0.28
+  tilt_max_deg: 0.7
+  tof_min_m: 1.73
+  near_obstacle: 0.0
+- record: ep_030.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.03
+  tilt_est_err_deg: 0.27
+  tilt_max_deg: 0.8
+  tof_min_m: 1.73
+  near_obstacle: 0.0
+- record: ep_031.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.02
+  tilt_est_err_deg: 0.21
+  tilt_max_deg: 0.6
+  tof_min_m: 1.67
+  near_obstacle: 0.0
+- record: ep_032.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.02
+  tilt_est_err_deg: 0.23
+  tilt_max_deg: 0.9
+  tof_min_m: 1.75
+  near_obstacle: 0.0
+- record: ep_033.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.02
+  tilt_est_err_deg: 0.26
+  tilt_max_deg: 0.6
+  tof_min_m: 1.7
+  near_obstacle: 0.0
+- record: ep_034.csv
+  start_offset_m: 0.0
+  entry_speed_mps: 0.0
+  start_yaw_err_deg: 0.0
+  travel_m: 0.02
+  tilt_est_err_deg: 0.27
+  tilt_max_deg: 0.7
+  tof_min_m: 1.66
+  near_obstacle: 0.0
+episodes:
+- episode: 1
+  name: ground_idle_takeoff_land
+  assist: true
+  ready: true
+  reset_sim_s: 5.64
+  reset_wall_s: 5.96
+  phases_s:
+    disarm: 0.03
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 0.4
+  arm_rejects: []
+- episode: 2
+  name: floor_hover_0.4
+  assist: true
+  ready: true
+  reset_sim_s: 6.96
+  reset_wall_s: 7.45
+  phases_s:
+    disarm: 0.95
+    teleport: 0.27
+    ground_settle: 4.83
+    set_mode: 0.1
+    arm: 0.8
+  arm_rejects: []
+- episode: 3
+  name: floor_hover_0.5
+  assist: true
+  ready: true
+  reset_sim_s: 6.39
+  reset_wall_s: 6.52
+  phases_s:
+    disarm: 0.37
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 0.8
+  arm_rejects: []
+- episode: 4
+  name: floor_hover_1.0
+  assist: true
+  ready: true
+  reset_sim_s: 6.33
+  reset_wall_s: 6.43
+  phases_s:
+    disarm: 0.32
+    teleport: 0.27
+    ground_settle: 4.83
+    set_mode: 0.1
+    arm: 0.8
+  arm_rejects: []
+- episode: 5
+  name: floor_hover_1.5
+  assist: true
+  ready: true
+  reset_sim_s: 6.62
+  reset_wall_s: 7.01
+  phases_s:
+    disarm: 0.62
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 0.8
+  arm_rejects: []
+- episode: 6
+  name: floor_hover_0.4
+  assist: true
+  ready: true
+  reset_sim_s: 7.0
+  reset_wall_s: 7.14
+  phases_s:
+    disarm: 0.99
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 0.8
+  arm_rejects: []
+- episode: 7
+  name: floor_hover_0.5
+  assist: true
+  ready: true
+  reset_sim_s: 6.37
+  reset_wall_s: 6.72
+  phases_s:
+    disarm: 0.37
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 0.8
+  arm_rejects: []
+- episode: 8
+  name: floor_hover_1.0
+  assist: true
+  ready: true
+  reset_sim_s: 6.3
+  reset_wall_s: 6.79
+  phases_s:
+    disarm: 0.3
+    teleport: 0.29
+    ground_settle: 4.81
+    set_mode: 0.1
+    arm: 0.8
+  arm_rejects: []
+- episode: 9
+  name: floor_hover_1.5
+  assist: true
+  ready: true
+  reset_sim_s: 6.63
+  reset_wall_s: 6.74
+  phases_s:
+    disarm: 0.62
+    teleport: 0.28
+    ground_settle: 4.82
+    set_mode: 0.1
+    arm: 0.8
+  arm_rejects: []

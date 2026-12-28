@@ -1,0 +1,294 @@
+records_dir: /data/drone_media/sim/worm_records/20261228-110121
+plan: help_scripts/worm_plans/b2_2_tilt_drop.yaml
+episodes:
+- record: ep_016.csv
+  name: drop_pitch5
+  entry_speed_mps: 0.03
+  start_offset_m: 0.0
+  start_yaw_err_deg: 0.0
+  tof_min_m: 0.9
+  measured:
+  - tag: free0
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.3389
+    accel_z_mps2: -0.02
+    vz_start_mps: -0.089
+    vz_end_mps: -0.13
+    tilt_true_deg: 0.21
+    dz_m: -0.17
+  - tag: drop_pitch5
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 5
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 2.45
+    thrust_cmd: 0.3389
+    accel_z_mps2: -0.06
+    vz_start_mps: -0.134
+    vz_end_mps: -0.287
+    tilt_true_deg: 4.91
+    dz_m: -0.509
+- record: ep_017.csv
+  name: drop_pitch8
+  entry_speed_mps: 0.03
+  start_offset_m: 0.06
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.21
+  measured:
+  - tag: free0
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.3407
+    accel_z_mps2: -0.033
+    vz_start_mps: -0.025
+    vz_end_mps: -0.083
+    tilt_true_deg: 0.32
+    dz_m: -0.088
+  - tag: drop_pitch8
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 8
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.95
+    thrust_cmd: 0.3407
+    accel_z_mps2: -0.064
+    vz_start_mps: -0.086
+    vz_end_mps: -0.214
+    tilt_true_deg: 7.93
+    dz_m: -0.25
+- record: ep_018.csv
+  name: drop_pitch15
+  entry_speed_mps: 0.03
+  start_offset_m: 0.02
+  start_yaw_err_deg: 0.3
+  tof_min_m: 0.91
+  measured:
+  - tag: free0
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.3419
+    accel_z_mps2: 0.003
+    vz_start_mps: -0.027
+    vz_end_mps: -0.039
+    tilt_true_deg: 0.56
+    dz_m: -0.065
+  - tag: drop_pitch15
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 15
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.3421
+    accel_z_mps2: -0.195
+    vz_start_mps: -0.033
+    vz_end_mps: -0.273
+    tilt_true_deg: 14.5
+    dz_m: -0.163
+- record: ep_019.csv
+  name: drop_roll8
+  entry_speed_mps: 0.01
+  start_offset_m: 0.05
+  start_yaw_err_deg: 0.2
+  tof_min_m: 0.83
+  measured:
+  - tag: free0
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.3441
+    accel_z_mps2: 0.061
+    vz_start_mps: -0.051
+    vz_end_mps: 0.011
+    tilt_true_deg: 0.24
+    dz_m: -0.038
+  - tag: drop_roll8
+    kind: vertical
+    cmd_roll_deg: 8
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.95
+    thrust_cmd: 0.3441
+    accel_z_mps2: -0.019
+    vz_start_mps: 0.014
+    vz_end_mps: -0.019
+    tilt_true_deg: 7.4
+    dz_m: 0.042
+- record: ep_020.csv
+  name: drop_roll15
+  entry_speed_mps: 0.01
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.0
+  tof_min_m: 1.09
+  measured:
+  - tag: free0
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.3448
+    accel_z_mps2: 0.014
+    vz_start_mps: 0.059
+    vz_end_mps: 0.106
+    tilt_true_deg: 0.21
+    dz_m: 0.138
+  - tag: drop_roll15
+    kind: vertical
+    cmd_roll_deg: 15
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.3448
+    accel_z_mps2: -0.094
+    vz_start_mps: 0.108
+    vz_end_mps: -0.027
+    tilt_true_deg: 13.67
+    dz_m: 0.106
+- record: ep_021.csv
+  name: drop_pitch5
+  entry_speed_mps: 0.0
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.1
+  tof_min_m: 1.13
+  measured:
+  - tag: free0
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.3463
+    accel_z_mps2: 0.072
+    vz_start_mps: 0.012
+    vz_end_mps: 0.142
+    tilt_true_deg: 0.37
+    dz_m: 0.142
+  - tag: drop_pitch5
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 5
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 2.45
+    thrust_cmd: 0.3463
+    accel_z_mps2: -0.011
+    vz_start_mps: 0.147
+    vz_end_mps: 0.119
+    tilt_true_deg: 5.2
+    dz_m: 0.365
+- record: ep_022.csv
+  name: drop_pitch8
+  entry_speed_mps: 0.04
+  start_offset_m: 0.06
+  start_yaw_err_deg: 0.2
+  tof_min_m: 0.95
+  measured: []
+- record: ep_023.csv
+  name: drop_pitch15
+  entry_speed_mps: 0.01
+  start_offset_m: 0.03
+  start_yaw_err_deg: 0.1
+  tof_min_m: 1.02
+  measured:
+  - tag: free0
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.3456
+    accel_z_mps2: 0.063
+    vz_start_mps: 0.005
+    vz_end_mps: 0.073
+    tilt_true_deg: 1.65
+    dz_m: 0.052
+  - tag: drop_pitch15
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 15
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 0.3
+    thrust_cmd: 0.3456
+    accel_z_mps2: -0.144
+    vz_start_mps: 0.076
+    vz_end_mps: 0.055
+    tilt_true_deg: 10.53
+    dz_m: 0.021
+- record: ep_024.csv
+  name: drop_roll8
+  entry_speed_mps: 0.0
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.0
+  tof_min_m: 0.95
+  measured:
+  - tag: free0
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.45
+    thrust_cmd: 0.346
+    accel_z_mps2: 0.064
+    vz_start_mps: -0.01
+    vz_end_mps: 0.108
+    tilt_true_deg: 0.2
+    dz_m: 0.103
+  - tag: drop_roll8
+    kind: vertical
+    cmd_roll_deg: 8
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 1.95
+    thrust_cmd: 0.3457
+    accel_z_mps2: -0.029
+    vz_start_mps: 0.109
+    vz_end_mps: 0.067
+    tilt_true_deg: 7.63
+    dz_m: 0.224
+- record: ep_025.csv
+  name: drop_roll15
+  entry_speed_mps: 0.0
+  start_offset_m: 0.02
+  start_yaw_err_deg: 0.0
+  tof_min_m: 0.93
+  measured:
+  - tag: free0
+    kind: vertical
+    cmd_roll_deg: 0.0
+    cmd_pitch_deg: 0.0
+    dthrust: 0.0
+    thrust_abs: null
+    seconds: 0.3
+    thrust_cmd: 0.3428
+    accel_z_mps2: 0.087
+    vz_start_mps: -0.081
+    vz_end_mps: -0.027
+    tilt_true_deg: 0.54
+    dz_m: -0.011

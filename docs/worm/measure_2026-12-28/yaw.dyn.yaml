@@ -1,0 +1,132 @@
+records_dir: /data/drone_media/sim/worm_records/20261228-110121
+plan: help_scripts/worm_plans/b2_2_yaw.yaml
+episodes:
+- record: ep_007.csv
+  name: yaw
+  entry_speed_mps: 0.03
+  start_offset_m: 0.01
+  start_yaw_err_deg: 0.2
+  tof_min_m: 1.78
+  measured:
+  - tag: yaw+0.5
+    kind: yaw
+    rate_cmd_radps: 0.5
+    seconds: 2.95
+    rate_true_radps: 0.508
+    gain: 1.016
+    t63_s: 0.05
+    gyro_z_mean_radps: 0.501
+    dyaw_rad: 1.445
+  - tag: yaw-0.5
+    kind: yaw
+    rate_cmd_radps: -0.5
+    seconds: 2.95
+    rate_true_radps: -0.508
+    gain: 1.015
+    t63_s: 0.1
+    gyro_z_mean_radps: -0.501
+    dyaw_rad: -1.438
+  - tag: yaw+1.0
+    kind: yaw
+    rate_cmd_radps: 1.0
+    seconds: 2.95
+    rate_true_radps: 1.015
+    gain: 1.015
+    t63_s: 0.1
+    gyro_z_mean_radps: 1.0
+    dyaw_rad: 2.863
+  - tag: yaw-1.0
+    kind: yaw
+    rate_cmd_radps: -1.0
+    seconds: 2.95
+    rate_true_radps: -1.014
+    gain: 1.014
+    t63_s: 0.15
+    gyro_z_mean_radps: -1.016
+    dyaw_rad: -2.835
+- record: ep_008.csv
+  name: yaw
+  entry_speed_mps: 0.01
+  start_offset_m: 0.03
+  start_yaw_err_deg: 0.1
+  tof_min_m: 1.74
+  measured:
+  - tag: yaw+0.5
+    kind: yaw
+    rate_cmd_radps: 0.5
+    seconds: 2.95
+    rate_true_radps: 0.506
+    gain: 1.012
+    t63_s: 0.1
+    gyro_z_mean_radps: 0.505
+    dyaw_rad: 1.426
+  - tag: yaw-0.5
+    kind: yaw
+    rate_cmd_radps: -0.5
+    seconds: 2.95
+    rate_true_radps: -0.509
+    gain: 1.019
+    t63_s: 0.05
+    gyro_z_mean_radps: -0.501
+    dyaw_rad: -1.458
+  - tag: yaw+1.0
+    kind: yaw
+    rate_cmd_radps: 1.0
+    seconds: 2.95
+    rate_true_radps: 1.009
+    gain: 1.009
+    t63_s: 0.15
+    gyro_z_mean_radps: 1.017
+    dyaw_rad: 2.817
+  - tag: yaw-1.0
+    kind: yaw
+    rate_cmd_radps: -1.0
+    seconds: 2.95
+    rate_true_radps: -1.019
+    gain: 1.019
+    t63_s: 0.15
+    gyro_z_mean_radps: -1.016
+    dyaw_rad: -2.847
+- record: ep_009.csv
+  name: yaw
+  entry_speed_mps: 0.05
+  start_offset_m: 0.05
+  start_yaw_err_deg: 0.3
+  tof_min_m: 1.71
+  measured:
+  - tag: yaw+0.5
+    kind: yaw
+    rate_cmd_radps: 0.5
+    seconds: 2.95
+    rate_true_radps: 0.501
+    gain: 1.002
+    t63_s: 0.1
+    gyro_z_mean_radps: 0.496
+    dyaw_rad: 1.418
+  - tag: yaw-0.5
+    kind: yaw
+    rate_cmd_radps: -0.5
+    seconds: 2.95
+    rate_true_radps: -0.51
+    gain: 1.02
+    t63_s: 0.1
+    gyro_z_mean_radps: -0.51
+    dyaw_rad: -1.451
+  - tag: yaw+1.0
+    kind: yaw
+    rate_cmd_radps: 1.0
+    seconds: 2.95
+    rate_true_radps: 1.008
+    gain: 1.008
+    t63_s: 0.1
+    gyro_z_mean_radps: 1.018
+    dyaw_rad: 2.833
+  - tag: yaw-1.0
+    kind: yaw
+    rate_cmd_radps: -1.0
+    seconds: 2.95
+    rate_true_radps: -1.013
+    gain: 1.013
+    t63_s: 0.15
+    gyro_z_mean_radps: -1.01
+    dyaw_rad: -2.839

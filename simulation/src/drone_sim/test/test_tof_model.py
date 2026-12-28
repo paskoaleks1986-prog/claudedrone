@@ -36,7 +36,7 @@ def test_every_number_in_model_file_has_a_source_tag() -> None:
     for line in (SIM / "config" / "tof_model.yaml").read_text().splitlines():
         body = line.split("#")[0]
         if re.search(r":\s*-?\d", body) and "count" not in body:
-            assert re.search(r"\[(DS|R83|SIM|BW)\]", line), f"нет источника: {line.strip()}"
+            assert re.search(r"\[(DS|R83|SIM|BW|SUBST)\]", line), f"нет источника: {line.strip()}"
 
 
 def test_ray_angles_span_the_cone_symmetrically() -> None:
@@ -155,7 +155,9 @@ def test_height_reading_follows_down_sensor_model() -> None:
     from drone_sim.height_worm_node import height_reading
     assert height_reading(1.0, 0.03, 0.2, 8.0) == pytest.approx(1.03)
     assert height_reading(0.17, 0.0, 0.2, 8.0) == -m.inf                # ближе слепой зоны
-    assert height_reading(0.245, -0.05, 0.2, 8.0) == -m.inf             # на земле + смещение вниз
+    # слепая зона — по истинной дальности: на земле (0.245 м) замер есть при любом смещении эпизода
+    assert height_reading(0.245, -0.05, 0.2, 8.0) == pytest.approx(0.195)
+    assert height_reading(0.19, +0.05, 0.2, 8.0) == -m.inf              # истина ближе зоны — замера нет
     assert height_reading(m.inf, 0.0, 0.2, 8.0) == m.inf and height_reading(9.0, 0.0, 0.2, 8.0) == m.inf
     assert m.isnan(height_reading(m.nan, 0.0, 0.2, 8.0))
     down = yaml.safe_load((SIM / "config" / "tof_model.yaml").read_text())["down"]

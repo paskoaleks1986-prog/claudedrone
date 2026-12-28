@@ -58,6 +58,67 @@ def script_len() -> float:
     return sum(s[0] for s in SCRIPT)
 
 
+SEG_DEFAULTS = {"t": 1.0, "roll": 0.0, "pitch": 0.0, "yaw_rate": 0.0, "dthrust": 0.0,
+                "thrust": None, "hold": True, "alt": None, "tag": ""}
+
+
+def load_plan(path: Path) -> list[dict]:
+    """План замеров (--plan, YAML): список эпизодов, у каждого своя поза сброса и свои отрезки.
+
+        episodes:
+          - name: pitch3
+            spawn: [-7, 0, 0]            # x, y, курс (рад)
+            hold_alt: 1.0                # высота, которую держит контур по нижнему дальномеру
+            tof_guard_m: 1.0             # кольцо ToF ближе — скрипт эпизода прекращается (0 — выкл)
+            segments:
+              - {t: 2, tag: hover}
+              - {t: 6, pitch: 3, tag: pitch3}          # roll/pitch в ГРАДУСАХ, yaw_rate рад/с
+              - {t: 1, dthrust: 0.05, hold: false}      # hold: false — контур высоты выключен,
+              - {t: 0.3, thrust: 0.8, hold: false}      #   тяга = замороженная + dthrust, либо thrust
+              - {t: 6, alt: 0.3}                        # новая высота контура (спуск 0.3 м/с, подъём 0.5)
+    assist: true у эпизода — помощь замерам: на отрезках БЕЗ своей команды наклона скрипт добавляет
+    наклон удержания точки по ИСТИНЕ от узла сброса (/worm/measure_assist_cmd). Без неё дрон без
+    GPS уплывает ~0.1 м/с² и за 10 с уходит в стену. В отчёте эпизод помечается assist: true.
+    from_ground: true у эпизода — сброс «с пола» (/worm/episode_reset_ground): узел сброса только
+    армит, взлетает скрипт своей тягой (контур высоты начинает от пола).
+    Пропущенные поля отрезка — нули, hold: true."""
+    doc = yaml.safe_load(Path(path).read_text())
+    out = []
+    for i, e in enumerate(doc["episodes"]):
+        segs = []
+        for sg in e["segments"]:
+            unknown = set(sg) - set(SEG_DEFAULTS)
+            if unknown:
+                raise ValueError(f"план, эпизод {i} ({e.get('name')}): неизвестные поля отрезка {sorted(unknown)}")
+            segs.append({**SEG_DEFAULTS, **sg})
+        spawn = [float(v) for v in e.get("spawn", [0, 0, 0])]
+        if len(spawn) != 3:
+            raise ValueError(f"план, эпизод {i}: spawn — три числа [x, y, курс]")
+        out.append({"name": str(e.get("name", f"ep{i}")), "spawn": spawn,
+                    "hold_alt": float(e.get("hold_alt", 1.0)),
+                    "tof_guard_m": float(e.get("tof_guard_m", 0.0)),
+                    "from_ground": bool(e.get("from_ground", False)),
+                    "assist": bool(e.get("assist", False)), "segments": segs})
+    return out
+
+
+def plan_segment(t: float, segments: list[dict]) -> dict | None:
+    """Отрезок плана в момент t (с начала скрипта эпизода); None — план кончился."""
+    acc = 0.0
+    for sg in segments:
+        acc += float(sg["t"])
+        if t < acc:
+            return sg
+    return None
+
+
+def plan_thrust(sg: dict, hold_thrust: float, frozen: float) -> float:
+    """Тяга отрезка: контур высоты + добавка (hold) | замороженная + добавка | заданная прямо."""
+    if sg["thrust"] is not None:
+        return float(sg["thrust"])
+    return (hold_thrust if sg["hold"] else frozen) + float(sg["dthrust"])
+
+
 def load_csv(path: Path) -> dict[str, list[float]]:
     with path.open() as f:
         rows = list(csv.DictReader(f))
@@ -117,7 +178,7 @@ def channel_signs(rec: dict[str, list[float]], dt: float) -> dict[str, float]:
 
 
 def episode_quality(rec: dict[str, list[float]], spawn_xy: tuple[float, float],
-                    near_obstacle_m: float = 0.30) -> dict[str, float]:
+                    near_obstacle_m: float = 0.30, spawn_yaw: float = 0.0) -> dict[str, float]:
     """Качество эпизода по ИСТИННОЙ позе записи — то, чего не видно по флагу «готов».
       start_offset_m     где дрон в начале записи относительно точки сброса (снос за взлёт)
       entry_speed_mps    горизонтальная скорость в начале записи
@@ -138,6 +199,9 @@ def episode_quality(rec: dict[str, list[float]], spawn_xy: tuple[float, float],
     return {
         "start_offset_m": round(math.hypot(rec["x"][0] - spawn_xy[0], rec["y"][0] - spawn_xy[1]), 2),
         "entry_speed_mps": round(math.hypot(rec["vx_gt"][0], rec["vy_gt"][0]), 2),
+        **({"start_yaw_err_deg": round(abs(math.degrees(
+            (rec["yaw"][0] - spawn_yaw + math.pi) % (2 * math.pi) - math.pi)), 1)}
+           if "yaw" in rec else {}),
         "travel_m": round(math.hypot(rec["x"][-1] - rec["x"][0], rec["y"][-1] - rec["y"][0]), 2),
         "tilt_est_err_deg": round(math.degrees(max(er, ep)), 2),
         "tilt_max_deg": round(math.degrees(max(max(abs(v) for v in rec["roll_gt"]),
@@ -167,6 +231,8 @@ def main(argv: list[str]) -> int:
                     "в $DRONE_MEDIA_ROOT/sim/worm_records)")
     ap.add_argument("--out", default="", help="файл отчёта YAML")
     ap.add_argument("--no-land", action="store_true")
+    ap.add_argument("--plan", default="", help="план замеров YAML (см. load_plan): свои поза сброса и "
+                    "отрезки команд на каждый эпизод; --episodes, --spawn, --seconds не действуют")
     ap.add_argument("--wait-stand", type=float, default=300.0,
                     help="ждать узлы стенда (подписчик /worm/episode_reset и /clock), с настенных")
     a = ap.parse_args(argv)
@@ -214,6 +280,14 @@ def main(argv: list[str]) -> int:
     node.create_subscription(String, "/worm/arm_reject", on_reject, 20)
     node.create_subscription(Range, "/worm/height", on_height, 10)
     reset_pub = node.create_publisher(Pose2D, "/worm/episode_reset", 10)
+    assist_pub = node.create_publisher(Bool, "/worm/measure_assist", 10)
+    st["assist"], st["assist_wall"] = (0.0, 0.0), 0.0
+
+    def on_assist(m):
+        st["assist"], st["assist_wall"] = (float(m.data[0]), float(m.data[1])), time.monotonic()
+
+    node.create_subscription(Float32MultiArray, "/worm/measure_assist_cmd", on_assist, 10)
+    reset_ground_pub = node.create_publisher(Pose2D, "/worm/episode_reset_ground", 10)
     cmd_pub = node.create_publisher(Float32MultiArray, "/worm/cmd_attitude", 10)
     stop_pub = node.create_publisher(Empty, "/worm/record_stop", 10)
     ep_stop_pub = node.create_publisher(Empty, "/worm/episode_stop", 10)
@@ -234,9 +308,23 @@ def main(argv: list[str]) -> int:
 
     x, y, yaw = (float(v) for v in a.spawn.split(","))
     tilt = math.radians(a.tilt_deg)
+    plan = load_plan(Path(a.plan)) if a.plan else None
+    if plan:
+        a.episodes = len(plan)
+    from sensor_msgs.msg import LaserScan
+    st["tof_min"] = float("inf")
+
+    def on_tof(m):
+        vals = [v for v in m.ranges if math.isfinite(v) and v > 0.0]
+        st["tof_min"] = min(vals) if vals else float("inf")
+
+    node.create_subscription(LaserScan, "/worm/tof", on_tof, 10)
     end = time.monotonic() + a.wait_stand
-    while (reset_pub.get_subscription_count() == 0 or st["sim"] == 0.0) and time.monotonic() < end:
+    # подписчиков двое (узел сброса и рекордер): ждать ОБОИХ, иначе сброс уходит одному рекордеру
+    # и серия висит (поймано 2026-12-28 при запуске на уже поднятом стенде)
+    while (reset_pub.get_subscription_count() < 2 or st["sim"] == 0.0) and time.monotonic() < end:
         time.sleep(0.2)
+    time.sleep(0.5)
     if reset_pub.get_subscription_count() == 0:
         print(f"worm_episodes: за {a.wait_stand:.0f} с нет подписчика /worm/episode_reset "
               f"(/clock={st['sim']:.1f}) — стенд --worm не поднят или другой ROS_AUTOMATIC_DISCOVERY_RANGE?",
@@ -246,19 +334,30 @@ def main(argv: list[str]) -> int:
 
     episodes = []
     hh = None                                       # ни один эпизод мог не выйти на «готов»
-    hh = None
+    spawns = []
     for ep in range(1, a.episodes + 1):
+        item = plan[ep - 1] if plan else None
+        if item:
+            x, y, yaw = item["spawn"]
+        spawns.append((x, y, yaw))
         with lock:
             st["phases"].clear()
             st["rejects"].clear()
         st["ready"] = None
         t_sim0, t_wall0 = st["sim"], time.monotonic()
-        reset_pub.publish(Pose2D(x=x, y=y, theta=yaw))
+        rpub = reset_ground_pub if item and item["from_ground"] else reset_pub
+        assist_pub.publish(Bool(data=bool(item and item["assist"])))
+        rpub.publish(Pose2D(x=x, y=y, theta=yaw))
         while st["ready"] is None and time.monotonic() - t_wall0 < a.reset_timeout:
             time.sleep(0.02)
+            if not st["phases"] and time.monotonic() - t_wall0 > 5.0 and "resent" not in st:
+                st["resent"] = True                 # узел сброса не откликнулся фазой — повтор, один раз
+                print("   узел сброса молчит 5 с — повторяю сброс", flush=True)
+                rpub.publish(Pose2D(x=x, y=y, theta=yaw))
+        st.pop("resent", None)
         with lock:
             phases, rejects = list(st["phases"]), list(st["rejects"])
-        info = {"episode": ep, "ready": bool(st["ready"]),
+        info = {"episode": ep, **({"name": item["name"], "assist": item["assist"]} if item else {}), "ready": bool(st["ready"]),
                 "reset_sim_s": round(st["sim"] - t_sim0, 2),
                 "reset_wall_s": round(time.monotonic() - t_wall0, 2),
                 "phases_s": {phases[i][1]: round(phases[i + 1][0] - phases[i][0], 2)
@@ -271,17 +370,48 @@ def main(argv: list[str]) -> int:
         if not st["ready"]:
             continue
         # ── скрипт команд: роль пилота ──
-        hh = HeightHold(a.hold_alt, thrust0=0.343, climb_rate=0.5)
-        hh.z_ref = a.hold_alt
+        hold_alt = item["hold_alt"] if item else a.hold_alt
+        hh = HeightHold(hold_alt, thrust0=0.343, climb_rate=0.5)
+        hh.z_ref = a.hold_alt if not item else 1.0   # взлёт узла сброса — на 1 м; дальше плавно к hold_alt
+        if item and item["from_ground"]:
+            hh.z_ref = None                          # с пола: контур начинает от текущего отсчёта
         t0, last_h_t = st["sim"], None
         thrust = 0.343
-        while st["sim"] - t0 < a.seconds:
+        recent: list[float] = []                    # тяга контура за последнюю секунду — для заморозки
+        frozen, was_hold = 0.343, True
+        seconds = sum(sg["t"] for sg in item["segments"]) if item else a.seconds
+        while st["sim"] - t0 < seconds:
             t = st["sim"] - t0
             if st["h"] is not None and st["h_t"] != last_h_t:
                 last_h_t = st["h_t"]
                 thrust = hh.update(st["h_t"], st["h"])
-            r, p, w, dth, _tag = script_at(t, tilt)
-            cmd_pub.publish(Float32MultiArray(data=[r, p, w, thrust + dth]))
+            if not item:
+                r, p, w, dth, _tag = script_at(t, tilt)
+                cmd_pub.publish(Float32MultiArray(data=[r, p, w, thrust + dth]))
+                time.sleep(1.0 / a.rate)
+                continue
+            sg = plan_segment(t, item["segments"])
+            if sg is None:
+                break
+            if item["tof_guard_m"] > 0 and st["tof_min"] < item["tof_guard_m"]:
+                info["stopped"] = f"ToF {st['tof_min']:.2f} м < {item['tof_guard_m']} м на {t:.2f} с ({sg['tag']})"
+                print(f"   стоп скрипта: {info['stopped']}", flush=True)
+                break
+            if sg["alt"] is not None:                # новая высота контура: спуск 0.3 м/с
+                hh.hold_alt = max(float(sg["alt"]), hh.hold_alt - 0.3 / a.rate) \
+                    if hh.hold_alt > float(sg["alt"]) else float(sg["alt"])
+            if sg["hold"] and sg["thrust"] is None:
+                recent = (recent + [thrust])[-int(a.rate):]
+            elif was_hold:
+                frozen = sum(recent) / len(recent) if recent else thrust
+            was_hold = sg["hold"] and sg["thrust"] is None
+            ar = ap_ = 0.0
+            if (item["assist"] and not sg["roll"] and not sg["pitch"]
+                    and time.monotonic() - st["assist_wall"] < 0.5):
+                ar, ap_ = st["assist"]
+            cmd_pub.publish(Float32MultiArray(data=[
+                math.radians(sg["roll"]) + ar, math.radians(sg["pitch"]) + ap_, float(sg["yaw_rate"]),
+                plan_thrust(sg, thrust, frozen)]))
             time.sleep(1.0 / a.rate)
 
     # ── посадка: плавное снижение по дальномеру, затем выключение моторов узлом сброса нет —
@@ -316,7 +446,9 @@ def main(argv: list[str]) -> int:
     time.sleep(1.0)
     signs, drift, rows, quality = [], [], [], []
     if rec_dir:
-        for f in sorted(rec_dir.glob("ep_*.csv"))[-a.episodes:]:
+        ready_spawns = [sp for sp, e in zip(spawns, episodes) if e["ready"]]
+        files = sorted(rec_dir.glob("ep_*.csv"))[-len(ready_spawns):] if ready_spawns else []
+        for f, (x, y, yaw) in zip(files, ready_spawns):
             rec = load_csv(f)
             if not rec:
                 continue
@@ -324,12 +456,14 @@ def main(argv: list[str]) -> int:
             meta = json.loads(f.with_suffix("").with_suffix(".meta.json").read_text())
             signs.append(channel_signs(rec, float(meta["control_dt"])))
             drift.append(math.hypot(rec["x"][0] - x, rec["y"][0] - y))
-            quality.append({"record": f.name, **episode_quality(rec, (x, y))})
+            quality.append({"record": f.name, **episode_quality(rec, (x, y), spawn_yaw=yaw)})
     ok = [e for e in episodes if e["ready"]]
     keys = sorted({k for s in signs for k in s})
     report = {
         "what": "серия эпизодов стенда worm без GPS: сброс → взлёт → скрипт команд → запись",
-        "when": time.strftime("%F %T"), "spawn": {"x": x, "y": y, "yaw": yaw},
+        "when": time.strftime("%F %T"),
+        "spawn": {"x": x, "y": y, "yaw": yaw} if not plan else "по плану (у каждого эпизода своя)",
+        "plan": a.plan or None,
         "episodes_requested": a.episodes, "episodes_ready": len(ok),
         "script_seconds": a.seconds, "tilt_deg": a.tilt_deg,
         "reset_time_sim_s": stat3([e["reset_sim_s"] for e in ok]),
@@ -340,6 +474,8 @@ def main(argv: list[str]) -> int:
         "channel_signs": {k: stat3([s[k] for s in signs if k in s]) for k in keys},
         "entry_speed_mps": stat3([q["entry_speed_mps"] for q in quality]),
         "tilt_est_err_deg": stat3([q["tilt_est_err_deg"] for q in quality]),
+        "start_yaw_err_deg": stat3([q["start_yaw_err_deg"] for q in quality
+                                    if "start_yaw_err_deg" in q]),
         "records_near_obstacle": int(sum(q["near_obstacle"] for q in quality)),
         "quality": quality,
         "episodes": episodes}

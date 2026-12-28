@@ -2,6 +2,7 @@
 строка рекордера, состав профиля запуска (путь команды — остаток TASK-128)."""
 from __future__ import annotations
 
+import pytest
 import csv
 import importlib.util
 import io
@@ -226,6 +227,60 @@ def test_exam_fails_without_stand_start_in_record() -> None:
     assert gc.check_exam({"ap_params_dump": {"taken_epoch": 1}}, {"taken_epoch": 1})
 
 
+# ── удержание места и курса при сбросе (TASK-154) ──
+def test_place_hold_signs_match_command_channels() -> None:
+    # знаки каналов проверены полётом 2026-12-28: +roll → вправо, +pitch → вперёд, +yaw_rate → CCW
+    ph = rs.PlaceHold(1.0, 0.0, 0.0, ki=0.0)
+    roll, pitch, _ = ph.update(0.05, 0.0, 0.0, 0.0, 0.0, 0.0)       # цель впереди
+    assert pitch > 0 and abs(roll) < 1e-9
+    ph = rs.PlaceHold(0.0, 1.0, 0.0, ki=0.0)
+    roll, pitch, _ = ph.update(0.05, 0.0, 0.0, 0.0, 0.0, 0.0)       # цель слева
+    assert roll < 0 and abs(pitch) < 1e-9
+    ph = rs.PlaceHold(1.0, 0.0, 0.0, ki=0.0)
+    roll, pitch, w = ph.update(0.05, 0.0, 0.0, math.pi / 2, 0.0, 0.0)   # нос на +Y: цель справа
+    assert roll > 0 and abs(pitch) < 1e-9 and w < 0                  # и довернуть по часовой
+    ph = rs.PlaceHold(0.0, 0.0, 0.0, ki=0.0)
+    roll, pitch, _ = ph.update(0.05, 0.0, 0.0, 0.0, 1.0, 0.0)       # летит вперёд → тормозить
+    assert pitch < 0
+
+
+def test_place_hold_limits_tilt_and_yaw_rate() -> None:
+    ph = rs.PlaceHold(50.0, -50.0, 3.0)
+    roll, pitch, w = ph.update(0.05, 0.0, 0.0, 0.0, 0.0, 0.0)
+    assert abs(roll) <= ph.tilt_max + 1e-9 and abs(pitch) <= ph.tilt_max + 1e-9
+    assert abs(w) <= ph.yaw_rate_max + 1e-9
+
+
+def test_place_hold_brings_drifting_drone_back_despite_tilt_estimate_error() -> None:
+    # модель: наклон → ускорение g·угол с запаздыванием 0.25 с; автопилот ошибается в наклоне
+    # на 1° (замер стенда: до 0.99°); старт в 1.5 м от точки со скоростью 0.6 м/с, курс 40° мимо
+    ph = rs.PlaceHold(0.0, 0.0, 0.0)
+    dt, g, bias = 0.02, 9.81, math.radians(1.0)
+    x, y, yaw, vx, vy, r_act, p_act = 1.2, -0.9, math.radians(40), 0.5, 0.3, 0.0, 0.0
+    for _ in range(int(25 / dt)):
+        roll, pitch, w = ph.update(dt, x, y, yaw, vx, vy)
+        r_act += dt / 0.25 * (roll + bias - r_act)
+        p_act += dt / 0.25 * (pitch - bias - p_act)
+        fwd, right = g * p_act, g * r_act
+        ax = fwd * math.cos(yaw) + right * math.sin(yaw)
+        ay = fwd * math.sin(yaw) - right * math.cos(yaw)
+        vx, vy = vx + ax * dt, vy + ay * dt
+        x, y, yaw = x + vx * dt, y + vy * dt, yaw + w * dt
+    ph.update(dt, x, y, yaw, vx, vy)
+    assert ph.settled(0.20, 0.10, math.radians(5.0)), (ph.dist, ph.speed, ph.yaw_err)
+    assert ph.dist < 0.05
+
+
+def test_reset_node_does_not_publish_truth_pose() -> None:
+    """Истина читается для удержания места, но наружу уходит только служебная команда."""
+    text = (SIM / "src" / "drone_sim" / "drone_sim" / "worm_reset_node.py").read_text()
+    pubs = [ln for ln in text.splitlines() if "create_publisher(" in ln]
+    assert pubs and all(("Bool" in ln or "String" in ln or "Empty" in ln
+                         or "/worm/cmd_attitude_sys" in ln
+                         or "/worm/measure_assist_cmd" in ln) for ln in pubs), pubs
+    assert "self.assist = False" in text            # помощь замерам выключена, пока не попросили
+
+
 def test_recorder_takes_stand_files_of_its_own_session(tmp_path) -> None:
     # стенд 2026-12-28: сессия worm, а рекордер читал sim-* — в записи был дамп от 02.12
     import json as _j
@@ -280,3 +335,60 @@ def test_episode_quality_flags_record_near_obstacle_and_tilt_estimate_error() ->
     assert q["near_obstacle"] == 1.0 and q["tof_min_m"] == 0.18
     assert abs(q["tilt_est_err_deg"] - 1.5) < 0.01
     assert we.episode_quality({}, (0.0, 0.0)) == {}
+
+
+# ── план замеров (worm_episodes.py --plan, B2-2) ──
+def test_measure_plan_fills_defaults_and_rejects_unknown_fields(tmp_path) -> None:
+    we = _episodes_mod()
+    f = tmp_path / "p.yaml"
+    f.write_text("episodes:\n  - name: a\n    spawn: [1, 2, 0.5]\n    segments:\n"
+                 "      - {t: 2}\n      - {t: 3, pitch: 5, hold: false, dthrust: 0.05}\n")
+    plan = we.load_plan(f)
+    assert plan[0]["spawn"] == [1.0, 2.0, 0.5] and plan[0]["hold_alt"] == 1.0
+    assert plan[0]["segments"][0]["hold"] is True and plan[0]["segments"][0]["pitch"] == 0.0
+    f.write_text("episodes:\n  - segments:\n      - {t: 1, pich: 5}\n")
+    with pytest.raises(ValueError):
+        we.load_plan(f)
+
+
+def test_measure_plan_segment_by_time_and_thrust_modes() -> None:
+    we = _episodes_mod()
+    segs = [{**we.SEG_DEFAULTS, "t": 2.0, "tag": "a"},
+            {**we.SEG_DEFAULTS, "t": 1.0, "dthrust": 0.05, "hold": False, "tag": "b"},
+            {**we.SEG_DEFAULTS, "t": 0.3, "thrust": 0.8, "hold": False, "tag": "c"}]
+    assert we.plan_segment(0.0, segs)["tag"] == "a" and we.plan_segment(2.5, segs)["tag"] == "b"
+    assert we.plan_segment(3.1, segs)["tag"] == "c" and we.plan_segment(3.31, segs) is None
+    assert we.plan_thrust(segs[0], 0.36, 0.34) == pytest.approx(0.36)      # контур высоты
+    assert we.plan_thrust(segs[1], 0.36, 0.34) == pytest.approx(0.39)      # замороженная + добавка
+    assert we.plan_thrust(segs[2], 0.36, 0.34) == pytest.approx(0.8)       # заданная прямо
+
+
+def test_shipped_measure_plans_load() -> None:
+    we = _episodes_mod()
+    plans = sorted((SIM / "help_scripts" / "worm_plans").glob("*.yaml"))
+    assert plans
+    for f in plans:
+        assert we.load_plan(f)
+
+
+def test_measure_plan_ground_start_and_altitude_segment(tmp_path) -> None:
+    we = _episodes_mod()
+    f = tmp_path / "p.yaml"
+    f.write_text("episodes:\n  - from_ground: true\n    segments:\n      - {t: 5, alt: 0.3}\n")
+    plan = we.load_plan(f)
+    assert plan[0]["from_ground"] is True and plan[0]["segments"][0]["alt"] == 0.3
+
+
+def test_reset_node_has_ground_start_that_skips_takeoff() -> None:
+    src = (SIM / "src/drone_sim/drone_sim/worm_reset_node.py").read_text()
+    assert '"/worm/episode_reset_ground"' in src and "takeoff=False" in src
+    rec = (SIM / "src/drone_sim/drone_sim/worm_recorder_node.py").read_text()
+    assert '"/worm/episode_reset_ground"' in rec      # запись эпизода «с пола» тоже закрывается сбросом
+
+
+def test_record_meta_says_how_episode_was_started() -> None:
+    from drone_sim.worm_recorder_node import parse_reset_info
+    assert parse_reset_info("reset_hold=truth;start=air") == {"reset_hold": "truth", "start": "air"}
+    assert parse_reset_info("мусор;start=ground;x=1") == {"start": "ground"}
+    src = (SIM / "src/drone_sim/drone_sim/worm_recorder_node.py").read_text()
+    assert '"reset_hold"' in src and '"measure_assist"' in src

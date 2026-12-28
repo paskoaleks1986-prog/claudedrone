@@ -1,0 +1,164 @@
+# Проба серии s0 (слово Aleks 28.12 10:56): эпизод С ПОЛА — узел сброса только армит (GUIDED_NOGPS),
+# взлёт, зависание и посадка — командой тяги скрипта по нижнему дальномеру.
+# 1) 15 с на полу с нулевой тягой: не снимет ли автопилот арм сам; взлёт на 1 м; посадка.
+# 2) зависание на 0.4 / 0.5 / 1.0 / 1.5 м по 8 с: тяга висения от высоты (влияние пола).
+# assist: true — точку между отрезками держит помощь по истине (иначе дрон уплывает в стену).
+episodes:
+- name: ground_idle_takeoff_land
+  spawn: &id001
+  - 4.0
+  - 0.0
+  - 0.0
+  from_ground: true
+  hold_alt: 1.0
+  segments:
+  - t: 15.0
+    thrust: 0.0
+    hold: false
+    tag: idle0
+  - t: 8.0
+    tag: takeoff
+  - t: 7.0
+    alt: 0.0
+    tag: land
+  - t: 2.0
+    thrust: 0.0
+    hold: false
+    tag: on_floor
+  assist: true
+- name: floor_hover_0.4
+  spawn: *id001
+  from_ground: true
+  hold_alt: 0.4
+  segments:
+  - t: 4.6
+    tag: takeoff
+  - t: 8.0
+    tag: hov0.4
+  - t: 4.0
+    alt: 0.0
+    tag: land
+  - t: 1.0
+    thrust: 0.0
+    hold: false
+    tag: on_floor
+  assist: true
+- name: floor_hover_0.5
+  spawn: *id001
+  from_ground: true
+  hold_alt: 0.5
+  segments:
+  - t: 5.0
+    tag: takeoff
+  - t: 8.0
+    tag: hov0.5
+  - t: 4.666666666666667
+    alt: 0.0
+    tag: land
+  - t: 1.0
+    thrust: 0.0
+    hold: false
+    tag: on_floor
+  assist: true
+- name: floor_hover_1.0
+  spawn: *id001
+  from_ground: true
+  hold_alt: 1.0
+  segments:
+  - t: 6.0
+    tag: takeoff
+  - t: 8.0
+    tag: hov1.0
+  - t: 6.333333333333334
+    alt: 0.0
+    tag: land
+  - t: 1.0
+    thrust: 0.0
+    hold: false
+    tag: on_floor
+  assist: true
+- name: floor_hover_1.5
+  spawn: *id001
+  from_ground: true
+  hold_alt: 1.5
+  segments:
+  - t: 7.0
+    tag: takeoff
+  - t: 8.0
+    tag: hov1.5
+  - t: 8.0
+    alt: 0.0
+    tag: land
+  - t: 1.0
+    thrust: 0.0
+    hold: false
+    tag: on_floor
+  assist: true
+- name: floor_hover_0.4
+  spawn: *id001
+  from_ground: true
+  hold_alt: 0.4
+  segments:
+  - t: 4.6
+    tag: takeoff
+  - t: 8.0
+    tag: hov0.4
+  - t: 4.0
+    alt: 0.0
+    tag: land
+  - t: 1.0
+    thrust: 0.0
+    hold: false
+    tag: on_floor
+  assist: true
+- name: floor_hover_0.5
+  spawn: *id001
+  from_ground: true
+  hold_alt: 0.5
+  segments:
+  - t: 5.0
+    tag: takeoff
+  - t: 8.0
+    tag: hov0.5
+  - t: 4.666666666666667
+    alt: 0.0
+    tag: land
+  - t: 1.0
+    thrust: 0.0
+    hold: false
+    tag: on_floor
+  assist: true
+- name: floor_hover_1.0
+  spawn: *id001
+  from_ground: true
+  hold_alt: 1.0
+  segments:
+  - t: 6.0
+    tag: takeoff
+  - t: 8.0
+    tag: hov1.0
+  - t: 6.333333333333334
+    alt: 0.0
+    tag: land
+  - t: 1.0
+    thrust: 0.0
+    hold: false
+    tag: on_floor
+  assist: true
+- name: floor_hover_1.5
+  spawn: *id001
+  from_ground: true
+  hold_alt: 1.5
+  segments:
+  - t: 7.0
+    tag: takeoff
+  - t: 8.0
+    tag: hov1.5
+  - t: 8.0
+    alt: 0.0
+    tag: land
+  - t: 1.0
+    thrust: 0.0
+    hold: false
+    tag: on_floor
+  assist: true

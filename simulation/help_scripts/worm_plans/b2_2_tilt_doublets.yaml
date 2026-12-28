@@ -1,0 +1,299 @@
+# План замеров B2-2 п.2: дублеты наклона 5°, 10°, 15° по обеим осям (+,−,−,+ по 1 с — возврат в точку).
+episodes:
+- name: doublet_pitch
+  spawn: &id001
+  - 4.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 1.0
+    pitch: 5
+    tag: pitch+5
+  - t: 1.0
+    pitch: -5
+    tag: pitch-5
+  - t: 1.0
+    pitch: -5
+    tag: pitch-5
+  - t: 1.0
+    pitch: 5
+    tag: pitch+5
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    pitch: 10
+    tag: pitch+10
+  - t: 1.0
+    pitch: -10
+    tag: pitch-10
+  - t: 1.0
+    pitch: -10
+    tag: pitch-10
+  - t: 1.0
+    pitch: 10
+    tag: pitch+10
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    pitch: 15
+    tag: pitch+15
+  - t: 1.0
+    pitch: -15
+    tag: pitch-15
+  - t: 1.0
+    pitch: -15
+    tag: pitch-15
+  - t: 1.0
+    pitch: 15
+    tag: pitch+15
+  - t: 1.5
+    tag: hover
+- name: doublet_roll
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 1.0
+    roll: 5
+    tag: roll+5
+  - t: 1.0
+    roll: -5
+    tag: roll-5
+  - t: 1.0
+    roll: -5
+    tag: roll-5
+  - t: 1.0
+    roll: 5
+    tag: roll+5
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    roll: 10
+    tag: roll+10
+  - t: 1.0
+    roll: -10
+    tag: roll-10
+  - t: 1.0
+    roll: -10
+    tag: roll-10
+  - t: 1.0
+    roll: 10
+    tag: roll+10
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    roll: 15
+    tag: roll+15
+  - t: 1.0
+    roll: -15
+    tag: roll-15
+  - t: 1.0
+    roll: -15
+    tag: roll-15
+  - t: 1.0
+    roll: 15
+    tag: roll+15
+  - t: 1.5
+    tag: hover
+- name: doublet_pitch
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 1.0
+    pitch: 5
+    tag: pitch+5
+  - t: 1.0
+    pitch: -5
+    tag: pitch-5
+  - t: 1.0
+    pitch: -5
+    tag: pitch-5
+  - t: 1.0
+    pitch: 5
+    tag: pitch+5
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    pitch: 10
+    tag: pitch+10
+  - t: 1.0
+    pitch: -10
+    tag: pitch-10
+  - t: 1.0
+    pitch: -10
+    tag: pitch-10
+  - t: 1.0
+    pitch: 10
+    tag: pitch+10
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    pitch: 15
+    tag: pitch+15
+  - t: 1.0
+    pitch: -15
+    tag: pitch-15
+  - t: 1.0
+    pitch: -15
+    tag: pitch-15
+  - t: 1.0
+    pitch: 15
+    tag: pitch+15
+  - t: 1.5
+    tag: hover
+- name: doublet_roll
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 1.0
+    roll: 5
+    tag: roll+5
+  - t: 1.0
+    roll: -5
+    tag: roll-5
+  - t: 1.0
+    roll: -5
+    tag: roll-5
+  - t: 1.0
+    roll: 5
+    tag: roll+5
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    roll: 10
+    tag: roll+10
+  - t: 1.0
+    roll: -10
+    tag: roll-10
+  - t: 1.0
+    roll: -10
+    tag: roll-10
+  - t: 1.0
+    roll: 10
+    tag: roll+10
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    roll: 15
+    tag: roll+15
+  - t: 1.0
+    roll: -15
+    tag: roll-15
+  - t: 1.0
+    roll: -15
+    tag: roll-15
+  - t: 1.0
+    roll: 15
+    tag: roll+15
+  - t: 1.5
+    tag: hover
+- name: doublet_pitch
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 1.0
+    pitch: 5
+    tag: pitch+5
+  - t: 1.0
+    pitch: -5
+    tag: pitch-5
+  - t: 1.0
+    pitch: -5
+    tag: pitch-5
+  - t: 1.0
+    pitch: 5
+    tag: pitch+5
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    pitch: 10
+    tag: pitch+10
+  - t: 1.0
+    pitch: -10
+    tag: pitch-10
+  - t: 1.0
+    pitch: -10
+    tag: pitch-10
+  - t: 1.0
+    pitch: 10
+    tag: pitch+10
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    pitch: 15
+    tag: pitch+15
+  - t: 1.0
+    pitch: -15
+    tag: pitch-15
+  - t: 1.0
+    pitch: -15
+    tag: pitch-15
+  - t: 1.0
+    pitch: 15
+    tag: pitch+15
+  - t: 1.5
+    tag: hover
+- name: doublet_roll
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  segments:
+  - t: 2.0
+    tag: hover
+  - t: 1.0
+    roll: 5
+    tag: roll+5
+  - t: 1.0
+    roll: -5
+    tag: roll-5
+  - t: 1.0
+    roll: -5
+    tag: roll-5
+  - t: 1.0
+    roll: 5
+    tag: roll+5
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    roll: 10
+    tag: roll+10
+  - t: 1.0
+    roll: -10
+    tag: roll-10
+  - t: 1.0
+    roll: -10
+    tag: roll-10
+  - t: 1.0
+    roll: 10
+    tag: roll+10
+  - t: 1.5
+    tag: hover
+  - t: 1.0
+    roll: 15
+    tag: roll+15
+  - t: 1.0
+    roll: -15
+    tag: roll-15
+  - t: 1.0
+    roll: -15
+    tag: roll-15
+  - t: 1.0
+    roll: 15
+    tag: roll+15
+  - t: 1.5
+    tag: hover
