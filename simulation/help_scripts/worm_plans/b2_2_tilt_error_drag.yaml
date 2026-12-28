@@ -1,0 +1,162 @@
+# План замеров B2-2 (ревью DESKTOP-1 #297, #309): с сопротивлением корпуса 0.20 1/с.
+# run*: разгон наклоном 5° 3 с / 3° 4.5 с / 2° 6 с (путь 3.2–4.3 м, коридор x −6.3…−0.4 до проёма),
+#   затем висение 20 с с помощью — как растёт и как быстро уходит ошибка оценки наклона.
+#   Дольше разгонять в мире indoor_room негде: на 10 с при 2° нужно ~10 м.
+# step5: ступенька 5° и обратно по тангажу и по крену — время выхода и перерегулирование по осям.
+episodes:
+- name: run5_3s
+  spawn: &id001
+  - -6.3
+  - 0.0
+  - 0.0
+  hold_alt: 1.0
+  tof_guard_m: 0.6
+  assist: true
+  segments:
+  - t: 4.0
+    tag: hover
+  - t: 3.0
+    pitch: 5
+    tag: pitch5
+  - t: 20.0
+    tag: hover
+- name: run3_4.5s
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.6
+  assist: true
+  segments:
+  - t: 4.0
+    tag: hover
+  - t: 4.5
+    pitch: 3
+    tag: pitch3
+  - t: 20.0
+    tag: hover
+- name: run2_6s
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.6
+  assist: true
+  segments:
+  - t: 4.0
+    tag: hover
+  - t: 6.0
+    pitch: 2
+    tag: pitch2
+  - t: 20.0
+    tag: hover
+- name: run5_3s
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.6
+  assist: true
+  segments:
+  - t: 4.0
+    tag: hover
+  - t: 3.0
+    pitch: 5
+    tag: pitch5
+  - t: 20.0
+    tag: hover
+- name: run3_4.5s
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.6
+  assist: true
+  segments:
+  - t: 4.0
+    tag: hover
+  - t: 4.5
+    pitch: 3
+    tag: pitch3
+  - t: 20.0
+    tag: hover
+- name: run2_6s
+  spawn: *id001
+  hold_alt: 1.0
+  tof_guard_m: 0.6
+  assist: true
+  segments:
+  - t: 4.0
+    tag: hover
+  - t: 6.0
+    pitch: 2
+    tag: pitch2
+  - t: 20.0
+    tag: hover
+- name: step5
+  spawn: &id002
+  - 4.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  assist: true
+  segments:
+  - t: 3.0
+    tag: hover
+  - t: 1.5
+    pitch: 5
+    tag: pitch5
+  - t: 1.5
+    pitch: -5
+    tag: pitch-5
+  - t: 4.0
+    tag: hover
+  - t: 1.5
+    roll: 5
+    tag: roll5
+  - t: 1.5
+    roll: -5
+    tag: roll-5
+  - t: 4.0
+    tag: hover
+- name: step5
+  spawn: *id002
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  assist: true
+  segments:
+  - t: 3.0
+    tag: hover
+  - t: 1.5
+    pitch: 5
+    tag: pitch5
+  - t: 1.5
+    pitch: -5
+    tag: pitch-5
+  - t: 4.0
+    tag: hover
+  - t: 1.5
+    roll: 5
+    tag: roll5
+  - t: 1.5
+    roll: -5
+    tag: roll-5
+  - t: 4.0
+    tag: hover
+- name: step5
+  spawn: *id002
+  hold_alt: 1.0
+  tof_guard_m: 0.5
+  assist: true
+  segments:
+  - t: 3.0
+    tag: hover
+  - t: 1.5
+    pitch: 5
+    tag: pitch5
+  - t: 1.5
+    pitch: -5
+    tag: pitch-5
+  - t: 4.0
+    tag: hover
+  - t: 1.5
+    roll: 5
+    tag: roll5
+  - t: 1.5
+    roll: -5
+    tag: roll-5
+  - t: 4.0
+    tag: hover

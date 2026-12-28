@@ -396,7 +396,9 @@ def test_record_meta_says_how_episode_was_started() -> None:
 
 # ── защита пола узла команд: наклон у стоящего дрона обнуляется, отметка в записи ──
 def test_floor_guard_zeroes_tilt_only_near_floor_below_hover() -> None:
-    hover, h_floor, tilt = 0.343, 0.35, math.radians(5.0)
+    h_floor, hover = cn.floor_guard_thresholds()               # общий файл: те же числа у среды
+    assert (h_floor, hover) == (0.35, 0.342)
+    tilt = math.radians(5.0)
     assert cn.floor_guard(tilt, 0.0, 0.25, 0.22, hover, h_floor) == (0.0, 0.0, True)
     assert cn.floor_guard(0.0, -tilt, 0.25, float("-inf"), hover, h_floor) == (0.0, 0.0, True)  # слепая зона
     assert cn.floor_guard(0.0, 0.0, 0.25, 0.22, hover, h_floor) == (0.0, 0.0, False)   # обнулять нечего
@@ -414,3 +416,19 @@ def test_record_row_carries_floor_guard_mark() -> None:
     on = dict(zip(rn.FIELDS, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.25, 1.0, 1.0), *args)))
     old = dict(zip(rn.FIELDS, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.25, 1.0), *args)))   # узел без отметки
     assert float(on["floor_guard"]) == 1.0 and float(old["floor_guard"]) == 0.0
+
+
+# ── сопротивление корпуса в модели worm ──
+def test_worm_model_gets_linear_body_drag_inside_frame_include() -> None:
+    spec = importlib.util.spec_from_file_location("gen_worm_model_drag", SIM / "help_scripts" / "gen_worm_model.py")
+    gw = importlib.util.module_from_spec(spec); spec.loader.exec_module(gw)
+    src = (SIM / "src/drone_sim/models/iris_claudedrone/model.sdf").read_text()
+    mass = gw.model_mass(src, [SIM / "src/drone_sim/models/iris_with_standoffs/model.sdf"])
+    assert mass == pytest.approx(1.762, abs=0.001)
+    out = gw.add_drag(src, 0.20, mass)
+    inc = out[out.index("<include>"):out.index("</include>")]
+    assert "gz::sim::systems::Hydrodynamics" in inc and "<link_name>base_link</link_name>" in inc
+    assert "<xU>-0.35240</xU>" in inc and "<yV>-0.35240</yV>" in inc and "<zW>" not in inc
+    assert gw.add_drag(src, 0.0, mass) == src                  # ноль — модель не меняется
+    with pytest.raises(ValueError):
+        gw.add_drag(out, 0.20, mass)                           # второй раз не добавляется
