@@ -207,3 +207,11 @@ def test_v5_ring_node_is_not_started_in_worm_profile() -> None:
     assert "condition=UnlessCondition(worm)" in text[i:i + 80]
     j = text.index("name='tof_worm_node'")
     assert "condition=IfCondition(worm)" in text[j:j + 80]
+
+
+def test_bridge_carries_every_channel_of_the_worm_ring() -> None:
+    """Проверка стенда 2026-12-28: датчики 6 и 7 были в модели, но их каналы не шли из Gazebo
+    в ROS — лучи молча показывали «пусто» (2.0 м)."""
+    text = (SIM / "src" / "drone_sim" / "launch" / "drone.launch.py").read_text()
+    for ch in range(len(TofModel.load().angles_deg)):
+        assert f"'/drone/vl53l0x/ch{ch}'" in text, f"канал ch{ch} не проброшен мостом"
