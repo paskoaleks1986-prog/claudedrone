@@ -714,6 +714,12 @@ if systemd-run --user --scope --quiet --collect true >/dev/null 2>&1; then
     SCOPE_RUN="systemd-run --user --scope --quiet --collect --unit=stand-${SESSION}-$$"
 fi
 FIRST_RUN=$(wrap_pane "$FIRST_NAME" "$FIRST_BODY")
+# WORM1 B2-1 п.4: отметка старта стенда — по ней строгая проверка R1 сверяет, что дамп
+# параметров автопилота снят в ЭТОМ запуске (goal_check_sim.py R1 --exam).
+mkdir -p "$LOG_DIR"
+printf '{"started": "%s", "started_epoch": %s, "profile": "%s", "world": "%s", "session": "%s"}\n' \
+    "$(date '+%F %T')" "$(date +%s)" "$( (( WORM )) && echo worm || echo gps )" "$WORLD" "$SESSION" \
+    > "$LOG_DIR/${SESSION}-stand-start.json"
 eval "$SCOPE_RUN tmux -L '$STOCK' new-session -d -s '$SESSION' -n main $FIRST_RUN"
 MODE=$( (( HEADLESS )) && echo headless || echo headed )
 stand_lock_write "$SESSION" "owner=$ME" "mode=$MODE" "world=$WORLD" \

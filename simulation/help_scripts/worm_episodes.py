@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""worm_episodes.py — серия эпизодов на стенде worm без ручных действий (WORM1 B2-1).
+
+Каждый эпизод: сброс (/worm/episode_reset) → взлёт узлом сброса → «готов» → N секунд
+СКРИПТОВЫХ команд наклона, рыскания и тяги через /worm/cmd_attitude → следующий сброс.
+Запись ведёт worm_recorder_node (формат worm_record_v0). После серии — мягкая посадка.
+
+Скрипт команд (20 с): висение; дублеты крена ±; дублеты тангажа ±; рыскание ±; ступеньки тяги ±.
+Высоту во время скрипта держит контур по НИЖНЕМУ ДАЛЬНОМЕРУ (тот же, что у узла сброса):
+скрипт играет роль пилота и истинную позу не читает.
+
+Отчёт (--out, YAML): время сброса по эпизодам (мин / медиана / макс), длительности фаз,
+отказы арма, ЗНАКИ КАНАЛОВ по истинной позе из записей, снос за взлёт.
+
+    worm_episodes.py --episodes 10 --seconds 20 --spawn 0,0,0 --out docs/worm/stand_loop.yaml
+Стенд должен быть поднят: help_scripts/launch.sh --worm (или worm_loop.sh — всё одной командой).
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import statistics
+import sys
+import threading
+import time
+from pathlib import Path
+
+import yaml
+
+SIM = Path(__file__).resolve().parents[1]
+
+# (длительность с, roll°, pitch°, yaw_rate рад/с, добавка тяги, метка)
+SCRIPT = [
+    (2.0, 0, 0, 0.0, 0.0, "hover"),
+    (1.0, +1, 0, 0.0, 0.0, "roll+"), (1.0, -1, 0, 0.0, 0.0, "roll-"), (1.0, 0, 0, 0.0, 0.0, "hover"),
+    (1.0, -1, 0, 0.0, 0.0, "roll-"), (1.0, +1, 0, 0.0, 0.0, "roll+"), (1.0, 0, 0, 0.0, 0.0, "hover"),
+    (1.0, 0, +1, 0.0, 0.0, "pitch+"), (1.0, 0, -1, 0.0, 0.0, "pitch-"), (1.0, 0, 0, 0.0, 0.0, "hover"),
+    (1.0, 0, -1, 0.0, 0.0, "pitch-"), (1.0, 0, +1, 0.0, 0.0, "pitch+"), (1.0, 0, 0, 0.0, 0.0, "hover"),
+    (1.5, 0, 0, +0.5, 0.0, "yaw+"), (1.5, 0, 0, -0.5, 0.0, "yaw-"), (0.5, 0, 0, 0.0, 0.0, "hover"),
+    (0.5, 0, 0, 0.0, +0.05, "thrust+"), (0.5, 0, 0, 0.0, -0.05, "thrust-"),
+    (1.5, 0, 0, 0.0, 0.0, "hover"),
+]
+
+
+def script_at(t: float, tilt: float) -> tuple[float, float, float, float, str]:
+    """Команда скрипта в момент t: (roll, pitch, yaw_rate, добавка тяги, метка)."""
+    acc = 0.0
+    for dur, r, p, w, dth, tag in SCRIPT:
+        acc += dur
+        if t < acc:
+            return r * tilt, p * tilt, w, dth, tag
+    return 0.0, 0.0, 0.0, 0.0, "hover"
+
+
+def script_len() -> float:
+    return sum(s[0] for s in SCRIPT)
+
+
+def load_csv(path: Path) -> dict[str, list[float]]:
+    with path.open() as f:
+        rows = list(csv.DictReader(f))
+    return {k: [float(r[k]) for r in rows] for k in rows[0]} if rows else {}
+
+
+def channel_signs(rec: dict[str, list[float]], dt: float) -> dict[str, float]:
+    """Знаки каналов по ИСТИННОЙ позе записи: что происходит при положительной команде.
+    Берётся первый отрезок каждой положительной команды пилота.
+      roll+     → изменение скорости ВПРАВО (кадр тела), м/с
+      pitch+    → изменение скорости ВПЕРЁД, м/с
+      yaw_rate+ → изменение курса (против часовой = +), рад
+      thrust+   → изменение вертикальной скорости, м/с"""
+    n = len(rec.get("t", []))
+    out: dict[str, float] = {}
+
+    def first_run(pred) -> tuple[int, int] | None:
+        i = 0
+        while i < n:
+            if pred(i):
+                j = i
+                while j + 1 < n and pred(j + 1):
+                    j += 1
+                if j - i >= int(0.4 / dt):
+                    return i, j
+                i = j + 1
+            else:
+                i += 1
+        return None
+
+    pilot = lambda i: rec["cmd_src"][i] == 1.0                                    # noqa: E731
+    hover = statistics.median([v for v, s in zip(rec["thrust_cmd"], rec["cmd_src"]) if s == 1.0]
+                              or [0.0])
+
+    def dv_body(i: int, j: int) -> tuple[float, float]:
+        yaw = rec["yaw"][i]
+        dvx, dvy = rec["vx_gt"][j] - rec["vx_gt"][i], rec["vy_gt"][j] - rec["vy_gt"][i]
+        fwd = dvx * math.cos(yaw) + dvy * math.sin(yaw)
+        left = -dvx * math.sin(yaw) + dvy * math.cos(yaw)
+        return fwd, -left                                                         # вперёд, вправо
+
+    r = first_run(lambda i: pilot(i) and rec["roll_cmd"][i] > 0.01)
+    if r:
+        out["roll_plus_dv_right_mps"] = dv_body(*r)[1]
+    r = first_run(lambda i: pilot(i) and rec["pitch_cmd"][i] > 0.01)
+    if r:
+        out["pitch_plus_dv_forward_mps"] = dv_body(*r)[0]
+    r = first_run(lambda i: pilot(i) and rec["yaw_rate_cmd"][i] > 0.05)
+    if r:
+        d = rec["yaw"][r[1]] - rec["yaw"][r[0]]
+        out["yaw_rate_plus_dyaw_rad"] = (d + math.pi) % (2 * math.pi) - math.pi
+    r = first_run(lambda i: pilot(i) and rec["thrust_cmd"][i] > hover + 0.03
+                  and abs(rec["roll_cmd"][i]) < 0.005 and abs(rec["pitch_cmd"][i]) < 0.005)
+    if r:
+        out["thrust_plus_dvz_mps"] = rec["vz_gt"][r[1]] - rec["vz_gt"][r[0]]
+    return out
+
+
+def stat3(vals: list[float]) -> dict:
+    if not vals:
+        return {"n": 0}
+    return {"n": len(vals), "min": round(min(vals), 2), "median": round(statistics.median(vals), 2),
+            "max": round(max(vals), 2)}
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--episodes", type=int, default=10)
+    ap.add_argument("--seconds", type=float, default=script_len(), help="длительность скрипта, с sim")
+    ap.add_argument("--spawn", default="0,0,0", help="x,y,yaw[рад] — поза сброса")
+    ap.add_argument("--tilt-deg", type=float, default=3.0, help="амплитуда наклона в скрипте")
+    ap.add_argument("--hold-alt", type=float, default=1.0)
+    ap.add_argument("--rate", type=float, default=20.0, help="частота команд пилота, Гц")
+    ap.add_argument("--reset-timeout", type=float, default=120.0, help="ждать «готов», с настенных")
+    ap.add_argument("--records", default="", help="каталог записей (по умолчанию — самый новый "
+                    "в $DRONE_MEDIA_ROOT/sim/worm_records)")
+    ap.add_argument("--out", default="", help="файл отчёта YAML")
+    ap.add_argument("--no-land", action="store_true")
+    a = ap.parse_args(argv)
+
+    import rclpy
+    from geometry_msgs.msg import Pose2D
+    from rclpy.node import Node
+    from rosgraph_msgs.msg import Clock
+    from sensor_msgs.msg import Range
+    from std_msgs.msg import Bool, Empty, Float32MultiArray, String
+
+    sys.path.insert(0, str(SIM / "src" / "drone_sim"))
+    from drone_sim.worm_reset_node import HeightHold, height_from_range
+
+    rclpy.init()
+    node = Node("worm_episodes")
+    st = {"sim": 0.0, "ready": None, "phases": [], "rejects": [], "h": None, "h_t": None,
+          "h_min": 0.2}
+    lock = threading.Lock()
+
+    def on_clock(m):
+        st["sim"] = m.clock.sec + m.clock.nanosec * 1e-9
+
+    def on_ready(m):
+        st["ready"] = bool(m.data)
+
+    def on_phase(m):
+        with lock:
+            st["phases"].append((st["sim"], m.data))
+
+    def on_reject(m):
+        with lock:
+            st["rejects"].append((st["sim"], m.data))
+
+    def on_height(m):
+        st["h"] = height_from_range(float(m.range), float(m.min_range))
+        st["h_t"] = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+        st["h_min"] = float(m.min_range)
+
+    from rclpy.qos import QoSProfile, ReliabilityPolicy
+    node.create_subscription(Clock, "/clock", on_clock,
+                             QoSProfile(depth=5, reliability=ReliabilityPolicy.BEST_EFFORT))
+    node.create_subscription(Bool, "/worm/episode_ready", on_ready, 10)
+    node.create_subscription(String, "/worm/reset_phase", on_phase, 20)
+    node.create_subscription(String, "/worm/arm_reject", on_reject, 20)
+    node.create_subscription(Range, "/worm/height", on_height, 10)
+    reset_pub = node.create_publisher(Pose2D, "/worm/episode_reset", 10)
+    cmd_pub = node.create_publisher(Float32MultiArray, "/worm/cmd_attitude", 10)
+    stop_pub = node.create_publisher(Empty, "/worm/record_stop", 10)
+    ep_stop_pub = node.create_publisher(Empty, "/worm/episode_stop", 10)
+    threading.Thread(target=rclpy.spin, args=(node,), daemon=True).start()
+
+    x, y, yaw = (float(v) for v in a.spawn.split(","))
+    tilt = math.radians(a.tilt_deg)
+    end = time.monotonic() + 60
+    while (reset_pub.get_subscription_count() == 0 or st["sim"] == 0.0) and time.monotonic() < end:
+        time.sleep(0.2)
+    if reset_pub.get_subscription_count() == 0:
+        print("worm_episodes: нет подписчика /worm/episode_reset — стенд --worm не поднят?")
+        return 2
+
+    episodes = []
+    hh = None
+    for ep in range(1, a.episodes + 1):
+        with lock:
+            st["phases"].clear()
+            st["rejects"].clear()
+        st["ready"] = None
+        t_sim0, t_wall0 = st["sim"], time.monotonic()
+        reset_pub.publish(Pose2D(x=x, y=y, theta=yaw))
+        while st["ready"] is None and time.monotonic() - t_wall0 < a.reset_timeout:
+            time.sleep(0.02)
+        with lock:
+            phases, rejects = list(st["phases"]), list(st["rejects"])
+        info = {"episode": ep, "ready": bool(st["ready"]),
+                "reset_sim_s": round(st["sim"] - t_sim0, 2),
+                "reset_wall_s": round(time.monotonic() - t_wall0, 2),
+                "phases_s": {phases[i][1]: round(phases[i + 1][0] - phases[i][0], 2)
+                             for i in range(len(phases) - 1)},
+                "arm_rejects": sorted({r[1] for r in rejects})}
+        episodes.append(info)
+        print(f"[эпизод {ep}/{a.episodes}] готов={info['ready']} сброс {info['reset_sim_s']} с sim "
+              f"({info['reset_wall_s']} с настенных); отказы арма: {info['arm_rejects'] or 'нет'}",
+              flush=True)
+        if not st["ready"]:
+            continue
+        # ── скрипт команд: роль пилота ──
+        hh = HeightHold(a.hold_alt, thrust0=0.343, climb_rate=0.5)
+        hh.z_ref = a.hold_alt
+        t0, last_h_t = st["sim"], None
+        thrust = 0.343
+        while st["sim"] - t0 < a.seconds:
+            t = st["sim"] - t0
+            if st["h"] is not None and st["h_t"] != last_h_t:
+                last_h_t = st["h_t"]
+                thrust = hh.update(st["h_t"], st["h"])
+            r, p, w, dth, _tag = script_at(t, tilt)
+            cmd_pub.publish(Float32MultiArray(data=[r, p, w, thrust + dth]))
+            time.sleep(1.0 / a.rate)
+
+    # ── посадка: плавное снижение по дальномеру, затем выключение моторов узлом сброса нет —
+    #    тяга в ноль у пола; запись закрывается ──
+    stop_pub.publish(Empty())
+    if hh is not None and not a.no_land:
+        print("посадка …", flush=True)
+        t_end = time.monotonic() + 25
+        z_ref, last_h_t, thrust = a.hold_alt, None, 0.343
+        while time.monotonic() < t_end:
+            z_ref = max(0.0, z_ref - 0.3 / a.rate)
+            hh.hold_alt = hh.z_ref = z_ref
+            if st["h"] is not None and st["h_t"] != last_h_t:
+                last_h_t = st["h_t"]
+                thrust = hh.update(st["h_t"], st["h"])
+            cmd_pub.publish(Float32MultiArray(data=[0.0, 0.0, 0.0, thrust]))
+            if st["h"] is not None and st["h"] <= st["h_min"] + 0.03 and z_ref <= 0.05:
+                break
+            time.sleep(1.0 / a.rate)
+        for _ in range(int(2 * a.rate)):
+            cmd_pub.publish(Float32MultiArray(data=[0.0, 0.0, 0.0, 0.0]))
+            time.sleep(1.0 / a.rate)
+
+    ep_stop_pub.publish(Empty())                    # ворота закрыть, моторы выключить
+    # ── отчёт ──
+    import os
+    rec_dir = Path(a.records) if a.records else None
+    if rec_dir is None:
+        root = Path(os.environ.get("DRONE_MEDIA_ROOT", "/data/drone_media")) / "sim" / "worm_records"
+        runs = sorted((d for d in root.glob("*") if d.is_dir()), key=lambda d: d.stat().st_mtime)
+        rec_dir = runs[-1] if runs else None
+    time.sleep(1.0)
+    signs, drift, rows = [], [], []
+    if rec_dir:
+        for f in sorted(rec_dir.glob("ep_*.csv"))[-a.episodes:]:
+            rec = load_csv(f)
+            if not rec:
+                continue
+            rows.append(len(rec["t"]))
+            meta = json.loads(f.with_suffix("").with_suffix(".meta.json").read_text())
+            signs.append(channel_signs(rec, float(meta["control_dt"])))
+            drift.append(math.hypot(rec["x"][0] - x, rec["y"][0] - y))
+    ok = [e for e in episodes if e["ready"]]
+    keys = sorted({k for s in signs for k in s})
+    report = {
+        "what": "серия эпизодов стенда worm без GPS: сброс → взлёт → скрипт команд → запись",
+        "when": time.strftime("%F %T"), "spawn": {"x": x, "y": y, "yaw": yaw},
+        "episodes_requested": a.episodes, "episodes_ready": len(ok),
+        "script_seconds": a.seconds, "tilt_deg": a.tilt_deg,
+        "reset_time_sim_s": stat3([e["reset_sim_s"] for e in ok]),
+        "reset_time_wall_s": stat3([e["reset_wall_s"] for e in ok]),
+        "arm_rejected_in_episodes": sum(1 for e in episodes if e["arm_rejects"]),
+        "takeoff_drift_m": stat3(drift),
+        "records_dir": str(rec_dir) if rec_dir else None, "record_rows": rows,
+        "channel_signs": {k: stat3([s[k] for s in signs if k in s]) for k in keys},
+        "episodes": episodes}
+    text = yaml.safe_dump(report, allow_unicode=True, sort_keys=False)
+    if a.out:
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.out).write_text(text)
+    print(text)
+    rclpy.shutdown()
+    return 0 if len(ok) == a.episodes else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

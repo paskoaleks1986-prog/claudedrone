@@ -141,7 +141,8 @@ def main() -> int:
     latest.write_text(text)
     (hist / f"{a.session}-{stamp}.parm").write_text(text)
 
-    meta = {"taken": time.strftime("%F %T"), "url": url, "count": len(params),
+    meta = {"taken": time.strftime("%F %T"), "taken_epoch": int(time.time()), "url": url,
+            "count": len(params),
             "profile": a.profile,
             "firmware": version, "source_parm": a.source_parm,
             "history_copy": str(hist / f"{a.session}-{stamp}.parm")}

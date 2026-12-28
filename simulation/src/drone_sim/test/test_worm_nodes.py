@@ -1,0 +1,195 @@
+"""Тесты узлов профиля worm без GPS (WORM1 B2-1): команды наклона, контур высоты сброса,
+строка рекордера, состав профиля запуска (путь команды — остаток TASK-128)."""
+from __future__ import annotations
+
+import csv
+import importlib.util
+import io
+import math
+import sys
+from pathlib import Path
+
+from launch import LaunchContext
+from launch.actions import DeclareLaunchArgument
+from launch_ros.actions import Node
+
+from drone_sim import worm_cmd_node as cn
+from drone_sim import worm_recorder_node as rn
+from drone_sim import worm_reset_node as rs
+
+SIM = Path(__file__).resolve().parents[3]
+LAUNCH = SIM / "src" / "drone_sim" / "launch" / "krot_bridges.launch.py"
+WORM_ENV = Path("/data/git/worm-env")
+
+
+# ── worm_cmd_node ──
+def test_clip_limits_tilt_yaw_rate_and_thrust() -> None:
+    t = math.radians(15)
+    assert cn.clip_cmd([1.0, -1.0, 9.0, 2.0], t, 1.5, 0.0, 0.8) == (t, -t, 1.5, 0.8)
+    assert cn.clip_cmd([0.05, -0.02, 0.3, 0.4], t, 1.5, 0.0, 0.8) == (0.05, -0.02, 0.3, 0.4)
+
+
+def test_clip_turns_nan_into_safe_command() -> None:
+    assert cn.clip_cmd([float("nan"), 0.0, 0.0, 0.5], 0.26, 1.5, 0.0, 0.8) == (0.0, 0.0, 0.0, 0.0)
+
+
+def test_quaternion_roundtrip_and_signs() -> None:
+    """+roll — вращение вокруг оси вперёд (правый борт вниз), +pitch — вокруг оси влево (нос вниз)."""
+    w, x, y, z = cn.quat_from_euler(0.1, 0.0, 0.0)
+    assert x > 0 and abs(y) < 1e-12 and abs(z) < 1e-12
+    w, x, y, z = cn.quat_from_euler(0.0, 0.1, 0.0)
+    assert y > 0 and abs(x) < 1e-12
+    q = cn.quat_from_euler(0.05, -0.08, 1.2)
+    assert abs(cn.yaw_from_quat(*q) - 1.2) < 1e-9
+    r, p, yw = rn.euler_from_quat(*q)
+    assert abs(r - 0.05) < 1e-9 and abs(p + 0.08) < 1e-9 and abs(yw - 1.2) < 1e-9
+
+
+def test_source_selection() -> None:
+    sel = cn.select_source
+    assert sel(10.0, False, 9.99, 9.99, False, 0.3) == 0                    # ворота закрыты
+    assert sel(10.0, True, None, 9.9, False, 0.3) == cn.SRC_SYS             # взлёт узлом сброса
+    assert sel(10.0, True, 9.9, 9.9, True, 0.3) == cn.SRC_PILOT             # пилот главнее
+    assert sel(10.0, True, 9.0, 9.9, True, 0.3) == cn.SRC_TIMEOUT           # пилот замолчал
+    assert sel(10.0, True, None, 9.0, False, 0.3) == cn.SRC_TIMEOUT         # никого нет
+
+
+# ── контур высоты сброса ──
+def test_height_from_range_conventions() -> None:
+    assert rs.height_from_range(float("-inf"), 0.2) == 0.2
+    assert rs.height_from_range(float("inf"), 0.2) is None
+    assert rs.height_from_range(float("nan"), 0.2) is None
+    assert rs.height_from_range(0.9, 0.2) == 0.9
+
+
+def test_height_hold_climbs_and_settles_on_measured_stand_numbers() -> None:
+    """Контур на модели «тяга → ускорение» с числами паспорта стенда (0.343; 30.6 м/с² на ед.)."""
+    hover, gain, dt = 0.343, 30.6, 1.0 / 30.0
+    hh = rs.HeightHold(1.0, thrust0=0.30)
+    z, vz, th_act, t = 0.22, 0.0, 0.0, 0.0
+    for _ in range(int(12.0 / dt)):
+        th = hh.update(t, z)
+        for _ in range(10):                                   # физика 300 Гц, тяга с τ 0.05 с
+            th_act += (dt / 10) / 0.05 * (th - th_act)
+            az = gain * (th_act - hover)
+            vz += az * dt / 10
+            z += vz * dt / 10
+            if z < 0.22:
+                z, vz = 0.22, max(0.0, vz)
+        t += dt
+    assert abs(z - 1.0) < 0.05 and abs(vz) < 0.05
+    assert hh.settled(0.08, 0.10)
+    assert abs(hh.th_i - hover) < 0.02                        # интегратор нашёл тягу висения
+
+
+# ── рекордер ──
+def test_record_row_matches_worm_env_reader() -> None:
+    row = rn.make_row(0.05, (0.01, 0.02, 0.3, 0.35, 1.0), (1.0, 2.0, 0.9, 0.5, 0.0, 0.0),
+                      (0.1, 0.0, 0.0), [0.5, 1.2, 1.2, 1.2, 1.2, 0.7], 0.01, 0.93,
+                      (0.0, 0.0, 0.0, 0.0, 0.3, 0.0, 0.0, 9.8))
+    assert len(row) == len(rn.FIELDS)
+    rec = dict(zip(rn.FIELDS, row))
+    assert float(rec["thrust_cmd"]) == 0.35 and float(rec["yaw"]) == 0.5
+    assert float(rec["tof5"]) == 0.7 and float(rec["cmd_src"]) == 1.0
+    assert float(rec["height"]) == 0.93 and float(rec["gyro_z"]) == 0.3
+
+
+def test_record_has_every_column_of_worm_record_v0() -> None:
+    assert rn.FIELDS[:len(rn.BASE_FIELDS)] == rn.BASE_FIELDS
+    parity = WORM_ENV / "worm_env" / "parity.py"
+    if not parity.is_file():
+        return
+    text = parity.read_text()
+    for name in rn.BASE_FIELDS:
+        assert f'"{name}"' in text, name                      # формат читателя не разошёлся
+
+
+def test_record_row_without_data_is_nan_not_crash() -> None:
+    buf = io.StringIO()
+    csv.writer(buf).writerow(rn.make_row(0.0, None, None, (float("nan"),) * 3, None,
+                                         float("nan"), float("nan"), None))
+    assert buf.getvalue().count("nan") >= 20
+
+
+# ── путь команды в профиле worm (остаток TASK-128, цель R2) ──
+def _launch():
+    spec = importlib.util.spec_from_file_location("krot_bridges_launch_w", LAUNCH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.generate_launch_description()
+
+
+def _running(worm: str) -> set[str]:
+    ld = _launch()
+    ctx = LaunchContext()
+    for e in ld.entities:
+        if isinstance(e, DeclareLaunchArgument):
+            e.execute(ctx)
+    ctx.launch_configurations["worm"] = worm
+    return {e._Node__node_name for e in ld.entities
+            if isinstance(e, Node) and (e.condition is None or e.condition.evaluate(ctx))}
+
+
+V5_VELOCITY_NODES = {"vel_setpoint_mux", "yaw_slave_node", "reset_node", "flight_recorder",
+                     "wall_gt_node"}
+WORM_NODES = {"worm_cmd_node", "worm_reset_node", "worm_recorder_node", "tof_worm_node",
+              "height_worm_node"}
+
+
+def test_worm_profile_runs_no_v5_velocity_nodes() -> None:
+    on = _running("true")
+    assert not (on & V5_VELOCITY_NODES), on & V5_VELOCITY_NODES
+    assert WORM_NODES <= on
+
+
+def test_v5_profile_is_unchanged_and_has_no_worm_command_nodes() -> None:
+    on = _running("false")
+    assert V5_VELOCITY_NODES <= on
+    assert not (on & WORM_NODES)
+
+
+def test_only_cmd_node_publishes_setpoints_to_autopilot_in_worm_profile() -> None:
+    """Из узлов профиля worm команды автопилоту (/mavros/setpoint_*) шлёт только worm_cmd_node."""
+    src = SIM / "src" / "drone_sim" / "drone_sim"
+    files = {"worm_cmd_node": "worm_cmd_node.py", "worm_reset_node": "worm_reset_node.py",
+             "worm_recorder_node": "worm_recorder_node.py", "tof_worm_node": "tof_ring_node.py",
+             "height_worm_node": "height_worm_node.py", "collision_node": "collision_node.py"}
+    senders = {n for n, f in files.items() if "/mavros/setpoint" in (src / f).read_text()
+               .split('"""', 2)[2]}
+    assert senders == {"worm_cmd_node"}, senders
+
+
+def test_recorder_does_not_publish_truth() -> None:
+    """Истинная поза — только в файл: у рекордера нет ни одного издателя (цель R3)."""
+    text = (SIM / "src" / "drone_sim" / "drone_sim" / "worm_recorder_node.py").read_text()
+    assert "create_publisher" not in text
+
+
+# ── строгая проверка R1 для экзамена ──
+sys.path.insert(0, str(SIM / "help_scripts"))
+_spec = importlib.util.spec_from_file_location("goal_check_sim_w", SIM / "help_scripts" / "goal_check_sim.py")
+gc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(gc)
+
+
+def _rec(start=1000, taken=1040, sp="worm", dp="worm"):
+    return {"stand_start": {"started_epoch": start, "started": "s", "profile": sp},
+            "ap_params_dump": {"taken_epoch": taken, "taken": "t", "profile": dp}}
+
+
+def test_exam_passes_when_dump_belongs_to_this_stand_launch() -> None:
+    assert gc.check_exam(_rec(), {"taken_epoch": 1040}) == []
+
+
+def test_exam_fails_on_dump_older_than_stand_start() -> None:
+    bad = gc.check_exam(_rec(start=2000, taken=1040), {"taken_epoch": 1040})
+    assert len(bad) == 1 and "РАНЬШЕ старта стенда" in bad[0]
+
+
+def test_exam_fails_on_gps_profile_and_on_replaced_dump() -> None:
+    assert any("профиле «gps»" in b for b in gc.check_exam(_rec(sp="gps"), {"taken_epoch": 1040}))
+    assert any("перезапускали" in b for b in gc.check_exam(_rec(), {"taken_epoch": 5000}))
+
+
+def test_exam_fails_without_stand_start_in_record() -> None:
+    assert gc.check_exam({"ap_params_dump": {"taken_epoch": 1}}, {"taken_epoch": 1})

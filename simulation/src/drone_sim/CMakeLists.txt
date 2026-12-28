@@ -119,6 +119,23 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# ── профиль worm без GPS: команды наклона, сброс эпизода, рекордер (WORM1 B2-1) ──
+install(PROGRAMS
+  drone_sim/worm_cmd_node.py
+  RENAME worm_cmd_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+install(PROGRAMS
+  drone_sim/worm_reset_node.py
+  RENAME worm_reset_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+install(PROGRAMS
+  drone_sim/worm_recorder_node.py
+  RENAME worm_recorder_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # Ресурсы — launch, models, worlds, config
 install(DIRECTORY
   launch
