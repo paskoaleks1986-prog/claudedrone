@@ -25,11 +25,12 @@
         обнулила наклон пилота в этом такте
 
 Защита пола (floor_guard, по умолчанию включена): дрон у пола (нижний дальномер ≤
-floor_guard_height_m или в слепой зоне) и тяга пилота ниже тяги висения → наклон пилота
+down.floor_guard.height_m или в слепой зоне) и тяга пилота ниже down.floor_guard.thrust_below → наклон пилота
 обнуляется. Причина — замер стенда 2026-12-28 (docs/worm/stand_dynamics.md §6а): при тяге ниже
 отрыва команда наклона 5–10° через 2–3 с срывает стоящий дрон — он едет по полу и
-переворачивается. Быстрая среда в этом случае завершает эпизод (floor_tilt). Порог высоты —
-ОЦЕНКА: на полу дальномер показывает 0.21–0.31 м. Замеры наклона у пола — floor_guard:=false.
+переворачивается. Быстрая среда применяет ТО ЖЕ правило с теми же порогами: оба читают раздел
+down.floor_guard общего файла config/tof_model.yaml (пороги — ОЦЕНКА). Замеры наклона у пола —
+ros2 param set /worm_cmd_node floor_guard false.
 
 Почему курс интегрируется здесь: автопилот принимает кватернион цели; при каждом новом
 сообщении цель заменяется. Узел ведёт цель по курсу сам (yaw += yaw_rate·dt) и добавляет
@@ -51,6 +52,16 @@ from rclpy.qos import qos_profile_sensor_data
 from mavros_msgs.msg import AttitudeTarget
 from sensor_msgs.msg import Imu, Range
 from std_msgs.msg import Bool, Float32MultiArray
+
+import yaml
+
+from drone_sim.tof_model import _DEFAULT_YAML
+
+
+def floor_guard_thresholds(path=None) -> tuple[float, float]:
+    """(высота, тяга) защиты пола из общего файла модели датчиков — те же, что в быстрой среде."""
+    g = yaml.safe_load((path or _DEFAULT_YAML).read_text())["down"]["floor_guard"]
+    return float(g["height_m"]), float(g["thrust_below"])
 
 SRC_PILOT, SRC_SYS, SRC_TIMEOUT = 1, 2, 3
 
@@ -82,11 +93,11 @@ def clip_cmd(cmd, tilt_max: float, yaw_rate_max: float, thrust_min: float,
 
 
 def floor_guard(roll: float, pitch: float, thrust: float, height: float | None,
-                hover: float, floor_height: float) -> tuple[float, float, bool]:
+                thrust_below: float, floor_height: float) -> tuple[float, float, bool]:
     """Обнулить наклон у стоящего на полу дрона. height — показание нижнего дальномера:
     None или nan — показаний нет (защита не действует), −inf — слепая зона (дрон у пола),
     +inf — дальше рабочей дальности. Возвращает (roll, pitch, сработала ли)."""
-    if height is None or math.isnan(height) or height > floor_height or thrust >= hover:
+    if height is None or math.isnan(height) or height > floor_height or thrust >= thrust_below:
         return roll, pitch, False
     return 0.0, 0.0, bool(roll or pitch)
 
@@ -129,7 +140,7 @@ class WormCmdNode(Node):
         # тяга висения: паспорт стенда docs/stand_passport/2026-12-02_worm-nogps_live-headless
         self.hover = float(p("hover_thrust", 0.343).value)
         p("floor_guard", True)                    # читается каждый такт: ros2 param set … false
-        self.floor_height = float(p("floor_guard_height_m", 0.35).value)
+        self.floor_height, self.floor_thrust = floor_guard_thresholds()
         self.height_timeout = float(p("height_timeout_s", 0.5).value)
         self._height: float | None = None
         self._height_t: float | None = None
@@ -213,7 +224,7 @@ class WormCmdNode(Node):
         if src == SRC_PILOT and self.get_parameter("floor_guard").value:
             fresh = self._height_t is not None and (now - self._height_t) <= self.height_timeout
             roll, pitch, guard = floor_guard(roll, pitch, thrust, self._height if fresh else None,
-                                             self.hover, self.floor_height)
+                                             self.floor_thrust, self.floor_height)
         if guard != self._guard_active:
             self.get_logger().info("защита пола: наклон пилота обнулён (дрон у пола, тяга ниже "
                                    "висения)" if guard else "защита пола: снята")
