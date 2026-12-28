@@ -395,18 +395,25 @@ def test_record_meta_says_how_episode_was_started() -> None:
 
 
 # ── защита пола узла команд: наклон у стоящего дрона обнуляется, отметка в записи ──
-def test_floor_guard_zeroes_tilt_only_near_floor_below_hover() -> None:
-    h_floor, hover = cn.floor_guard_thresholds()               # общий файл: те же числа у среды
-    assert (h_floor, hover) == (0.35, 0.318)
+def test_floor_guard_zeroes_tilt_near_floor_at_any_thrust() -> None:
+    """Защита пола — только по нижнему дальномеру (решение ревью hiha #410): тяга не участвует."""
+    import inspect
+    import yaml
+    h_floor = cn.floor_guard_height()                          # общий файл: то же число у среды
+    assert h_floor == 0.35
+    shared = yaml.safe_load((SIM / "config" / "tof_model.yaml").read_text())["down"]["floor_guard"]
+    assert set(shared) == {"height_m"}                         # ключа thrust_below больше нет
+    assert "thrust" not in inspect.signature(cn.floor_guard).parameters
     tilt = math.radians(5.0)
-    assert cn.floor_guard(tilt, 0.0, 0.25, 0.22, hover, h_floor) == (0.0, 0.0, True)
-    assert cn.floor_guard(0.0, -tilt, 0.25, float("-inf"), hover, h_floor) == (0.0, 0.0, True)  # слепая зона
-    assert cn.floor_guard(0.0, 0.0, 0.25, 0.22, hover, h_floor) == (0.0, 0.0, False)   # обнулять нечего
-    assert cn.floor_guard(tilt, 0.0, 0.40, 0.22, hover, h_floor) == (tilt, 0.0, False)  # тяга отрыва
-    assert cn.floor_guard(tilt, 0.0, 0.25, 0.80, hover, h_floor) == (tilt, 0.0, False)  # в воздухе
-    assert cn.floor_guard(tilt, 0.0, 0.25, float("inf"), hover, h_floor) == (tilt, 0.0, False)
+    assert cn.floor_guard(tilt, 0.0, 0.22, h_floor) == (0.0, 0.0, True)
+    assert cn.floor_guard(0.0, -tilt, float("-inf"), h_floor) == (0.0, 0.0, True)     # слепая зона
+    assert cn.floor_guard(0.0, 0.0, 0.22, h_floor) == (0.0, 0.0, False)               # обнулять нечего
+    assert cn.floor_guard(tilt, 0.0, 0.35, h_floor) == (0.0, 0.0, True)               # граница включена
+    assert cn.floor_guard(tilt, 0.0, 0.36, h_floor) == (tilt, 0.0, False)             # выше порога
+    assert cn.floor_guard(tilt, 0.0, 0.80, h_floor) == (tilt, 0.0, False)             # в воздухе
+    assert cn.floor_guard(tilt, 0.0, float("inf"), h_floor) == (tilt, 0.0, False)
     for unknown in (None, float("nan")):                                   # показаний нет — не вмешиваемся
-        assert cn.floor_guard(tilt, 0.0, 0.25, unknown, hover, h_floor) == (tilt, 0.0, False)
+        assert cn.floor_guard(tilt, 0.0, unknown, h_floor) == (tilt, 0.0, False)
 
 
 def test_record_row_carries_floor_guard_mark() -> None:
