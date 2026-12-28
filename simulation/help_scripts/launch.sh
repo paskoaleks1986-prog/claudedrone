@@ -385,13 +385,17 @@ cmd_sitl() {
     # /mavros/local_position/odom до ~3.8 Hz. При 0.3 м/с это ~8 см пути между
     # odom-апдейтами — на грани arrival tolerance 0.08 м (ложные arrival
     # timeout'ы). 10 Hz выравнивает odom с bridge loop rate.
+    # worm: поток к пилоту (/mavros/imu/data) не реже шага пилота 20 Гц — было 10 Гц, пилот
+    # получал каждое значение IMU дважды (TASK-160). V5 остаётся на 10 Гц.
+    local STREAMRATE=10
+    (( WORM )) && STREAMRATE="${WORM_STREAMRATE:-50}"
     cat <<EOF
 cd '$ARDUPILOT_DIR/ArduCopter'
-echo "[sitl] params=$PARAMS $WORM_PARM_ARG instance=$SITL_INSTANCE port=$MAVLINK_PORT streamrate=10"
+echo "[sitl] params=$PARAMS $WORM_PARM_ARG instance=$SITL_INSTANCE port=$MAVLINK_PORT streamrate=$STREAMRATE"
 exec sim_vehicle.py -v ArduCopter -f gazebo-iris --model JSON -w \\
     -I $SITL_INSTANCE \\
     --add-param-file='$PARAMS' $WORM_PARM_ARG \\
-    -m '--streamrate=10'
+    -m '--streamrate=$STREAMRATE'
 EOF
 }
 
