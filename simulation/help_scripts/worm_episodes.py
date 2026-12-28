@@ -117,7 +117,7 @@ def channel_signs(rec: dict[str, list[float]], dt: float) -> dict[str, float]:
 
 
 def episode_quality(rec: dict[str, list[float]], spawn_xy: tuple[float, float],
-                    near_obstacle_m: float = 0.30) -> dict[str, float]:
+                    near_obstacle_m: float = 0.30, spawn_yaw: float = 0.0) -> dict[str, float]:
     """Качество эпизода по ИСТИННОЙ позе записи — то, чего не видно по флагу «готов».
       start_offset_m     где дрон в начале записи относительно точки сброса (снос за взлёт)
       entry_speed_mps    горизонтальная скорость в начале записи
@@ -138,6 +138,9 @@ def episode_quality(rec: dict[str, list[float]], spawn_xy: tuple[float, float],
     return {
         "start_offset_m": round(math.hypot(rec["x"][0] - spawn_xy[0], rec["y"][0] - spawn_xy[1]), 2),
         "entry_speed_mps": round(math.hypot(rec["vx_gt"][0], rec["vy_gt"][0]), 2),
+        **({"start_yaw_err_deg": round(abs(math.degrees(
+            (rec["yaw"][0] - spawn_yaw + math.pi) % (2 * math.pi) - math.pi)), 1)}
+           if "yaw" in rec else {}),
         "travel_m": round(math.hypot(rec["x"][-1] - rec["x"][0], rec["y"][-1] - rec["y"][0]), 2),
         "tilt_est_err_deg": round(math.degrees(max(er, ep)), 2),
         "tilt_max_deg": round(math.degrees(max(max(abs(v) for v in rec["roll_gt"]),
@@ -324,7 +327,7 @@ def main(argv: list[str]) -> int:
             meta = json.loads(f.with_suffix("").with_suffix(".meta.json").read_text())
             signs.append(channel_signs(rec, float(meta["control_dt"])))
             drift.append(math.hypot(rec["x"][0] - x, rec["y"][0] - y))
-            quality.append({"record": f.name, **episode_quality(rec, (x, y))})
+            quality.append({"record": f.name, **episode_quality(rec, (x, y), spawn_yaw=yaw)})
     ok = [e for e in episodes if e["ready"]]
     keys = sorted({k for s in signs for k in s})
     report = {
@@ -340,6 +343,8 @@ def main(argv: list[str]) -> int:
         "channel_signs": {k: stat3([s[k] for s in signs if k in s]) for k in keys},
         "entry_speed_mps": stat3([q["entry_speed_mps"] for q in quality]),
         "tilt_est_err_deg": stat3([q["tilt_est_err_deg"] for q in quality]),
+        "start_yaw_err_deg": stat3([q["start_yaw_err_deg"] for q in quality
+                                    if "start_yaw_err_deg" in q]),
         "records_near_obstacle": int(sum(q["near_obstacle"] for q in quality)),
         "quality": quality,
         "episodes": episodes}

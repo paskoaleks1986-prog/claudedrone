@@ -4,7 +4,16 @@
 В профиле worm у автопилота нет оценки положения: NAV_TAKEOFF и удержание точки недоступны,
 reset_node V5 непригоден. Этот узел переносит дрон средствами Gazebo, армит в GUIDED_NOGPS и
 взлетает КОМАНДОЙ ТЯГИ до заданной высоты по НИЖНЕМУ ДАЛЬНОМЕРУ (/worm/height) — тем же
-бортовым датчиком, что видит пилот. Истинная поза Gazebo узлу не нужна и не читается.
+бортовым датчиком, что видит пилот.
+
+УДЕРЖАНИЕ МЕСТА И КУРСА ПО ИСТИННОЙ ПОЗЕ (place_hold, по умолчанию включено; TASK-154).
+Замер 2026-12-28: без него к сигналу «готов» дрон уходил от точки сброса на 1–3.5 м со
+скоростью до 0.84 м/с, а оценка курса автопилота после переноса расходилась с истиной до 100°.
+Поэтому во время взлёта и ожидания пилота узел читает истинную позу Gazebo (gz-transport,
+как рекордер) и добавляет к служебной команде наклон к точке сброса и скорость рыскания к
+курсу сброса. Это инструмент стенда (как сам перенос), а не пилот: с первой командой пилота
+служебная команда перестаёт действовать. Истинная поза в топики не публикуется; наружу идёт
+только служебная команда наклона.
 
 ВХОД:  /worm/episode_reset   geometry_msgs/Pose2D (x, y, theta[рад]) — поза спавна в мире
        /worm/episode_stop    std_msgs/Empty — конец серии: закрыть ворота, выключить моторы
@@ -23,8 +32,8 @@ reset_node V5 непригоден. Этот узел переносит дро�
 
 Контур высоты (только взлёт и ожидание пилота): цель поднимается с climb_rate до hold_alt;
 тяга = интегратор + kp·ошибка − kd·скорость; скорость — сглаженная производная дальномера.
-Горизонтального удержания НЕТ: без оценки положения держать место нечем — дрон взлетает
-с нулевым наклоном, снос за взлёт измеряется паспортом.
+«Готов» = высота устоялась И (при place_hold) дрон в place_tol_m от точки, скорость
+≤ place_speed_mps, курс в place_yaw_deg от заданного.
 """
 from __future__ import annotations
 
@@ -32,6 +41,7 @@ import math
 import os
 import signal
 import subprocess
+import threading
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -80,6 +90,41 @@ class HeightHold:
                 and abs(self.vz) <= vz_tol)
 
 
+class PlaceHold:
+    """Удержание точки и курса по истинной позе: чистая логика, без ROS.
+    Выход — добавка к служебной команде [roll, pitch, yaw_rate] в знаках worm_cmd_node:
+    roll + → ускорение вправо, pitch + → вперёд, yaw_rate + → против часовой."""
+
+    G = 9.81
+
+    def __init__(self, x: float, y: float, yaw: float, *, kp: float = 1.0, kd: float = 1.8,
+                 ki: float = 0.3, tilt_max: float = math.radians(8.0), k_yaw: float = 1.0,
+                 yaw_rate_max: float = 0.8, i_max: float = 0.6) -> None:
+        self.x, self.y, self.yaw = x, y, yaw
+        self.kp, self.kd, self.ki, self.tilt_max = kp, kd, ki, tilt_max
+        self.k_yaw, self.yaw_rate_max, self.i_max = k_yaw, yaw_rate_max, i_max
+        self.ix = self.iy = 0.0                    # интеграл ошибки — съедает ошибку оценки наклона
+        self.dist = self.speed = self.yaw_err = float("inf")
+
+    def update(self, dt: float, x: float, y: float, yaw: float, vx: float,
+               vy: float) -> tuple[float, float, float]:
+        ex, ey = self.x - x, self.y - y
+        c = lambda v, m: min(m, max(-m, v))                                       # noqa: E731
+        self.ix = c(self.ix + ex * dt, self.i_max / max(self.ki, 1e-6))
+        self.iy = c(self.iy + ey * dt, self.i_max / max(self.ki, 1e-6))
+        ax = self.kp * ex - self.kd * vx + self.ki * self.ix      # желаемое ускорение, мир
+        ay = self.kp * ey - self.kd * vy + self.ki * self.iy
+        fwd = ax * math.cos(yaw) + ay * math.sin(yaw)             # → кадр тела
+        left = -ax * math.sin(yaw) + ay * math.cos(yaw)
+        ye = (self.yaw - yaw + math.pi) % (2 * math.pi) - math.pi
+        self.dist, self.speed, self.yaw_err = math.hypot(ex, ey), math.hypot(vx, vy), abs(ye)
+        return (c(-left / self.G, self.tilt_max), c(fwd / self.G, self.tilt_max),
+                c(self.k_yaw * ye, self.yaw_rate_max))
+
+    def settled(self, tol: float, speed: float, yaw_tol: float) -> bool:
+        return self.dist <= tol and self.speed <= speed and self.yaw_err <= yaw_tol
+
+
 def height_from_range(r: float, range_min: float) -> float | None:
     """sensor_msgs/Range → высота для контура: −inf (ближе слепой зоны) = range_min;
     +inf и NaN — отсчёта нет."""
@@ -104,7 +149,12 @@ class WormResetNode(Node):
         self.hold_alt = float(p("hold_alt_m", 1.0).value)
         self.ground_settle = float(p("ground_settle_s", 5.0).value)
         self.arm_timeout = float(p("arm_timeout_s", 150.0).value)
-        self.climb_timeout = float(p("climb_timeout_s", 20.0).value)
+        self.climb_timeout = float(p("climb_timeout_s", 30.0).value)
+        self.place_hold = bool(p("place_hold", True).value)
+        self.place_tol = float(p("place_tol_m", 0.20).value)
+        self.place_speed = float(p("place_speed_mps", 0.10).value)
+        self.place_yaw = math.radians(float(p("place_yaw_deg", 5.0).value))
+        self.place_min_h = float(p("place_min_height_m", 0.35).value)   # ниже — без наклона
         self.ready_tol = float(p("ready_tol_m", 0.08).value)
         self.ready_vz = float(p("ready_vz_mps", 0.10).value)
         self.ready_hold = float(p("ready_hold_s", 1.0).value)
@@ -122,6 +172,13 @@ class WormResetNode(Node):
         self.hh: HeightHold | None = None
         self._ok_since: float | None = None
         self._last_try = 0.0
+        self.ph: PlaceHold | None = None
+        self._truth: tuple[float, float, float] | None = None    # x, y, yaw — истина Gazebo
+        self._truth_t: float | None = None
+        self._vel = (0.0, 0.0)
+        self._ph_t: float | None = None
+        self._lock = threading.Lock()
+        self._gz = None
 
         self.create_subscription(State, "/mavros/state", self._state_cb, 10)
         self.create_subscription(StatusText, "/mavros/statustext/recv", self._text_cb,
@@ -143,6 +200,56 @@ class WormResetNode(Node):
             f"worm_reset_node: /worm/episode_reset → перенос Gazebo → GUIDED_NOGPS → арм → взлёт "
             f"тягой до {self.hold_alt} м по /worm/height → /worm/episode_ready")
 
+    # ── истинная поза (только для удержания места при сбросе; в топики не идёт) ──
+    def _gz_start(self) -> bool:
+        if self._gz is not None:
+            return True
+        w = self._gz_world()
+        if not w:
+            return False
+        from gz.msgs10.pose_v_pb2 import Pose_V
+        from gz.transport13 import Node as GzNode
+        self._gz = GzNode()
+        topic = f"/world/{w}/dynamic_pose/info"
+        if not self._gz.subscribe(Pose_V, topic, self._gz_cb):
+            self.get_logger().error(f"gz subscribe {topic} не удался — удержание места выключено")
+            self._gz = None
+            return False
+        self.get_logger().info(f"удержание места по истинной позе: {topic}")
+        return True
+
+    def _gz_cb(self, msg) -> None:
+        for pose in msg.pose:
+            if pose.name != self.model:
+                continue
+            q = pose.orientation
+            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+            st = msg.header.stamp
+            t = st.sec + st.nsec * 1e-9
+            with self._lock:
+                if self._truth is not None and self._truth_t is not None and t > self._truth_t:
+                    d = t - self._truth_t
+                    a = 1.0 - math.exp(-d / 0.05)
+                    raw = ((pose.position.x - self._truth[0]) / d,
+                           (pose.position.y - self._truth[1]) / d)
+                    self._vel = tuple(self._vel[i] + a * (raw[i] - self._vel[i]) for i in range(2))
+                elif self._truth_t is not None and t < self._truth_t:
+                    self._vel = (0.0, 0.0)
+                self._truth, self._truth_t = (pose.position.x, pose.position.y, yaw), t
+            return
+
+    def _place_cmd(self, h: float) -> tuple[float, float, float]:
+        """Добавка наклона и рыскания к служебной команде (нули, если удержания нет)."""
+        if self.ph is None or h < self.place_min_h:
+            return 0.0, 0.0, 0.0
+        with self._lock:
+            truth, t, vel = self._truth, self._truth_t, self._vel
+        if truth is None or t is None:
+            return 0.0, 0.0, 0.0
+        dt = 0.0 if self._ph_t is None else max(0.0, min(0.2, t - self._ph_t))
+        self._ph_t = t
+        return self.ph.update(dt, truth[0], truth[1], truth[2], vel[0], vel[1])
+
     # ── входы ──
     def _state_cb(self, m: State) -> None:
         self.state = m
@@ -156,11 +263,13 @@ class WormResetNode(Node):
         self.target = m
         self.gate_pub.publish(Bool(data=False))
         self.hh = None
+        self.ph = None
         self._to("disarm", f"цель ({m.x:.2f}, {m.y:.2f}, {math.degrees(m.theta):.0f}°)")
 
     def _stop_cb(self, _m: Empty) -> None:
         self.gate_pub.publish(Bool(data=False))
         self.hh = None
+        self.ph = None
         self._to("stop")
 
     def _height_cb(self, m: Range) -> None:
@@ -171,7 +280,8 @@ class WormResetNode(Node):
             return
         t = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
         thrust = self.hh.update(t, h)
-        self.sys_pub.publish(Float32MultiArray(data=[0.0, 0.0, 0.0, thrust]))
+        roll, pitch, yaw_rate = self._place_cmd(h)
+        self.sys_pub.publish(Float32MultiArray(data=[roll, pitch, yaw_rate, thrust]))
 
     # ── служебное ──
     def _now(self) -> float:
@@ -282,6 +392,10 @@ class WormResetNode(Node):
                 self.hh = HeightHold(self.hold_alt, self.thrust0, kp=self.kp, ki=self.ki,
                                      kd=self.kd, climb_rate=self.climb_rate)
                 self._ok_since = None
+                t = self.target
+                self.ph = (PlaceHold(t.x, t.y, t.theta)
+                           if self.place_hold and self._gz_start() else None)
+                self._ph_t = None
                 self.gate_pub.publish(Bool(data=True))
                 self._to("climb")
             elif self._every(0.5) and self.arm_srv.service_is_ready():
@@ -293,15 +407,23 @@ class WormResetNode(Node):
                 self._fail("моторы выключились во время взлёта")
                 return
             ok = self.hh is not None and self.hh.settled(self.ready_tol, self.ready_vz)
+            if ok and self.ph is not None:
+                ok = self.ph.settled(self.place_tol, self.place_speed, self.place_yaw)
             now = self._now()
             self._ok_since = (self._ok_since or now) if ok else None
             if self._ok_since is not None and now - self._ok_since >= self.ready_hold:
                 self.ready_pub.publish(Bool(data=True))
-                self._to("hold", f"высота по дальномеру {self.hh.h:.2f} м")
+                place = "" if self.ph is None else (
+                    f"; от точки {self.ph.dist:.2f} м, скорость {self.ph.speed:.2f} м/с, "
+                    f"курс ±{math.degrees(self.ph.yaw_err):.1f}°")
+                self._to("hold", f"высота по дальномеру {self.hh.h:.2f} м{place}")
             elif el > self.climb_timeout:
                 h = "нет отсчётов" if self.hh is None or self.hh.h is None else f"{self.hh.h:.2f} м"
-                self._fail(f"высота {self.hold_alt} м не достигнута за "
-                           f"{self.climb_timeout:.0f} с (дальномер: {h})")
+                place = "" if self.ph is None else (
+                    f"; от точки {self.ph.dist:.2f} м, скорость {self.ph.speed:.2f} м/с, "
+                    f"курс ±{math.degrees(self.ph.yaw_err):.1f}°")
+                self._fail(f"«готов» не достигнут за {self.climb_timeout:.0f} с "
+                           f"(цель {self.hold_alt} м, дальномер: {h}{place})")
         # hold: контур высоты продолжает слать служебную команду до первой команды пилота
 
 
