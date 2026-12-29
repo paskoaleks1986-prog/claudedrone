@@ -431,6 +431,7 @@ def _surfaces(meta: dict):
             "worm_truth", SIM / "src" / "drone_sim" / "drone_sim" / "worm_truth.py")
         wt = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(wt)
+        _GEOM_CACHE["wt"] = wt
         g = wt.find_geometry(world, roots=[SIM / "src" / "drone_sim" / "worlds"])
         _GEOM_CACHE[world] = wt.load_surfaces(g) if g else None
     return _GEOM_CACHE[world]
@@ -461,39 +462,125 @@ def _ray_dist(org: np.ndarray, dirs: np.ndarray, segs: np.ndarray, circ: np.ndar
     return best
 
 
-def expected_beams(c: dict, meta: dict, segs, circ, age_col: str | None = None) -> np.ndarray:
-    """Дальность каждого бокового датчика по геометрии мира из позы истины, (N строк, n лучей).
+def _tm():
+    """drone_sim/tof_model.py по пути (без установки пакета): cone_reduce, beam_mount — один код со стендом."""
+    if "tm" not in _GEOM_CACHE:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "tof_model", SIM / "src" / "drone_sim" / "drone_sim" / "tof_model.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["tof_model"] = mod                 # @dataclass ищет свой модуль в sys.modules
+        spec.loader.exec_module(mod)
+        _GEOM_CACHE["tm"] = mod
+    return _GEOM_CACHE["tm"]
 
-    Датчик: начало на кольце sensor_ring_r, конус fov_deg раскрыт rays лучами в плоскости
-    датчика, отсчёт = ближайший из лучей (как scan_min рекордера). Наклон дрона учтён: луч
-    наклонён вместе с дроном, стены вертикальные — дальность = горизонтальная / косинус
-    наклона луча. Поза берётся на момент замера: минус скорость истины × возраст отсчёта."""
+
+def cone_model_of(meta: dict) -> str:
+    """Модель конуса эпизода: meta.beam_mount.cone_model; записи до TASK-205 — min (иной тогда не было)."""
+    return ((meta.get("beam_mount") or {}).get("cone_model")) or "min"
+
+
+def _mount(meta: dict) -> dict:
+    """Установки лучей: из meta эпизода (S-S1), для старых записей — из текущих конфигов стенда."""
+    bm = meta.get("beam_mount")
+    if bm:
+        return bm
     tof = _tof_noise()
-    geo = yaml.safe_load((SIM / "config" / "drone_geometry.yaml").read_text())
-    ring_r = float(next(v["sensor_ring_r"] for v in geo.values() if isinstance(v, dict) and "sensor_ring_r" in v))
-    half, nr = math.radians(float(tof["fov_deg"])) / 2.0, int(tof["rays"])
-    angles = np.radians(np.asarray(meta.get("tof_angles_deg") or tof["angles_deg"], float))
+    geo = yaml.safe_load((SIM / "config" / "drone_geometry.yaml").read_text())["geometry"]
+    half, nr = float(tof["fov_deg"]) / 2.0, int(tof["rays"])
+    offs = list(np.linspace(-half, half, nr)) if nr > 1 else [0.0]
+    return {"angles_deg": meta.get("tof_angles_deg") or tof["angles_deg"], "ring_r_m": float(geo["sensor_ring_r"]),
+            "z_m": 0.0, "pitch_deg": 0.0, "ray_offsets_deg": offs, "range_max_m": float(tof["range_max_m"]),
+            "cone_model": "min"}
+
+
+def _pose_at(c: dict, age: np.ndarray) -> tuple:
+    """Поза истины на момент t − age (линейная интерполяция; курс — по развёрнутому углу)."""
+    t = c["t"]
+    tq = t - age
+    yaw = np.unwrap(c["yaw"])
+
+    def f(col):
+        return np.interp(tq, t, col)
+    return f(c["x"]), f(c["y"]), f(c["z"]) if "z" in c else np.zeros_like(t), f(yaw), \
+        f(c["roll_gt"]), f(c["pitch_gt"])
+
+
+def expected_rays(c: dict, meta: dict, segs, circ, age_col: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Дальность КАЖДОГО луча конуса каждого датчика по геометрии мира из позы истины на момент
+    замера: (N строк, n датчиков, rays) и углы лучей от оси, рад. Начало луча — на кольце; луч
+    наклонён вместе с дроном, стены вертикальные — дальность = горизонтальная / доля горизонтали."""
+    bm = _mount(meta)
+    ring_r = float(bm["ring_r_m"])
+    offs = np.radians(np.asarray(bm["ray_offsets_deg"], float))
+    angles = np.radians(np.asarray(bm["angles_deg"], float))
     t = c["t"]
     age = np.nan_to_num(c[age_col]) if age_col and age_col in c else np.zeros_like(t)
-    yaw_u = np.unwrap(c["yaw"])
-    wz = np.gradient(yaw_u, t) if len(t) > 1 else np.zeros_like(t)
-    x, y, yaw = c["x"] - c["vx_gt"] * age, c["y"] - c["vy_gt"] * age, yaw_u - wz * age
-    cr, sr, cp, sp = np.cos(c["roll_gt"]), np.sin(c["roll_gt"]), np.cos(c["pitch_gt"]), np.sin(c["pitch_gt"])
-    out = np.full((len(t), len(angles)), np.inf)
+    x, y, _, yaw, roll, pitch = _pose_at(c, age)
+    cr, sr, cp, sp = np.cos(roll), np.sin(roll), np.cos(pitch), np.sin(pitch)
+    cy_, sy_ = np.cos(yaw), np.sin(yaw)
+    out = np.full((len(t), len(angles), len(offs)), np.inf)
     for k, a in enumerate(angles):
         ox, oy = ring_r * math.cos(a), ring_r * math.sin(a)      # начало луча в системе дрона
-        best = np.full(len(t), np.inf)
-        for da in np.linspace(-half, half, nr) if nr > 1 else [0.0]:
+        org = np.stack([x + cy_ * ox - sy_ * oy, y + sy_ * ox + cy_ * oy], axis=1)
+        for j, da in enumerate(offs):
             bx, by = math.cos(a + da), math.sin(a + da)
             # вектор луча в осях, выровненных по вертикали (курс дрона, без крена/тангажа): R_y(p) R_x(r)
             hx = cp * bx + sp * sr * by
             hy = cr * by
             h = np.hypot(hx, hy)
-            cy_, sy_ = np.cos(yaw), np.sin(yaw)
             dirs = np.stack([(cy_ * hx - sy_ * hy) / h, (sy_ * hx + cy_ * hy) / h], axis=1)
-            org = np.stack([x + cy_ * ox - sy_ * oy, y + sy_ * ox + cy_ * oy], axis=1)
-            best = np.minimum(best, _ray_dist(org, dirs, segs, circ) / h)
-        out[:, k] = best
+            out[:, k, j] = _ray_dist(org, dirs, segs, circ) / h
+    return out, offs
+
+
+def expected_beams(c: dict, meta: dict, segs, circ, age_col: str | None = None,
+                   cone_model: str | None = None) -> np.ndarray:
+    """Что должен показать каждый датчик, (N строк, n датчиков): лучи конуса по геометрии,
+    свёрнутые моделью конуса эпизода (cone_reduce из drone_sim/tof_model.py — тот же код, что на
+    стенде и в быстрой среде). cone_model — переопределить модель (по умолчанию — из meta)."""
+    rays, offs = expected_rays(c, meta, segs, circ, age_col)
+    return reduce_expected(rays, offs, cone_model or cone_model_of(meta), meta)
+
+
+def reduce_expected(rays: np.ndarray, offs: np.ndarray, model: str, meta: dict) -> np.ndarray:
+    """Свёртка ожидаемых лучей как у датчика: луч дальше range_max не отражается (inf) — в среднее
+    weighted_mean он не входит (иначе расчёт «видит» стену, которой датчик не видит)."""
+    rmax = float(_mount(meta).get("range_max_m") or _tof_noise()["range_max_m"])
+    return np.asarray(_tm().cone_reduce(np.where(rays > rmax, np.inf, rays), offs, model), float)
+
+
+def beam_points(c: dict, meta: dict, source: str = "ring", tilt: str = "gt") -> np.ndarray:
+    """Точки лучей по записи и meta эпизода (S-S1), без кода стенда: (N, n, 3) в осях мира; нет
+    отражения или нет отсчёта — nan. source: ring — кольцо tof* (С4, возраст tof_age), s1 — каналы
+    Gazebo s1_tof* (возраст s1_tof_age). tilt: gt — крен/тангаж истины, imu — автопилота (С3).
+    Поза — на момент замера луча (t − возраст), правило — meta.beam_mount.tilt_at_beam."""
+    bm = _mount(meta)
+    pre, age_col = ("", "tof_age") if source == "ring" else ("s1_", "s1_tof_age")
+    n = len(bm["angles_deg"])
+    t = c["t"]
+    age = np.nan_to_num(c[age_col]) if age_col in c else np.zeros_like(t)
+    x, y, z, yaw, roll, pitch = _pose_at(c, age)
+    if tilt == "imu":
+        roll, pitch = np.interp(t - age, t, c["roll_imu"]), np.interp(t - age, t, c["pitch_imu"])
+    rmax = float(bm.get("range_max_m", 2.0))
+    cr, sr, cp, sp, cy_, sy_ = np.cos(roll), np.sin(roll), np.cos(pitch), np.sin(pitch), np.cos(yaw), np.sin(yaw)
+
+    def rot(vx, vy, vz):                                   # R = Rz(yaw)·Ry(pitch)·Rx(roll)
+        y1, z1 = cr * vy - sr * vz, sr * vy + cr * vz      # Rx
+        x2, z2 = cp * vx + sp * z1, -sp * vx + cp * z1     # Ry
+        return cy_ * x2 - sy_ * y1, sy_ * x2 + cy_ * y1, z2
+    out = np.full((len(t), n, 3), np.nan)
+    zm = float(bm.get("z_m") or 0.0)
+    for k, a in enumerate(np.radians(np.asarray(bm["angles_deg"], float))):
+        d = c[f"{pre}tof{k}"].astype(float)
+        ok = np.isfinite(d) & (d < rmax - 1e-6) if source == "ring" else np.isfinite(d)
+        ox, oy, oz = rot(np.full_like(t, float(bm["ring_r_m"]) * math.cos(a)),
+                         np.full_like(t, float(bm["ring_r_m"]) * math.sin(a)), np.full_like(t, zm))
+        dx, dy, dz = rot(np.full_like(t, math.cos(a)), np.full_like(t, math.sin(a)), np.zeros_like(t))
+        out[:, k, 0] = np.where(ok, x + ox + d * dx, np.nan)
+        out[:, k, 1] = np.where(ok, y + oy + d * dy, np.nan)
+        out[:, k, 2] = np.where(ok, z + oz + d * dz, np.nan)
     return out
 
 
@@ -512,10 +599,11 @@ def t_1_4(c, meta, cfg, spec):
     for i in range(n):
         raw = c[f"s1_tof{i}"]
         ok = np.isfinite(raw) & np.isfinite(exp[:, i]) & (exp[:, i] < rmax - spec["edge_m"]) & (tilt < spec["tilt_max_deg"])
-        ser[f"d{i}"] = np.where(ok, raw - exp[:, i], np.nan)
+        with np.errstate(invalid="ignore"):                        # inf − inf там, где ok = False
+            d = raw - exp[:, i]
+        ser[f"d{i}"] = np.where(ok, d, np.nan)
         if ok.sum() < cfg["rest"]["min_rows"]:
             continue
-        d = raw - exp[:, i]
         lim = np.where(exp[:, i] <= spec["far_from_m"], spec["base"], spec["base_far"])
         bias = float(np.abs(np.median(d[ok])))                  # систематическое смещение луча
         if bias > worst:
@@ -543,7 +631,8 @@ def t_1_6(c, meta, cfg, spec):
     tof = _tof_noise()
     rmin, rmax = float(tof["range_min_m"]), float(tof["range_max_m"])
     g = _surfaces(meta)
-    exp = expected_beams(c, meta, *g, age_col="s1_tof_age") if g is not None else None
+    # «стены в пределе нет» — геометрия, не модель конуса: ближайший луч конуса дальше предела + запас
+    exp = expected_rays(c, meta, *g, age_col="s1_tof_age")[0].min(axis=2) if g is not None else None
     bad = np.zeros(len(c["t"]), bool)
     checked, nbad, ghost = 0, 0, 0
     for i in range(n):
@@ -594,9 +683,65 @@ def t_4_2(c, meta, cfg, spec):
             "series": {"t": c["t"][ok], "want": want[ok].astype(float), "got": got[ok].astype(float)}}
 
 
+def t_4_5(c, meta, cfg, spec):
+    """Точка луча (S-S1) лежит на стене: точка кольца С4, восстановленная по meta.beam_mount и позе
+    истины на момент замера, отстоит от ближайшей стены не больше, чем шум датчика (3 СКО + смещение)
+    плюс сдвиг модели конуса от оси (min — ближе оси на косой стене, weighted_mean — около оси).
+    Значение — доля точек вне допуска; в условиях — медианы отступа и сдвига конуса."""
+    g = _surfaces(meta)
+    if g is None:
+        return None
+    segs, circ = g
+    wt = _GEOM_CACHE["wt"]
+    model = cone_model_of(meta)
+    tof = _tof_noise()
+    nz, rmax = tof["noise"], float(tof["range_max_m"])
+    rays, offs = expected_rays(c, meta, segs, circ, age_col="tof_age")
+    exp = reduce_expected(rays, offs, model, meta)
+    axis = rays[:, :, int(np.argmin(np.abs(offs)))]               # луч по оси датчика
+    pts = beam_points(c, meta, "ring", "gt")
+    tilt = np.degrees(np.maximum(np.abs(c["roll_gt"]), np.abs(c["pitch_gt"])))
+    n = pts.shape[1]
+    out = np.zeros(len(c["t"]), bool)
+    dist_all, bias_all, exc_all, total, bad = [], [], [], 0, 0
+    for i in range(n):
+        ok = (np.isfinite(pts[:, i, 0]) & np.isfinite(axis[:, i]) & (axis[:, i] < rmax - spec["edge_m"])
+              & (exp[:, i] < rmax - spec["edge_m"]) & (tilt < spec["tilt_max_deg"]))
+        if not ok.any():
+            continue
+        d = np.full(len(c["t"]), np.nan)
+        d[ok] = wt.wall_clearance(pts[ok, i, :2], segs, circ)
+        r = c[f"tof{i}"]
+        sig = np.maximum(float(nz["sigma_floor_m"]), float(nz["sigma_frac"]) * np.nan_to_num(r))
+        with np.errstate(invalid="ignore"):                        # inf − inf там, где ok = False
+            cone = np.abs(axis[:, i] - exp[:, i])                  # где модель конуса ставит точку от оси
+        lim = spec["base"] + float(nz["bias_max_m"]) + spec["k_sigma"] * sig + cone
+        o = ok & (d > lim)
+        out |= o
+        total, bad = total + int(ok.sum()), bad + int(o.sum())
+        dist_all.append(d[ok])
+        bias_all.append(cone[ok])
+        exc_all.append(d[ok] - cone[ok])
+    if total == 0:
+        return None
+    share = bad / total
+    dm, bm_ = float(np.median(np.concatenate(dist_all))), float(np.median(np.concatenate(bias_all)))
+    exc = float(np.median(np.concatenate(exc_all)))
+    if exc > spec["median_excess_max"]:      # систематика: точки стоят не там, где их ставит модель конуса
+        return {"value": exc, "limit": spec["median_excess_max"], "first_t": _first(c, out) or float(c["t"][0]),
+                "cond": f"модель конуса {model}: медиана отступа точки от стены {dm * 100:.1f} см, а модель даёт "
+                        f"{bm_ * 100:.1f} см — систематический сдвиг {exc * 100:.1f} см (модель конуса не та?)",
+                "series": {"t": c["t"], "out": out.astype(float)}}
+    return {"value": share, "limit": spec["outlier_share_max"],
+            "first_t": _first(c, out) if share > spec["outlier_share_max"] else None,
+            "cond": f"модель конуса {model}; точек {total}, вне стены ± допуск {bad}; медиана отступа точки "
+                    f"от стены {dm * 100:.1f} см, медиана сдвига конуса от оси {bm_ * 100:.1f} см",
+            "series": {"t": c["t"], "out": out.astype(float)}}
+
+
 TESTS = {"1.1": t_1_1, "1.2": t_1_2, "1.3": t_1_3, "1.5": t_1_5, "2.1": t_2_1, "2.1i": t_2_1i,
          "2.1r": t_2_1r, "2.2": t_2_2, "2.3": t_2_3, "2.6": t_2_6, "2.4": t_2_4, "2.5": t_2_5, "4.1": t_4_1, "4.3": t_4_3,
-         "4.4": t_4_4, "1.4": t_1_4, "1.6": t_1_6, "4.2": t_4_2, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
+         "4.4": t_4_4, "1.4": t_1_4, "1.6": t_1_6, "4.2": t_4_2, "4.5": t_4_5, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
 
 
 def read_history(path: Path) -> list[dict]:
