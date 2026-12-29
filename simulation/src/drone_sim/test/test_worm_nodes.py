@@ -594,3 +594,23 @@ def test_set_pose_is_retried_before_reset_fails() -> None:
     never = types.SimpleNamespace(model="m", z_ground=0.2, _gz_world=lambda: "w",
                                   _gz_cli=lambda *_a: "", get_logger=lambda: log)
     assert wr.WormResetNode._gz_set_pose(never, 1.0, 2.0, 0.3) is False
+
+
+def test_yaw_rate_text_wraps_and_needs_time() -> None:
+    from drone_sim import worm_reset_node as wr
+    assert wr.yaw_rate_text((3.1, 0.0), (-3.1, 10.0)) == "+0.008 рад/с"       # через ±π, не −0.62
+    assert wr.yaw_rate_text((0.0, 0.0), (-0.5, 10.0)) == "-0.050 рад/с"
+    assert wr.yaw_rate_text((0.0, 0.0), (1.0, 0.1)) == "нет данных"
+
+
+def test_teleport_keeps_current_yaw_unless_allowed() -> None:
+    """Перенос курс не меняет: разворот переносом ломает оценку курса автопилота (TASK-173)."""
+    import math
+    from drone_sim import worm_reset_node as wr
+    tol = math.radians(5.0)
+    assert wr.teleport_yaw(math.pi, 0.0, False, tol) == (0.0, True)             # разворот — оставить текущий
+    assert wr.teleport_yaw(0.05, 0.0, False, tol) == (0.05, False)              # в допуске — как просили
+    assert wr.teleport_yaw(-3.1, 3.1, False, tol) == (-3.1, False)              # через ±π это 4.8°
+    assert wr.teleport_yaw(math.pi, 0.0, True, tol) == (math.pi, False)         # разрешено явно
+    info = rn.parse_reset_info("start=ground;yaw_requested=3.1416;yaw_used=0.0000")
+    assert info["yaw_used"] == "0.0000" and info["yaw_requested"] == "3.1416"

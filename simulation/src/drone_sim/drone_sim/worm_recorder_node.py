@@ -80,7 +80,8 @@ def parse_reset_info(text: str) -> dict[str, str]:
     out = {}
     for part in text.split(";"):
         k, sep, v = part.partition("=")
-        if sep and k.strip() in ("reset_hold", "start", "reset_retries", "estimate_at_ready"):
+        if sep and k.strip() in ("reset_hold", "start", "reset_retries", "estimate_at_ready",
+                                     "yaw_requested", "yaw_used"):
             out[k.strip()] = v.strip()
     return out
 
@@ -255,7 +256,12 @@ class WormRecorder(Node):
             # оси боковых дальномеров в системе дрона (+ против часовой), порядок tof0…tofN-1
             "tof_angles_deg": self.tof_angles,
             "episode": self._ep, "sim_t0": self._t0, "wall_start": time.strftime("%F %T"),
-            "spawn": None if sp is None else {"x": sp.x, "y": sp.y, "yaw": sp.theta},
+            # yaw — курс, с которым дрон реально поставлен (перенос курс не меняет, TASK-173);
+            # yaw_requested — что просили в сбросе
+            "spawn": None if sp is None else {
+                "x": sp.x, "y": sp.y,
+                "yaw": float(self._reset_info.get("yaw_used", sp.theta)),
+                "yaw_requested": float(self._reset_info.get("yaw_requested", sp.theta))},
             # reset_hold: truth — точку до «готов» держал узел сброса по истинной позе Gazebo;
             # measure_assist — скрипт замеров добавлял наклон удержания по истине (не для обучения)
             "reset_hold": self._reset_info.get("reset_hold", "unknown"),

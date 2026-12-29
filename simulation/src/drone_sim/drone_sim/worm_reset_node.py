@@ -137,6 +137,29 @@ class PlaceHold:
         return self.dist <= tol and self.speed <= speed and self.yaw_err <= yaw_tol
 
 
+def teleport_yaw(requested: float, current: float, allow: bool, tol: float) -> tuple[float, bool]:
+    """Курс, с которым переносить дрон: (курс, оставлен ли текущий вместо запрошенного).
+
+    Перенос с поворотом гироскоп не видит, а компас видит — фильтр автопилота списывает
+    противоречие на смещение гироскопа z, и оценка курса уплывает на десятки секунд (TASK-173:
+    разворот на 180° — отказ 7 сбросов из 16; без поворота — 12 из 12, гироскоп 0.000).
+    Поэтому по умолчанию перенос курс НЕ меняет: дрон встаёт с текущим курсом, нужный курс
+    пилот набирает сам после взлёта. allow=True — старое поведение (на свой риск)."""
+    d = (requested - current + math.pi) % (2.0 * math.pi) - math.pi
+    if allow or abs(d) <= tol:
+        return requested, False
+    return current, True
+
+
+def yaw_rate_text(first: tuple[float, float], last: tuple[float, float]) -> str:
+    """Средняя скорость изменения курса между двумя отсчётами (курс, время) → «+0.012 рад/с»."""
+    dt = last[1] - first[1]
+    if dt < 0.5:
+        return "нет данных"
+    d = (last[0] - first[0] + math.pi) % (2.0 * math.pi) - math.pi
+    return f"{d / dt:+.3f} рад/с"
+
+
 SET_POSE_TRIES = 3        # попыток переноса дрона в Gazebo на один сброс
 
 
@@ -227,6 +250,10 @@ class WormResetNode(Node):
         self.z_ground = float(p("z_ground_m", 0.2).value)       # z телепорта (как спавн в мирах)
         self.hold_alt = float(p("hold_alt_m", 1.0).value)
         self.ground_settle = float(p("ground_settle_s", 5.0).value)
+        # перенос с поворотом ломает оценку курса автопилота (см. teleport_yaw) — выключен
+        self.yaw_teleport = bool(p("yaw_teleport", False).value)
+        self.yaw_keep_tol = math.radians(float(p("yaw_keep_tol_deg", 5.0).value))
+        self._yaw_note = ""
         self.arm_timeout = float(p("arm_timeout_s", 150.0).value)
         self.climb_timeout = float(p("climb_timeout_s", 30.0).value)
         # проверка оценки автопилота перед «готов» (см. шапку); пороги — ОЦЕНКА по 9 сбросам
@@ -267,6 +294,8 @@ class WormResetNode(Node):
         self.ph: PlaceHold | None = None
         self._truth: tuple[float, float, float] | None = None    # x, y, yaw — истина Gazebo
         self._truth_t: float | None = None
+        self._est_yaw0: tuple[float, float] | None = None
+        self._est_ap_yaw: list[tuple[float, float]] = []
         self._vel = (0.0, 0.0)
         self._ph_t: float | None = None
         self._lock = threading.Lock()
@@ -371,6 +400,19 @@ class WormResetNode(Node):
         roll = math.atan2(2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))
         pitch = math.asin(max(-1.0, min(1.0, 2.0 * (q.w * q.y - q.z * q.x))))
         self.est.add(self._now(), g.x, g.y, g.z, roll, pitch)
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        if not self._est_ap_yaw:
+            self._est_ap_yaw = [(yaw, self._now())]
+        self._est_ap_yaw[1:] = [(yaw, self._now())]
+
+    def _yaw_drift_text(self) -> str:
+        """Скорость ухода курса за проверку: по истине Gazebo и по автопилоту, рад/с."""
+        parts = []
+        if self._est_yaw0 is not None and self._truth is not None:
+            parts.append("истина Gazebo " + yaw_rate_text(self._est_yaw0, (self._truth[2], self._now())))
+        if len(self._est_ap_yaw) == 2:
+            parts.append("курс автопилота " + yaw_rate_text(*self._est_ap_yaw))
+        return "уход курса: " + (", ".join(parts) if parts else "нет данных")
 
     def _info(self) -> None:
         """Как начат эпизод — рекордеру в meta.json (повторяется перед «готов» с итогом проверки)."""
@@ -378,6 +420,7 @@ class WormResetNode(Node):
         text = f"reset_hold={hold};start={'air' if self.takeoff else 'ground'};reset_retries={self.retries}"
         if self._est_text:
             text += f";estimate_at_ready={self._est_text}"
+        text += self._yaw_note
         self.info_pub.publish(String(data=text))
 
     def _reset_ground_cb(self, m: Pose2D) -> None:
@@ -387,7 +430,8 @@ class WormResetNode(Node):
     def _reset_cb(self, m: Pose2D, takeoff: bool = True) -> None:
         self.takeoff = takeoff
         self.target = m
-        self.retries, self._est_text = 0, ""
+        self.retries, self._est_text, self._yaw_note = 0, "", ""
+        self._gz_start()                                  # текущий курс нужен до переноса
         self._info()
         self.gate_pub.publish(Bool(data=False))
         self.hh = None
@@ -514,6 +558,8 @@ class WormResetNode(Node):
 
     def _fsm(self) -> None:
         now = self._now()
+        if self._fsm_prev is None:      # первый шаг автомата: фаза могла начаться до прихода
+            self.t_phase = now          # часов симуляции — тайм-аут считать с этого шага
         jump = clock_jump(self._fsm_prev, now)
         self._fsm_prev = now
         if jump != 0.0:                 # часы симуляции скакнули: тайм-ауты фаз считать от скачка
@@ -532,13 +578,29 @@ class WormResetNode(Node):
             return
         if ph == "disarm":
             if not self.state.armed:
-                self._to("teleport")
+                self._to("teleport")    # моторы выключены — тайм-аут уже ни при чём
+            elif el > 10.0:
+                self._fail("моторы не выключились за 10 с")
             elif self._every(0.5):
                 self._force_disarm()
-            if el > 10.0:
-                self._fail("моторы не выключились за 10 с")
         elif ph == "teleport":
             t = self.target
+            with self._lock:
+                truth = self._truth
+            if truth is None and not self.yaw_teleport:
+                if el > 5.0:
+                    self._fail("нет истинной позы Gazebo: не знаю текущий курс дрона для переноса")
+                return
+            if truth is not None:
+                yaw, kept = teleport_yaw(t.theta, truth[2], self.yaw_teleport, self.yaw_keep_tol)
+                if kept:
+                    self.get_logger().warning(
+                        f"перенос курс не меняет: запрошен {math.degrees(t.theta):.0f}°, дрон встанет "
+                        f"с текущим {math.degrees(yaw):.0f}° (поворот переносом ломает оценку курса "
+                        f"автопилота; нужный курс пилот набирает сам)")
+                self._yaw_note = f";yaw_requested={t.theta:.4f};yaw_used={yaw:.4f}"
+                self.target = Pose2D(x=t.x, y=t.y, theta=yaw)
+                t = self.target
             if self._gz_set_pose(t.x, t.y, t.theta):
                 self.noise_pub.publish(Empty())
                 self._to("ground_settle")
@@ -564,6 +626,11 @@ class WormResetNode(Node):
                     gyro_max=float(g("est_gyro_max_radps").value),
                     tilt_max=math.radians(float(g("est_tilt_max_deg").value)),
                     window_s=float(g("est_window_s").value))
+                # для разбора отказа: что за время проверки было с курсом по истине Gazebo и
+                # по автопилоту (вращается сам дрон или уходит оценка) — TASK-173
+                self._gz_start()                          # истина нужна и при сбросе на пол
+                self._est_yaw0 = None                     # первый отсчёт истины возьмём в фазе
+                self._est_ap_yaw = []
                 self._to("estimate", "моторы включены, дрон на полу: жду сошедшуюся оценку автопилота")
             elif self.state.armed:
                 self._after_estimate()
@@ -575,13 +642,16 @@ class WormResetNode(Node):
             if not self.state.armed:
                 self._fail("моторы выключились во время проверки оценки автопилота")
                 return
+            if self._est_yaw0 is None and self._truth is not None:
+                self._est_yaw0 = (self._truth[2], self._now())
             ok, text = self.est.verdict()
             if ok:
                 self._est_text = text
                 self._info()        # рекордеру — ДО «готов»: по «готов» он пишет meta.json
                 self._to("estimate_ok", f"оценка автопилота сошлась: {text}")
             elif el > self.est_timeout:
-                why = f"оценка автопилота не сошлась за {self.est_timeout:.0f} с: {text}"
+                why = (f"оценка автопилота не сошлась за {self.est_timeout:.0f} с: {text}; "
+                       f"{self._yaw_drift_text()}")
                 self._force_disarm()
                 nxt = next_retry(self.retries, self.est_retries)
                 if nxt is None:                           # повторы исчерпаны: это отказ, а не повтор
