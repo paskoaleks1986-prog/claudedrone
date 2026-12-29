@@ -550,3 +550,47 @@ def test_reset_node_shifts_phase_timer_on_sim_clock_jump():
     now = 31.4
     t_phase += clock_jump(prev, now)
     assert now - t_phase == pytest.approx(0.0)                # 10 с тайм-аута отсчитываются заново
+
+
+# ── серия не останавливается на «не готов» (G-1 п.2) ──
+def _episodes_module():
+    spec = importlib.util.spec_from_file_location("worm_episodes_restart", SIM / "help_scripts" / "worm_episodes.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_series_exit_code_tells_restart_from_plain_failure():
+    we = _episodes_module()
+    assert we.series_exit_code(ready=5, run=5, total=5, first=1, stopped_at=None) == 0
+    assert we.series_exit_code(ready=3, run=3, total=5, first=3, stopped_at=None) == 0   # продолжение с 3-го
+    assert we.series_exit_code(ready=4, run=5, total=5, first=1, stopped_at=None) == 1   # прошли, но один не готов
+    assert we.series_exit_code(ready=2, run=3, total=5, first=1, stopped_at=3) == 4      # остановка: перезапуск стенда
+    assert we.first_episode(3, 5) == 3
+    for bad in (0, 6):
+        with pytest.raises(SystemExit):
+            we.first_episode(bad, 5)
+
+
+def test_loop_script_restarts_stand_and_resumes_same_episode():
+    text = (SIM / "help_scripts" / "worm_loop.sh").read_text()
+    assert "--restart)" in text and "--stop-on-fail --first" in text
+    assert 'first="$stopped"' in text                       # тот же эпизод, не следующий
+    assert "used >= RESTARTS" in text                       # предел перезапусков
+    import subprocess
+    assert subprocess.run(["bash", "-n", str(SIM / "help_scripts" / "worm_loop.sh")]).returncode == 0
+
+
+def test_set_pose_is_retried_before_reset_fails() -> None:
+    """Перенос дрона в Gazebo: пустой ответ (вызов не ответил за 3 с) — повтор, а не отказ сброса."""
+    import types
+    from drone_sim import worm_reset_node as wr
+    assert wr.set_pose_ok("data: true\n") and not wr.set_pose_ok("") and not wr.set_pose_ok("Service call timed out")
+    answers = iter(["", "Service call timed out", "data: true"])
+    log = types.SimpleNamespace(warning=lambda *_a: None, error=lambda *_a: None)
+    fake = types.SimpleNamespace(model="m", z_ground=0.2, _gz_world=lambda: "w",
+                                 _gz_cli=lambda *_a: next(answers), get_logger=lambda: log)
+    assert wr.WormResetNode._gz_set_pose(fake, 1.0, 2.0, 0.3) is True
+    never = types.SimpleNamespace(model="m", z_ground=0.2, _gz_world=lambda: "w",
+                                  _gz_cli=lambda *_a: "", get_logger=lambda: log)
+    assert wr.WormResetNode._gz_set_pose(never, 1.0, 2.0, 0.3) is False
