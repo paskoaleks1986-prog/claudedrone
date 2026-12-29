@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""«Светофор» по слоям сигнала стенда worm: какой слой соврал (TASK-181…185).
+
+    layer_check.py КАТАЛОГ_ЗАПИСИ [--config config/layers.yaml] [--debug-root ДИР] [--no-save]
+
+Читает записи эпизодов (ep_NNN.csv + meta.json) и по каждому тесту говорит: зелёный, жёлтый,
+красный или «нет данных», с числом, допуском и первым моментом нарушения. Каждый прогон —
+и зелёный тоже — сохраняется в папку отладки: result.md, result.json, сверяемые ряды по
+тестам, использованный layers.yaml; строка на тест дописывается в history.csv. По истории
+считаются привычный порог (среднее ± 3 разброса зелёных прогонов) и тренд — это жёлтый:
+«в допуске, но не как обычно» или «ползёт».
+
+Слои: С0 истина Gazebo, С3 автопилот. Остальные слои добавляются по мере появления колонок
+в записи (TASK-182). Код возврата: 0 — красных нет, 1 — есть красный, 2 — нет записей.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+SIM = Path(__file__).resolve().parents[1]
+DEBUG_ROOT = Path("/data/drone_media/sim/layers_debug")
+GREEN, YELLOW, RED, NODATA = "зелёный", "жёлтый", "красный", "нет данных"
+
+
+def load_episode(csv_path: Path) -> tuple[dict, dict]:
+    with csv_path.open() as f:
+        rows = list(csv.DictReader(f))
+    cols = {k: np.array([float(r[k]) if r[k] not in ("", None) else np.nan for r in rows])
+            for k in (rows[0] if rows else {})}
+    meta_path = csv_path.with_suffix(".meta.json")
+    meta = json.loads(meta_path.read_text()) if meta_path.is_file() else {}
+    return cols, meta
+
+
+def wrap(a):
+    return (np.asarray(a) + np.pi) % (2 * np.pi) - np.pi
+
+
+def rest_mask(c: dict, cfg: dict) -> np.ndarray:
+    """Строки, где дрон стоит на полу без тяги (по истине)."""
+    r = cfg["rest"]
+    speed = np.sqrt(c["vx_gt"] ** 2 + c["vy_gt"] ** 2 + c["vz_gt"] ** 2)
+    return ((c["z"] <= cfg["z_rest_m"] + r["z_above_rest_m"]) & (c["thrust_cmd"] <= r["thrust_max"])
+            & (speed <= r["speed_max_mps"]))
+
+
+def longest_run(mask: np.ndarray) -> slice:
+    best, start = (0, 0), None
+    for i, v in enumerate(list(mask) + [False]):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            if i - start > best[1] - best[0]:
+                best = (start, i)
+            start = None
+    return slice(*best)
+
+
+# ── тесты: каждый → dict(value, limit, first_t, cond, series) или None (нет данных) ──
+def t_0_1(c, meta, cfg, spec):
+    m = rest_mask(c, cfg)
+    if m.sum() < cfg["rest"]["min_rows"]:
+        return None
+    speed = np.sqrt(c["vx_gt"] ** 2 + c["vy_gt"] ** 2 + c["vz_gt"] ** 2)
+    v = float(np.nanmax(speed[m]))
+    bad = np.flatnonzero(m & (speed > spec["base"]))
+    return {"value": v, "limit": spec["base"], "first_t": float(c["t"][bad[0]]) if len(bad) else None,
+            "cond": f"строк покоя {int(m.sum())}", "series": {"t": c["t"][m], "speed_gt": speed[m]}}
+
+
+def t_0_2(c, meta, cfg, spec):
+    sp = meta.get("spawn")
+    if not sp or not len(c["t"]):
+        return None
+    d = float(math.hypot(c["x"][0] - sp["x"], c["y"][0] - sp["y"]))
+    return {"value": d, "limit": spec["base"], "first_t": float(c["t"][0]) if d > spec["base"] else None,
+            "cond": f"запрошено ({sp['x']:.2f}, {sp['y']:.2f})",
+            "series": {"t": c["t"][:1], "dx": c["x"][:1] - sp["x"], "dy": c["y"][:1] - sp["y"]}}
+
+
+def t_3_1(c, meta, cfg, spec):
+    m = rest_mask(c, cfg)
+    if m.sum() < cfg["rest"]["min_rows"]:
+        return None
+    err = np.degrees(np.maximum(np.abs(c["roll_imu"] - c["roll_gt"]), np.abs(c["pitch_imu"] - c["pitch_gt"])))
+    v = float(np.nanmedian(err[m]))
+    bad = np.flatnonzero(m & (err > spec["base"]))
+    return {"value": v, "limit": spec["base"], "first_t": float(c["t"][bad[0]]) if len(bad) and v > spec["base"] else None,
+            "cond": f"строк покоя {int(m.sum())}", "series": {"t": c["t"][m], "tilt_err_deg": err[m]}}
+
+
+def t_3_2(c, meta, cfg, spec):
+    air = c["z"] > cfg["z_rest_m"] + 0.10
+    if air.sum() < cfg["rest"]["min_rows"]:
+        return None
+    dt = float(meta.get("control_dt", 0.05))
+    err = np.degrees(np.maximum(np.abs(c["roll_imu"] - c["roll_gt"]), np.abs(c["pitch_imu"] - c["pitch_gt"])))
+    rate = np.degrees(np.maximum(np.abs(np.gradient(c["roll_gt"], dt)), np.abs(np.gradient(c["pitch_gt"], dt))))
+    lim = spec["base"] + spec.get("rate", 0.0) * rate          # допуск зависит от скорости наклона
+    over = err - lim
+    i = int(np.nanargmax(np.where(air, over, -np.inf)))
+    bad = np.flatnonzero(air & (over > 0))
+    return {"value": float(err[i]), "limit": float(lim[i]), "first_t": float(c["t"][bad[0]]) if len(bad) else None,
+            "cond": f"скорость наклона в худший момент {rate[i]:.1f} град/с",
+            "series": {"t": c["t"][air], "tilt_err_deg": err[air], "limit_deg": lim[air]}}
+
+
+def t_3_3(c, meta, cfg, spec):
+    m = rest_mask(c, cfg)
+    if m.sum() < cfg["rest"]["min_rows"]:
+        return None
+    g = np.maximum.reduce([np.abs(c["gyro_x"]), np.abs(c["gyro_y"]), np.abs(c["gyro_z"])])
+    med = [float(np.nanmedian(np.abs(c[k][m]))) for k in ("gyro_x", "gyro_y", "gyro_z")]
+    v = max(med)
+    bad = np.flatnonzero(m & (g > spec["base"]))
+    return {"value": v, "limit": spec["base"], "first_t": float(c["t"][bad[0]]) if len(bad) and v > spec["base"] else None,
+            "cond": f"медианы осей {med[0]:.3f} {med[1]:.3f} {med[2]:.3f}",
+            "series": {"t": c["t"][m], "gyro_z": c["gyro_z"][m]}}
+
+
+def t_3_4(c, meta, cfg, spec):
+    if "yaw_ap" not in c:
+        return None
+    s = longest_run(rest_mask(c, cfg))
+    if s.stop - s.start < cfg["rest"]["min_rows"]:
+        return None
+    t = c["t"][s]
+    d = np.degrees(np.unwrap(wrap(c["yaw_ap"][s] - c["yaw"][s])))     # курс автопилота минус истина
+    drift = d - d[0]
+    span = float(t[-1] - t[0])
+    lim = spec["base"] + spec.get("rate", 0.0) * (t - t[0])           # допуск растёт со временем стояния
+    bad = np.flatnonzero(np.abs(drift) > lim)
+    return {"value": float(np.abs(drift[-1])), "limit": float(lim[-1]),
+            "first_t": float(t[bad[0]]) if len(bad) else None, "cond": f"стояние {span:.1f} с",
+            "series": {"t": t, "yaw_ap_minus_truth_deg": drift, "limit_deg": lim}}
+
+
+TESTS = {"0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
+
+
+def read_history(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    with path.open() as f:
+        return list(csv.DictReader(f))
+
+
+def soft_verdict(test: str, value: float, history: list[dict], cfg: dict) -> str | None:
+    """Жёлтый по истории: вне привычного (среднее ± k·σ зелёных) или растёт trend_runs подряд."""
+    runs: dict[str, float] = {}
+    for h in history:                                   # худшее значение теста на прогон
+        if h["test"] == test and h["verdict"] in (GREEN, YELLOW):
+            runs[h["run"]] = max(runs.get(h["run"], -math.inf), float(h["value"]))
+    vals = list(runs.values())
+    if len(vals) >= cfg["habit"]["min_runs"]:
+        mu, sd = float(np.mean(vals)), float(np.std(vals))
+        if value > mu + cfg["habit"]["k_sigma"] * sd + 1e-12:
+            return f"вне привычного: обычно {mu:.4g} ± {sd:.2g}"
+    n = int(cfg["trend_runs"])
+    seq = vals[-(n - 1):] + [value]
+    if len(seq) == n and all(b > a for a, b in zip(seq, seq[1:])):
+        return f"ползёт: растёт {n} прогонов подряд"
+    return None
+
+
+def check_record(rec_dir: Path, cfg: dict, history: list[dict]) -> tuple[list[dict], dict]:
+    """→ строки результата (тест × эпизод) и ряды для сохранения."""
+    rows, series = [], {}
+    for f in sorted(rec_dir.glob("ep_*.csv")):
+        cols, meta = load_episode(f)
+        if not cols or not len(cols.get("t", [])):
+            continue
+        for tid, fn in TESTS.items():
+            spec = cfg["tests"][tid]
+            base = {"episode": f.stem, "test": tid, "layer": spec["layer"], "name": spec["name"], "unit": spec["unit"]}
+            try:
+                r = fn(cols, meta, cfg, spec)
+            except KeyError as e:                       # в записи нет колонки этого слоя
+                rows.append({**base, "verdict": NODATA, "note": f"нет колонки {e}"})
+                continue
+            if r is None:
+                rows.append({**base, "verdict": NODATA, "note": "мало строк для теста"})
+                continue
+            red = r["value"] > r["limit"]
+            soft = None if red else soft_verdict(tid, r["value"], history, cfg)
+            rows.append({**base, "verdict": RED if red else (YELLOW if soft else GREEN),
+                         "value": round(r["value"], 5), "limit": round(r["limit"], 5),
+                         "first_t": r["first_t"], "note": soft or r["cond"]})
+            series[f"{f.stem}_{tid}"] = r["series"]
+    return rows, series
+
+
+def conditions(rec_dir: Path) -> dict:
+    metas = [json.loads(p.read_text()) for p in sorted(rec_dir.glob("ep_*.meta.json"))]
+    if not metas:
+        return {}
+    m0 = metas[0]
+    out = {"world": m0.get("world"), "stand_sha": m0.get("code_sha"), "episodes": len(metas),
+           "spawn": m0.get("spawn"), "start": m0.get("start"), "format": m0.get("format")}
+    if len(metas) > 1:
+        try:
+            w = (time.mktime(time.strptime(metas[-1]["wall_start"], "%Y-%m-%d %H:%M:%S"))
+                 - time.mktime(time.strptime(m0["wall_start"], "%Y-%m-%d %H:%M:%S")))
+            out["tempo_sim_per_wall"] = round((metas[-1]["sim_t0"] - m0["sim_t0"]) / w, 3) if w > 0 else None
+        except (KeyError, ValueError):
+            pass
+    return out
+
+
+def summary(rows: list[dict]) -> list[dict]:
+    """По тесту: худший вердикт по эпизодам и худшее число."""
+    order = {RED: 3, YELLOW: 2, GREEN: 1, NODATA: 0}
+    out = {}
+    for r in rows:
+        s = out.setdefault(r["test"], {"test": r["test"], "layer": r["layer"], "name": r["name"],
+                                       "unit": r["unit"], "verdict": NODATA, "episodes": 0, "red": 0})
+        s["episodes"] += 1
+        s["red"] += r["verdict"] == RED
+        if order[r["verdict"]] > order[s["verdict"]] or (
+                order[r["verdict"]] == order[s["verdict"]] and r.get("value", -1) > s.get("value", -1)):
+            s.update({k: r.get(k) for k in ("verdict", "value", "limit", "first_t", "note", "episode")})
+    return [out[k] for k in sorted(out)]
+
+
+def render(summ: list[dict], cond: dict, rec_dir: Path, rows: list[dict]) -> str:
+    mark = {GREEN: "🟢", YELLOW: "🟡", RED: "🔴", NODATA: "⚪"}
+    lines = [f"# Светофор по слоям: {rec_dir.name}", "",
+             f"Запись: `{rec_dir}`. Условия: " + ", ".join(f"{k} = {v}" for k, v in cond.items()), "",
+             "| Тест | Слой | Что | Итог | Число | Допуск | Худший эпизод, первый момент | Примечание |",
+             "|---|---|---|---|---|---|---|---|"]
+    for s in summ:
+        val = "—" if s.get("value") is None else f"{s['value']:.4g} {s['unit']}"
+        lim = "—" if s.get("limit") is None else f"{s['limit']:.4g}"
+        where = "—" if s.get("episode") is None else (
+            s["episode"] + ("" if s.get("first_t") is None else f", t = {s['first_t']:.2f} с"))
+        lines.append(f"| {s['test']} | {s['layer']} | {s['name']} | {mark[s['verdict']]} {s['verdict']} "
+                     f"({s['red']} из {s['episodes']} красных) | {val} | {lim} | {where} | {s.get('note') or ''} |")
+    lines += ["", first_liar(rows)]
+    return "\n".join(lines) + "\n"
+
+
+def first_liar(rows: list[dict]) -> str:
+    """Какой слой соврал первым: красный тест с самым ранним моментом в каждом эпизоде."""
+    reds = [r for r in rows if r["verdict"] == RED and r.get("first_t") is not None]
+    if not reds:
+        return "Красных слоёв нет." if not any(r["verdict"] == RED for r in rows) else \
+            "Красные есть, но без момента времени."
+    out = []
+    for ep in sorted({r["episode"] for r in reds}):
+        r = min((x for x in reds if x["episode"] == ep), key=lambda x: (x["first_t"], x["test"]))
+        out.append(f"**{ep}: первым соврал слой {r['layer']}** — тест {r['test']} «{r['name']}», "
+                   f"t = {r['first_t']:.2f} с, {r['value']:.4g} {r['unit']} при допуске {r['limit']:.4g}.")
+    return "\n".join(out)
+
+
+def save_run(root: Path, rec_dir: Path, cfg_path: Path, rows, series, summ, cond, text: str) -> Path:
+    sha = subprocess.run(["git", "-C", str(SIM), "rev-parse", "--short", "HEAD"],
+                         capture_output=True, text=True).stdout.strip() or "nogit"
+    run = f"{time.strftime('%Y%m%d-%H%M%S')}_{cond.get('stand_sha') or sha}"
+    out = root / run
+    (out / "series").mkdir(parents=True, exist_ok=True)
+    (out / "result.md").write_text(text)
+    (out / "result.json").write_text(json.dumps(
+        {"run": run, "record": str(rec_dir), "script_sha": sha, "conditions": cond,
+         "summary": summ, "rows": rows}, ensure_ascii=False, indent=2, default=str) + "\n")
+    shutil.copy(cfg_path, out / "layers.yaml")
+    for name, s in series.items():
+        keys = list(s)
+        with (out / "series" / f"{name}.csv").open("w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(keys)
+            w.writerows(zip(*[np.asarray(s[k]).tolist() for k in keys]))
+    hist = root / "history.csv"
+    new = not hist.is_file()
+    with hist.open("a", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(["run", "record", "world", "episode", "test", "layer", "value", "limit", "verdict"])
+        for r in rows:
+            if r["verdict"] != NODATA:
+                w.writerow([run, rec_dir.name, cond.get("world"), r["episode"], r["test"], r["layer"],
+                            r["value"], r["limit"], r["verdict"]])
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("record")
+    ap.add_argument("--config", default=str(SIM / "config" / "layers.yaml"))
+    ap.add_argument("--debug-root", default=str(DEBUG_ROOT))
+    ap.add_argument("--no-save", action="store_true", help="не писать папку прогона и историю")
+    a = ap.parse_args()
+    rec_dir, cfg_path, root = Path(a.record), Path(a.config), Path(a.debug_root)
+    cfg = yaml.safe_load(cfg_path.read_text())
+    rows, series = check_record(rec_dir, cfg, read_history(root / "history.csv"))
+    if not rows:
+        print(f"в {rec_dir} нет записей эпизодов", file=sys.stderr)
+        return 2
+    cond = conditions(rec_dir)
+    summ = summary(rows)
+    text = render(summ, cond, rec_dir, rows)
+    print(text)
+    if not a.no_save:
+        print(f"прогон сохранён: {save_run(root, rec_dir, cfg_path, rows, series, summ, cond, text)}")
+    return 1 if any(s["verdict"] == RED for s in summ) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
