@@ -146,3 +146,71 @@ def test_habit_uses_only_green_runs_and_has_sigma_floor() -> None:
     assert "вне привычного" in lc.soft_verdict("3.3", 0.0014, same, CFG)
     yellow = [dict(h, verdict=lc.YELLOW, value="0.019") for h in same]
     assert "вне привычного" in lc.soft_verdict("3.3", 0.015, same + yellow, CFG)   # жёлтые привычку не сдвигают
+
+
+def _write_spin(d: Path, *, s1_sign: float = -1.0, lost: tuple = (), tilt_at_floor: float = 0.0) -> None:
+    """Эпизод: висит на 1 м и поворачивается 0.5 рад/с; потом стоит на полу."""
+    walls = [0.5, 0.7, 0.9, 1.1, 1.3, 1.5, 0.6, 0.8]
+    with (d / "ep_001.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(LAYER_FIELDS + ["roll_cmd", "pitch_cmd"])
+        for i in range(160):
+            t, air = 0.05 * (i + 1), i < 100
+            yaw, rate = (0.5 * t, 0.5) if air else (0.5 * 5.0, 0.0)
+            z = 1.0 if air else 0.22
+            base = [t, 0.3 if air else 0.0, 1.0, 2.0, z, yaw, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, rate, yaw]
+            s2w = [float("nan") if k in lost else walls[k] for k in range(8)]
+            s1 = [0.0, 0.0, s1_sign * rate, 0.0, 0.0, -9.8, 0.004, *walls, 0.02, z - 0.02, 0.02]
+            s2 = [0.0, 0.0, rate, 0.0, 0.0, 9.8, 0.004, *s2w, 0.02, z - 0.02, 0.02]
+            w.writerow(base + [z - 0.02, 0.05] + walls + s1 + s2 + [0.0 if air else tilt_at_floor, 0.0])
+    (d / "ep_001.meta.json").write_text(json.dumps(
+        {"world": "w", "code_sha": "abc1234", "control_dt": 0.05, "spawn": {"x": 1.0, "y": 2.0, "yaw": 0.0}}))
+
+
+def test_spin_checks_gyro_sign_and_scale_in_both_layers(tmp_path: Path) -> None:
+    _write_spin(tmp_path)
+    v = _verdicts(tmp_path)
+    assert v["1.2"]["verdict"] == v["2.1r"]["verdict"] == lc.GREEN and "поворот" in v["1.2"]["note"]
+    _write_spin(tmp_path, s1_sign=+1.0)                         # знак оси перепутан
+    v = _verdicts(tmp_path)
+    assert v["1.2"]["verdict"] == lc.RED and v["2.1r"]["verdict"] == lc.GREEN
+
+
+def test_lost_channel_and_floor_guard(tmp_path: Path) -> None:
+    _write_spin(tmp_path)
+    v = _verdicts(tmp_path)
+    assert v["2.5"]["verdict"] == v["2.4"]["verdict"] == v["4.4"]["verdict"] == lc.GREEN
+    _write_spin(tmp_path, lost=(6, 7))                           # как 28.12: каналы 6 и 7 не шли
+    r = _verdicts(tmp_path)["2.5"]
+    assert r["verdict"] == lc.RED and r["value"] == 2 and "[6, 7]" in r["note"]
+    _write_spin(tmp_path, tilt_at_floor=0.05)                    # защита пола пропустила наклон
+    assert _verdicts(tmp_path)["4.4"]["verdict"] == lc.RED
+
+
+def test_worst_age_reports_its_own_number(tmp_path: Path) -> None:
+    """2.3: в таблице — настоящий возраст худшего потока и его собственный допуск (ревью 29.12)."""
+    _write_layers(tmp_path)
+    r = _verdicts(tmp_path)["2.3"]
+    assert r["value"] == 0.05 and r["limit"] == CFG["tests"]["2.3"]["base"] and "tof_age" in r["note"]
+
+
+def test_every_test_has_tolerance_in_config_and_back() -> None:
+    assert set(lc.TESTS) == set(CFG["tests"])
+    assert all({"name", "layer", "unit", "base"} <= set(v) for v in CFG["tests"].values())
+
+
+def test_rates_and_time_from_recorder_counters(tmp_path: Path) -> None:
+    _write_layers(tmp_path)
+    meta = json.loads((tmp_path / "ep_001.meta.json").read_text())
+    cnt = {"imu": 500, "down": 150, **{f"tof{i}": 150 for i in range(8)}}
+    meta.update(duration_s=5.0, layer_stats={"s1": {"count": cnt, "time_back": {}},
+                                             "s2": {"count": dict(cnt), "time_back": {}}})
+    (tmp_path / "ep_001.meta.json").write_text(json.dumps(meta))
+    v = _verdicts(tmp_path)
+    assert v["2.2"]["verdict"] == v["2.6"]["verdict"] == lc.GREEN
+    meta["layer_stats"]["s2"]["count"]["tof3"] = 75                 # канал после моста идёт вдвое реже
+    meta["layer_stats"]["s2"]["time_back"] = {"imu": 2}
+    (tmp_path / "ep_001.meta.json").write_text(json.dumps(meta))
+    v = _verdicts(tmp_path)
+    assert v["2.2"]["verdict"] == lc.RED and "s2_tof" in v["2.2"]["note"]
+    assert v["2.6"]["verdict"] == lc.RED and v["2.6"]["value"] == 2

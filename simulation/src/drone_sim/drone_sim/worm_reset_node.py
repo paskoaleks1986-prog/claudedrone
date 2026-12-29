@@ -50,7 +50,6 @@ est_retries раз; число повторов и причина идут в /w
 from __future__ import annotations
 
 import math
-from pathlib import Path
 import os
 import signal
 import subprocess
@@ -66,6 +65,8 @@ from mavros_msgs.msg import State, StatusText
 from mavros_msgs.srv import CommandBool, CommandLong, SetMode
 from sensor_msgs.msg import Imu, Range
 from std_msgs.msg import Bool, Empty, Float32MultiArray, String
+
+from drone_sim.layers_cfg import LAYERS_YAML, yaw_drift_limit  # noqa: F401 (и для тестов)
 
 
 class HeightHold:
@@ -159,17 +160,6 @@ def yaw_rate_text(first: tuple[float, float], last: tuple[float, float]) -> str:
         return "нет данных"
     d = (last[0] - first[0] + math.pi) % (2.0 * math.pi) - math.pi
     return f"{d / dt:+.3f} рад/с"
-
-
-LAYERS_YAML = Path(__file__).resolve().parents[3] / "config" / "layers.yaml"
-
-
-def yaw_drift_limit(path: Path | None = None) -> tuple[float, float]:
-    """Допуск ухода курса автопилота в покое: (основание, град; рост, град/с) — тест 3.4 в
-    config/layers.yaml. ОДНО число на проверку «готов» и на «светофор» (layer_check.py)."""
-    import yaml
-    t = yaml.safe_load((path or LAYERS_YAML).read_text())["tests"]["3.4"]
-    return float(t["base"]), float(t.get("rate", 0.0))
 
 
 class YawDriftCheck:
@@ -636,6 +626,9 @@ class WormResetNode(Node):
             t = self.target
             with self._lock:
                 truth = self._truth
+            # читается на каждый сброс: сторож дефекта TASK-173 (тест 3.6) включает поворот на ходу
+            self.yaw_teleport = bool(self.get_parameter("yaw_teleport").value)
+            self.est_yaw_on = bool(self.get_parameter("est_yaw_check").value)
             if truth is None and not self.yaw_teleport:
                 if el > 5.0:
                     self._fail("нет истинной позы Gazebo: не знаю текущий курс дрона для переноса")

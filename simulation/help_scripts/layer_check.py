@@ -168,6 +168,106 @@ def t_1_1(c, meta, cfg, spec):
             "cond": f"строк покоя {int(m.sum())}", "series": {"t": c["t"][m], "s1_gyro_abs_max": g[m]}}
 
 
+def _spin(c, meta, cfg, spec, col: str, sign: float):
+    """Интеграл гироскопа z слоя против набранного истинного курса на самом длинном участке поворота."""
+    dt = float(meta.get("control_dt", 0.05))
+    yaw = np.unwrap(c["yaw"])
+    rate = np.gradient(yaw, dt)
+    turn = (np.abs(rate) > spec["min_rate_radps"]) & (c["z"] > cfg["z_rest_m"] + 0.25) & np.isfinite(c[col])
+    sl = longest_run(turn)
+    if sl.stop - sl.start < cfg["rest"]["min_rows"]:
+        return None
+    g = sign * c[col][sl]
+    truth = yaw[sl] - yaw[sl][0]
+    integ = np.concatenate([[0.0], np.cumsum(0.5 * (g[1:] + g[:-1]) * dt)])
+    span = (sl.stop - sl.start - 1) * dt
+    lim = spec["base"] + spec["bias"] * span + spec["scale"] * abs(float(truth[-1]))
+    err = float(abs(integ[-1] - truth[-1]))
+    lims = spec["base"] + spec["bias"] * np.arange(len(g)) * dt + spec["scale"] * np.abs(truth)
+    bad = np.flatnonzero(np.abs(integ - truth) > lims)
+    return {"value": err, "limit": float(lim), "first_t": float(c["t"][sl][bad[0]]) if len(bad) else None,
+            "cond": f"поворот {math.degrees(float(truth[-1])):+.0f}° за {span:.1f} с, по гироскопу "
+                    f"{math.degrees(float(integ[-1])):+.0f}°",
+            "series": {"t": c["t"][sl], "yaw_truth": truth, "yaw_gyro": integ}}
+
+
+def t_1_2(c, meta, cfg, spec):
+    return _spin(c, meta, cfg, spec, "s1_gyro_z", -1.0)        # ось z датчика модели — вниз
+
+
+def t_2_1r(c, meta, cfg, spec):
+    return _spin(c, meta, cfg, spec, "s2_gyro_z", +1.0)        # ось z ROS — вверх
+
+
+def t_2_2(c, meta, cfg, spec):
+    st, dur = meta.get("layer_stats"), float(meta.get("duration_s") or 0.0)
+    if not st or dur < 2.0:
+        return None
+    worst, name, parts = 0.0, "", []
+    for layer in ("s1", "s2"):
+        cnt = st[layer]["count"]
+        tof = [cnt.get(f"tof{i}", 0) / dur for i in range(_n_tof(c))]
+        for key, hz in ((f"{layer}_imu", cnt.get("imu", 0) / dur), (f"{layer}_tof", min(tof) if tof else 0.0),
+                        (f"{layer}_down", cnt.get("down", 0) / dur)):
+            parts.append(f"{key} {hz:.1f}")
+            nom = spec["nominal_hz"].get(key)
+            if nom and abs(hz - nom) / nom > worst:
+                worst, name = abs(hz - nom) / nom, key
+    d1, d2 = st["s1"]["count"].get("down", 0), st["s2"]["count"].get("down", 0)
+    if max(d1, d2) and abs(d1 - d2) / max(d1, d2) > worst:      # высота: до и после моста поровну
+        worst, name = abs(d1 - d2) / max(d1, d2), "down s1/s2"
+    return {"value": worst, "limit": spec["base"], "first_t": float(c["t"][0]) if worst > spec["base"] else None,
+            "cond": f"худший {name or '—'}; Гц: " + ", ".join(parts), "series": {"t": c["t"][:1]}}
+
+
+def t_2_6(c, meta, cfg, spec):
+    st = meta.get("layer_stats")
+    if not st:
+        return None
+    back = {f"{l}_{k}": v for l in ("s1", "s2") for k, v in st[l]["time_back"].items() if v}
+    n = float(sum(back.values()))
+    return {"value": n, "limit": float(spec["base"]), "first_t": float(c["t"][0]) if n else None,
+            "cond": f"назад: {back}" if back else "скачков назад нет", "series": {"t": c["t"][:1]}}
+
+
+def t_2_4(c, meta, cfg, spec):
+    a = c["s2_tof_age"]
+    ok = np.isfinite(a)
+    if ok.sum() < cfg["rest"]["min_rows"]:
+        return None
+    stale = ok & (a > spec["stale_s"])
+    v = float(stale.sum() / ok.sum())
+    return {"value": v, "limit": spec["base"], "first_t": _first(c, stale) if v > spec["base"] else None,
+            "cond": f"старых строк {int(stale.sum())} из {int(ok.sum())}", "series": {"t": c["t"], "s2_tof_age": a}}
+
+
+def t_2_5(c, meta, cfg, spec):
+    n = _n_tof(c)
+    if n == 0 or "s1_tof0" not in c:
+        return None
+    seen1 = [bool((~np.isnan(c[f"s1_tof{i}"])).any()) for i in range(n)]
+    seen2 = [bool((~np.isnan(c[f"s2_tof{i}"])).any()) for i in range(n)]
+    if not any(seen1) and not any(seen2):
+        return None
+    lost = [i for i in range(n) if seen1[i] != seen2[i] or not seen1[i]]
+    return {"value": float(len(lost)), "limit": float(spec["base"]),
+            "first_t": float(c["t"][0]) if lost else None,
+            "cond": f"не дошли каналы {lost}" if lost else f"все {n} каналов на местах",
+            "series": {"t": c["t"][:1], "lost": np.array([len(lost)])}}
+
+
+def t_4_4(c, meta, cfg, spec):
+    thr = float(yaml.safe_load((SIM / "config" / "tof_model.yaml").read_text())["down"]["floor_guard"]["height_m"])
+    low = np.isfinite(c["height"]) & (c["height"] < thr - spec["margin_m"]) & np.isfinite(c["roll_cmd"])
+    if low.sum() < cfg["rest"]["min_rows"]:
+        return None
+    tilt = np.maximum(np.abs(c["roll_cmd"]), np.abs(c["pitch_cmd"]))
+    v = float(np.max(tilt[low]))
+    return {"value": v, "limit": spec["base"], "first_t": _first(c, low & (tilt > spec["base"])),
+            "cond": f"строк ниже {thr - spec['margin_m']:.2f} м: {int(low.sum())}",
+            "series": {"t": c["t"][low], "tilt_cmd": tilt[low], "height": c["height"][low]}}
+
+
 def t_1_3(c, meta, cfg, spec):
     m = rest_mask(c, cfg)
     if m.sum() < cfg["rest"]["min_rows"]:
@@ -233,19 +333,20 @@ def t_2_1i(c, meta, cfg, spec):
 def t_2_3(c, meta, cfg, spec):
     ages = {"s1_tof_age": spec["base"], "s2_tof_age": spec["base"], "tof_age": spec["base"],
             "s1_imu_age": spec["imu_base"]}
-    worst, name, first, ser = -1.0, "", None, {"t": c["t"]}
+    worst, name, first, ser, q95 = -1.0, "", None, {"t": c["t"]}, {}
     for k, lim in ages.items():
         a = c[k]
         if np.all(np.isnan(a)):
             return None
         ser[k] = a
-        q = float(np.nanpercentile(a, 95)) / lim               # в долях своего допуска
-        if q > worst:
-            worst, name = q, k
-        f = _first(c, np.nan_to_num(a) > lim) if q > 1.0 else None
+        q95[k] = float(np.nanpercentile(a, 95))
+        if q95[k] / lim > worst:                               # худший — по доле своего допуска
+            worst, name = q95[k] / lim, k
+        f = _first(c, np.nan_to_num(a) > lim) if q95[k] > lim else None
         first = f if first is None or (f is not None and f < first) else first
-    return {"value": worst * spec["base"], "limit": spec["base"], "first_t": first,
-            "cond": f"95-й процентиль, худший поток {name} ({worst:.0%} своего допуска)", "series": ser}
+    return {"value": q95[name], "limit": ages[name], "first_t": first,      # возраст и допуск худшего потока
+            "cond": "95-й процентиль; худший поток " + name + "; все: "
+                    + ", ".join(f"{k} {v * 1000:.0f} мс" for k, v in q95.items()), "series": ser}
 
 
 def _tof_noise() -> dict:
@@ -291,8 +392,9 @@ def t_4_3(c, meta, cfg, spec):
             "cond": "95-й процентиль в полёте", "series": {"t": c["t"][ok], "height_minus_down": (c["height"] - c["s2_down"])[ok]}}
 
 
-TESTS = {"1.1": t_1_1, "1.3": t_1_3, "1.5": t_1_5, "2.1": t_2_1, "2.1i": t_2_1i, "2.3": t_2_3,
-         "4.1": t_4_1, "4.3": t_4_3, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
+TESTS = {"1.1": t_1_1, "1.2": t_1_2, "1.3": t_1_3, "1.5": t_1_5, "2.1": t_2_1, "2.1i": t_2_1i,
+         "2.1r": t_2_1r, "2.2": t_2_2, "2.3": t_2_3, "2.6": t_2_6, "2.4": t_2_4, "2.5": t_2_5, "4.1": t_4_1, "4.3": t_4_3,
+         "4.4": t_4_4, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
 
 
 def read_history(path: Path) -> list[dict]:

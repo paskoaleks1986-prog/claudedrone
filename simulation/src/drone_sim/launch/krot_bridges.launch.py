@@ -160,6 +160,9 @@ def generate_launch_description():
              parameters=[sim_time,
                          {'world': os.environ.get('DEFAULT_WORLD', ''),
                           'session': os.environ.get('SIM_SESSION', 'sim'),
+                          # слои сигнала s1_*/s2_* в записи (отладка, layer_check.py);
+                          # WORM_RECORD_LAYERS=0 перед подъёмом стенда — выключить
+                          'record_layers': os.environ.get('WORM_RECORD_LAYERS', '1') != '0',
                           'run_id': ParameterValue(run_id, value_type=str)}]),
         Node(package='drone_sim', executable='wall_gt_node',
              name='wall_gt_node', output='screen', condition=UnlessCondition(worm),

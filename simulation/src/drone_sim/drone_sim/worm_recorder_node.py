@@ -95,18 +95,38 @@ class LayerTap:
         self.tof = [float("nan")] * n_tof
         self.tof_t: list[float | None] = [None] * n_tof
         self.down, self.down_t = float("nan"), None
+        self.count: dict[str, int] = {}          # сообщений на поток за эпизод (частоты, тест 2.2)
+        self.back: dict[str, int] = {}           # метка времени пошла назад (тест 2.6)
+        self._last: dict[str, float] = {}
+
+    def _seen(self, key: str, t: float) -> None:
+        self.count[key] = self.count.get(key, 0) + 1
+        if t < self._last.get(key, -math.inf):
+            self.back[key] = self.back.get(key, 0) + 1
+        self._last[key] = t
 
     def set_imu(self, t: float, g, a) -> None:
         with self._lock:
             self.imu, self.imu_t = (g.x, g.y, g.z, a.x, a.y, a.z), t
+            self._seen("imu", t)
 
     def set_tof(self, ch: int, t: float, ranges) -> None:
         with self._lock:
             self.tof[ch], self.tof_t[ch] = scan_min(ranges), t
+            self._seen(f"tof{ch}", t)
 
     def set_down(self, t: float, ranges) -> None:
         with self._lock:
             self.down, self.down_t = scan_min(ranges), t
+            self._seen("down", t)
+
+    def take_stats(self) -> dict:
+        """Счётчики за эпизод: {поток: сообщений}, {поток: меток назад}; после чтения обнуляются.
+        Сброс с переносом часов назад не считается: счёт начинается с первого сообщения эпизода."""
+        with self._lock:
+            out = {"count": dict(self.count), "time_back": dict(self.back)}
+            self.count, self.back, self._last = {}, {}, {}
+            return out
 
     def row(self, now: float) -> list[float]:
         nan = float("nan")
@@ -354,6 +374,8 @@ class WormRecorder(Node):
         self._w = csv.writer(self._f)
         self._w.writerow(self.fields)
         self._t0, self._n, self._guard_rows = self._now(), 0, 0
+        self.s1.take_stats()                       # счётчики потоков — с начала эпизода
+        self.s2.take_stats()
         self._meta_path = base.with_suffix(".meta.json")
         sp = self._spawn
         self._meta = {
@@ -394,6 +416,8 @@ class WormRecorder(Node):
             truth = {"error": str(e)}
         self._meta.update({"rows": self._n, "duration_s": self._n * self.dt, "closed_by": why,
                            "floor_guard_rows": self._guard_rows, "truth": truth})
+        if self.record_layers:                     # сообщений на поток и меток времени назад за эпизод
+            self._meta["layer_stats"] = {"s1": self.s1.take_stats(), "s2": self.s2.take_stats()}
         self._meta_path.write_text(json.dumps(self._meta, ensure_ascii=False, indent=2) + "\n")
         self.get_logger().info(f"эпизод {self._ep} закрыт ({why}): {self._n} строк")
 

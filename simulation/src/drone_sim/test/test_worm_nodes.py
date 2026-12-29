@@ -635,6 +635,10 @@ def test_layer_columns_and_tap() -> None:
     assert row[2] == 0.1 and row[5] == 9.8 and abs(row[6] - 0.01) < 1e-9       # гироскоп z, ускорение z, возраст
     assert row[7:15] == [1.0 + ch for ch in range(8)] and abs(row[15] - 0.057) < 1e-9   # возраст — самый старый канал
     assert math.isinf(row[16]) and abs(row[17] - 0.03) < 1e-9
+    tap.set_imu(9.50, v3(0.0, 0.0, 0.0), v3(0.0, 0.0, 9.8))                    # метка времени назад
+    st = tap.take_stats()
+    assert st["count"]["imu"] == 2 and st["count"]["tof3"] == 1 and st["time_back"] == {"imu": 1}
+    assert tap.take_stats() == {"count": {}, "time_back": {}}                  # после чтения обнулены
 
 
 def test_ready_check_rejects_autopilot_yaw_drift() -> None:
@@ -659,3 +663,28 @@ def test_ready_check_rejects_autopilot_yaw_drift() -> None:
     c = rs.YawDriftCheck(base_deg=base, rate_deg_s=rate, window_s=2.0)
     c.add(0.0, 0.0, 0.0)
     assert c.verdict()[0] is None                                    # окно не набрано — не «готов»
+
+
+def test_installed_reset_and_recorder_nodes_start(tmp_path) -> None:
+    """Узлы запускаются УСТАНОВЛЕННЫМИ исполняемыми файлами (как на стенде), а не импортом модуля:
+    29.12 узел сброса падал на старте — путь к config/layers.yaml считался от install/…/lib."""
+    import os
+    import subprocess
+    import time
+    from ament_index_python.packages import get_package_prefix
+    lib = os.path.join(get_package_prefix("drone_sim"), "lib", "drone_sim")
+    env = dict(os.environ, ROS_DOMAIN_ID="77", GZ_PARTITION="test_nodes_start")
+    for exe, args in (("worm_reset_node", []),
+                      ("worm_recorder_node", ["--ros-args", "-p", "world:=indoor_room",
+                                              "-p", f"out_dir:={tmp_path}"])):
+        pr = subprocess.Popen([os.path.join(lib, exe), *args], env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True)
+        time.sleep(4.0)
+        alive = pr.poll() is None
+        pr.terminate()
+        try:
+            out = pr.communicate(timeout=10)[0]
+        except subprocess.TimeoutExpired:
+            pr.kill()
+            out = pr.communicate()[0]
+        assert alive, f"{exe} упал на старте:\n{out[-1500:]}"       # упавший на старте за 4 с уже мёртв
