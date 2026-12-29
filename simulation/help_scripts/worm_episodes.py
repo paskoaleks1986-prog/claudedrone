@@ -256,6 +256,30 @@ def series_exit_code(ready: int, run: int, total: int, first: int, stopped_at: i
     return 0 if ready == run == total - first + 1 else 1
 
 
+def series_layers(rec_dir: Path, files: list[Path]) -> str:
+    """Светофор слоёв по эпизодам серии: строка в отчёт, итог — в layers.verdict их meta.json.
+    Сбой проверки не валит отчёт серии — вместо строки текст ошибки."""
+    import importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("layer_check", Path(__file__).with_name("layer_check.py"))
+        lc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lc)
+        cfg_path = lc.SIM / "config" / "layers.yaml"
+        cfg = yaml.safe_load(cfg_path.read_text())
+        root = lc.DEBUG_ROOT
+        rows, series = lc.check_record(rec_dir, cfg, lc.read_history(root / "history.csv"), files=files)
+        if not rows:
+            return "нет данных: записи без строк"
+        summ, cond = lc.summary(rows), lc.conditions(rec_dir)
+        line = lc.layers_line(lc.layers_verdict(rows))
+        text = lc.render(summ, cond, rec_dir, rows) + "\nСлои серии: " + line + "\n"
+        out = lc.save_run(root, rec_dir, cfg_path, rows, series, summ, cond, text)
+        lc.write_meta(rec_dir, rows, out.name)
+        return f"{line} (прогон {out})"
+    except Exception as e:  # noqa: BLE001 — отчёт серии важнее светофора
+        return f"ошибка проверки слоёв: {type(e).__name__}: {e}"
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--episodes", type=int, default=10)
@@ -528,6 +552,7 @@ def main(argv: list[str]) -> int:
             signs.append(channel_signs(rec, float(meta["control_dt"])))
             drift.append(math.hypot(rec["x"][0] - x, rec["y"][0] - y))
             quality.append({"record": f.name, **episode_quality(rec, (x, y), spawn_yaw=yaw)})
+    layers = series_layers(rec_dir, files) if rec_dir and rows else None
     ok = [e for e in episodes if e["ready"]]
     keys = sorted({k for s in signs for k in s})
     report = {
@@ -551,6 +576,8 @@ def main(argv: list[str]) -> int:
         "start_yaw_err_deg": stat3([q["start_yaw_err_deg"] for q in quality
                                     if "start_yaw_err_deg" in q]),
         "records_near_obstacle": int(sum(q["near_obstacle"] for q in quality)),
+        # «светофор» слоёв по эпизодам серии (layer_check.py, TASK-184): строка итога + meta.json
+        "layers": layers,
         "quality": quality,
         "episodes": episodes}
     text = yaml.safe_dump(report, allow_unicode=True, sort_keys=False)

@@ -19,6 +19,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -29,7 +30,7 @@ import numpy as np
 import yaml
 
 SIM = Path(__file__).resolve().parents[1]
-DEBUG_ROOT = Path("/data/drone_media/sim/layers_debug")
+DEBUG_ROOT = Path(os.environ.get("LAYERS_DEBUG_ROOT", "/data/drone_media/sim/layers_debug"))
 GREEN, YELLOW, RED, NODATA = "зелёный", "жёлтый", "красный", "нет данных"
 
 
@@ -151,10 +152,18 @@ def _first(c, mask) -> float | None:
     return float(c["t"][i[0]]) if len(i) else None
 
 
-def _n_tof(c) -> int:
+def _n_tof(c, prefix: str = "") -> int:
     n = 0
-    while f"tof{n}" in c:
+    while f"{prefix}tof{n}" in c:
         n += 1
+    return n
+
+
+def _n_s1_tof(c) -> int:
+    """Число боковых каналов С1; записи без них — KeyError → «нет колонки» (как у других тестов)."""
+    n = _n_tof(c, "s1_")
+    if n == 0:
+        raise KeyError("s1_tof0")
     return n
 
 
@@ -409,9 +418,185 @@ def t_4_3(c, meta, cfg, spec):
             "cond": "95-й процентиль в полёте", "series": {"t": c["t"][ok], "height_minus_down": (c["height"] - c["s2_down"])[ok]}}
 
 
+# ── лучи против геометрии мира (1.4, 1.6, 4.2): расчёт дальности по позе истины ──
+_GEOM_CACHE: dict = {}
+
+
+def _surfaces(meta: dict):
+    """Отрезки и окружности мира записи (<мир>.geometry.yaml); нет файла — None (тест «нет данных»)."""
+    world = meta.get("world")
+    if world not in _GEOM_CACHE:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "worm_truth", SIM / "src" / "drone_sim" / "drone_sim" / "worm_truth.py")
+        wt = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wt)
+        g = wt.find_geometry(world, roots=[SIM / "src" / "drone_sim" / "worlds"])
+        _GEOM_CACHE[world] = wt.load_surfaces(g) if g else None
+    return _GEOM_CACHE[world]
+
+
+def _ray_dist(org: np.ndarray, dirs: np.ndarray, segs: np.ndarray, circ: np.ndarray) -> np.ndarray:
+    """Дальности лучей (R, 2)+(R, 2, единичные) до ближайшей поверхности; нет пересечения — inf.
+    Окружность — стена: луч изнутри (круглая комната) и снаружи (колонна)."""
+    ox, oy, dx, dy = org[:, :1], org[:, 1:2], dirs[:, :1], dirs[:, 1:2]
+    best = np.full(len(org), np.inf)
+    if len(segs):
+        ax, ay = segs[None, :, 0], segs[None, :, 1]
+        sx, sy = segs[None, :, 2] - ax, segs[None, :, 3] - ay
+        den = dx * sy - dy * sx
+        ok = np.abs(den) > 1e-12
+        den = np.where(ok, den, 1.0)
+        t = ((ax - ox) * sy - (ay - oy) * sx) / den
+        u = ((ax - ox) * dy - (ay - oy) * dx) / den
+        best = np.where(ok & (t > 0) & (u >= 0) & (u <= 1), t, np.inf).min(axis=1)
+    if len(circ):
+        cx, cy, r = circ[None, :, 0] - ox, circ[None, :, 1] - oy, circ[None, :, 2]
+        b = cx * dx + cy * dy
+        disc = b * b - (cx * cx + cy * cy - r * r)
+        sq = np.sqrt(np.where(disc >= 0, disc, 0.0))
+        near, far = b - sq, b + sq
+        tc = np.where(disc >= 0, np.where(near > 0, near, np.where(far > 0, far, np.inf)), np.inf)
+        best = np.minimum(best, tc.min(axis=1))
+    return best
+
+
+def expected_beams(c: dict, meta: dict, segs, circ, age_col: str | None = None) -> np.ndarray:
+    """Дальность каждого бокового датчика по геометрии мира из позы истины, (N строк, n лучей).
+
+    Датчик: начало на кольце sensor_ring_r, конус fov_deg раскрыт rays лучами в плоскости
+    датчика, отсчёт = ближайший из лучей (как scan_min рекордера). Наклон дрона учтён: луч
+    наклонён вместе с дроном, стены вертикальные — дальность = горизонтальная / косинус
+    наклона луча. Поза берётся на момент замера: минус скорость истины × возраст отсчёта."""
+    tof = _tof_noise()
+    geo = yaml.safe_load((SIM / "config" / "drone_geometry.yaml").read_text())
+    ring_r = float(next(v["sensor_ring_r"] for v in geo.values() if isinstance(v, dict) and "sensor_ring_r" in v))
+    half, nr = math.radians(float(tof["fov_deg"])) / 2.0, int(tof["rays"])
+    angles = np.radians(np.asarray(meta.get("tof_angles_deg") or tof["angles_deg"], float))
+    t = c["t"]
+    age = np.nan_to_num(c[age_col]) if age_col and age_col in c else np.zeros_like(t)
+    yaw_u = np.unwrap(c["yaw"])
+    wz = np.gradient(yaw_u, t) if len(t) > 1 else np.zeros_like(t)
+    x, y, yaw = c["x"] - c["vx_gt"] * age, c["y"] - c["vy_gt"] * age, yaw_u - wz * age
+    cr, sr, cp, sp = np.cos(c["roll_gt"]), np.sin(c["roll_gt"]), np.cos(c["pitch_gt"]), np.sin(c["pitch_gt"])
+    out = np.full((len(t), len(angles)), np.inf)
+    for k, a in enumerate(angles):
+        ox, oy = ring_r * math.cos(a), ring_r * math.sin(a)      # начало луча в системе дрона
+        best = np.full(len(t), np.inf)
+        for da in np.linspace(-half, half, nr) if nr > 1 else [0.0]:
+            bx, by = math.cos(a + da), math.sin(a + da)
+            # вектор луча в осях, выровненных по вертикали (курс дрона, без крена/тангажа): R_y(p) R_x(r)
+            hx = cp * bx + sp * sr * by
+            hy = cr * by
+            h = np.hypot(hx, hy)
+            cy_, sy_ = np.cos(yaw), np.sin(yaw)
+            dirs = np.stack([(cy_ * hx - sy_ * hy) / h, (sy_ * hx + cy_ * hy) / h], axis=1)
+            org = np.stack([x + cy_ * ox - sy_ * oy, y + sy_ * ox + cy_ * oy], axis=1)
+            best = np.minimum(best, _ray_dist(org, dirs, segs, circ) / h)
+        out[:, k] = best
+    return out
+
+
+def t_1_4(c, meta, cfg, spec):
+    """Каждый луч С1 против расчёта по геометрии: систематическое смещение (медиана) по лучу
+    и доля выбросов за шум датчика Gazebo; у предела дальности и у угла конуса не сверяем."""
+    g = _surfaces(meta)
+    if g is None:
+        return None
+    n = _n_s1_tof(c)
+    tilt = np.degrees(np.maximum(np.abs(c["roll_gt"]), np.abs(c["pitch_gt"])))
+    exp = expected_beams(c, meta, *g, age_col="s1_tof_age")
+    rmax = float(_tof_noise()["range_max_m"])
+    worst, wi, first, outs, total, ser = 0.0, 0, None, 0, 0, {"t": c["t"]}
+    tilted = float(np.mean(tilt >= spec["tilt_max_deg"])) if len(tilt) else 0.0
+    for i in range(n):
+        raw = c[f"s1_tof{i}"]
+        ok = np.isfinite(raw) & np.isfinite(exp[:, i]) & (exp[:, i] < rmax - spec["edge_m"]) & (tilt < spec["tilt_max_deg"])
+        ser[f"d{i}"] = np.where(ok, raw - exp[:, i], np.nan)
+        if ok.sum() < cfg["rest"]["min_rows"]:
+            continue
+        d = raw - exp[:, i]
+        lim = np.where(exp[:, i] <= spec["far_from_m"], spec["base"], spec["base_far"])
+        bias = float(np.abs(np.median(d[ok])))                  # систематическое смещение луча
+        if bias > worst:
+            worst, wi = bias, i
+        out = ok & (np.abs(d) > lim + spec["outlier_m"])
+        outs, total = outs + int(out.sum()), total + int(ok.sum())
+        f = _first(c, out)
+        first = f if first is None or (f is not None and f < first) else first
+    if total == 0:
+        return None
+    share = outs / total
+    if share > spec["outlier_share_max"]:
+        return {"value": share, "limit": spec["outlier_share_max"], "first_t": first,
+                "cond": f"доля отсчётов дальше допуска + {spec['outlier_m']} м: {outs} из {total}; шагов вне "
+                        f"сверки по наклону — {tilted:.1%}", "series": ser}
+    return {"value": worst, "limit": spec["base"], "first_t": first if worst > spec["base"] else None,
+            "cond": f"медиана |С1 − расчёт| худшего луча {wi}; выбросов {outs} из {total}; шагов вне сверки "
+                    f"по наклону ≥ {spec['tilt_max_deg']:g}° — {tilted:.1%}", "series": ser}
+
+
+def t_1_6(c, meta, cfg, spec):
+    """«Нет отражения» честное: число вне [range_min, range_max] — красный; там, где по геометрии
+    стены в пределе нет, датчик Gazebo обязан дать «нет» (inf), а не число."""
+    n = _n_s1_tof(c)
+    tof = _tof_noise()
+    rmin, rmax = float(tof["range_min_m"]), float(tof["range_max_m"])
+    g = _surfaces(meta)
+    exp = expected_beams(c, meta, *g, age_col="s1_tof_age") if g is not None else None
+    bad = np.zeros(len(c["t"]), bool)
+    checked, nbad, ghost = 0, 0, 0
+    for i in range(n):
+        raw = c[f"s1_tof{i}"]
+        have, fin = ~np.isnan(raw), np.isfinite(raw)            # inf — честное «нет», nan — отсчёта нет
+        b = fin & ((raw < rmin - 1e-6) | (raw > rmax + 1e-6))   # число вне пределов датчика
+        if exp is not None:                                     # стены в пределе нет, а число есть
+            g_ = have & fin & (exp[:, i] > rmax + spec["margin_m"])
+            ghost += int(g_.sum())
+            b |= g_
+        checked += int(have.sum())
+        nbad += int(b.sum())
+        bad |= b
+    if checked == 0:
+        return None
+    return {"value": float(nbad), "limit": 0.0, "first_t": _first(c, bad),
+            "cond": f"чисел вне [{rmin}, {rmax}] м или «эхо» без стены в пределе: {nbad} "
+                    f"(из них без стены {ghost}); геометрия {'есть' if exp is not None else 'нет — только пределы'}",
+            "series": {"t": c["t"], "bad": bad.astype(float)}}
+
+
+def t_4_2(c, meta, cfg, spec):
+    """Порядок лучей физически верен: когда стена близко, ближайший по кольцу С4 луч = ближайший
+    по расчёту из истины (левый борт — 90°, нос — 0°, правый — 270°). Доля несовпадений."""
+    g = _surfaces(meta)
+    if g is None:
+        return None
+    n = _n_tof(c)
+    ring = np.stack([c[f"tof{i}"] for i in range(n)], axis=1)
+    exp = expected_beams(c, meta, *g, age_col="tof_age")
+    tilt = np.degrees(np.maximum(np.abs(c["roll_gt"]), np.abs(c["pitch_gt"])))
+    se = np.sort(exp, axis=1)
+    # однозначно: ближайшая стена близко и второй луч заметно дальше (не угол, не две стены)
+    ok = ((se[:, 0] < spec["near_m"]) & (se[:, 1] > se[:, 0] * spec["gap_ratio"]) & (tilt < spec["tilt_max_deg"])
+          & ~np.any(np.isnan(ring), axis=1))
+    if ok.sum() < cfg["rest"]["min_rows"]:
+        return None
+    want, got = np.argmin(exp, axis=1), np.argmin(np.where(np.isfinite(ring), ring, np.inf), axis=1)
+    miss = ok & (want != got)
+    share = float(miss.sum() / ok.sum())
+    pairs = {}
+    for w_, g_ in zip(want[miss], got[miss]):
+        pairs[(int(w_), int(g_))] = pairs.get((int(w_), int(g_)), 0) + 1
+    top = ", ".join(f"ждал {a} → ближний {b}: {k}" for (a, b), k in sorted(pairs.items(), key=lambda kv: -kv[1])[:3])
+    return {"value": share, "limit": spec["miss_share_max"],
+            "first_t": _first(c, miss) if share > spec["miss_share_max"] else None,
+            "cond": f"строк со стеной ближе {spec['near_m']} м: {int(ok.sum())}" + (f"; {top}" if top else ""),
+            "series": {"t": c["t"][ok], "want": want[ok].astype(float), "got": got[ok].astype(float)}}
+
+
 TESTS = {"1.1": t_1_1, "1.2": t_1_2, "1.3": t_1_3, "1.5": t_1_5, "2.1": t_2_1, "2.1i": t_2_1i,
          "2.1r": t_2_1r, "2.2": t_2_2, "2.3": t_2_3, "2.6": t_2_6, "2.4": t_2_4, "2.5": t_2_5, "4.1": t_4_1, "4.3": t_4_3,
-         "4.4": t_4_4, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
+         "4.4": t_4_4, "1.4": t_1_4, "1.6": t_1_6, "4.2": t_4_2, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
 
 
 def read_history(path: Path) -> list[dict]:
@@ -440,10 +625,12 @@ def soft_verdict(test: str, value: float, history: list[dict], cfg: dict) -> str
     return None
 
 
-def check_record(rec_dir: Path, cfg: dict, history: list[dict]) -> tuple[list[dict], dict]:
-    """→ строки результата (тест × эпизод) и ряды для сохранения."""
+def check_record(rec_dir: Path, cfg: dict, history: list[dict],
+                 files: list[Path] | None = None) -> tuple[list[dict], dict]:
+    """→ строки результата (тест × эпизод) и ряды для сохранения. files — только эти эпизоды
+    (отчёт серии берёт свои), по умолчанию все ep_*.csv каталога."""
     rows, series = [], {}
-    for f in sorted(rec_dir.glob("ep_*.csv")):
+    for f in (sorted(files) if files is not None else sorted(rec_dir.glob("ep_*.csv"))):
         cols, meta = load_episode(f)
         if not cols or not len(cols.get("t", [])):
             continue
@@ -527,7 +714,71 @@ def first_liar(rows: list[dict]) -> str:
         r = min((x for x in reds if x["episode"] == ep), key=lambda x: (x["first_t"], x["test"]))
         out.append(f"**{ep}: первым соврал слой {r['layer']}** — тест {r['test']} «{r['name']}», "
                    f"t = {r['first_t']:.2f} с, {r['value']:.4g} {r['unit']} при допуске {r['limit']:.4g}.")
-    return "\n".join(out)
+    return "\n".join(out) + ("\n\n_«Первым соврал» — самый ранний момент нарушения; при равных моментах — тест "
+                              "с меньшим номером. Это порядок обнаружения, а не доказанная причина._")
+
+
+# «первым соврал» — по самому раннему моменту нарушения; при равных моментах первым ставится тест
+# с меньшим номером. Это порядок обнаружения, не доказательство причины (ревью DESKTOP-1 29.12).
+ORDER_NOTE = "; «первым» — по раннему моменту, при равных — по номеру теста, не причинность"
+LAYER_ORDER = ("С0", "С1", "С2", "С3", "С4", "С5", "С6", "С7")
+_RANK = {RED: 3, YELLOW: 2, GREEN: 1, NODATA: 0}
+_MARK = {GREEN: "🟢", YELLOW: "🟡", RED: "🔴", NODATA: "⚪"}
+
+
+def _layer_key(name: str) -> tuple:
+    return (LAYER_ORDER.index(name) if name in LAYER_ORDER else len(LAYER_ORDER), name)
+
+
+def layers_verdict(rows: list[dict]) -> dict:
+    """Строки (одного эпизода или серии) → итог по слоям для meta.json и отчёта серии:
+    худший вердикт слоя, его красные тесты, первый совравший слой (по самому раннему моменту)."""
+    by = {}
+    for r in rows:
+        s = by.setdefault(r["layer"], {"verdict": NODATA, "red_tests": []})
+        if _RANK[r["verdict"]] > _RANK[s["verdict"]]:
+            s["verdict"] = r["verdict"]
+        if r["verdict"] == RED and r["test"] not in s["red_tests"]:
+            s["red_tests"].append(r["test"])
+    reds = [r for r in rows if r["verdict"] == RED]
+    timed = [r for r in reds if r.get("first_t") is not None]
+    first = min(timed, key=lambda x: (x["first_t"], x["test"])) if timed else (reds[0] if reds else None)
+    return {"by_layer": {k: by[k] for k in sorted(by, key=_layer_key)},
+            "first_liar": None if first is None else {
+                "layer": first["layer"], "test": first["test"], "episode": first["episode"],
+                "first_t": first.get("first_t")},
+            "red": bool(reds)}
+
+
+def layers_line(v: dict) -> str:
+    """Итог слоёв одной строкой: «С0 🟢 · С3 🔴 3.3 · … — первым соврал С3 (тест 3.3, ep_002, t = 0.05 с)»."""
+    parts = [f"{k} {_MARK[s['verdict']]}" + (" " + ",".join(s["red_tests"]) if s["red_tests"] else "")
+             for k, s in v["by_layer"].items()]
+    f = v["first_liar"]
+    tail = "красных нет" if f is None else (
+        f"первым соврал {f['layer']} (тест {f['test']}, {f['episode']}"
+        + ("" if f.get("first_t") is None else f", t = {f['first_t']:.2f} с") + ")")
+    return " · ".join(parts) + " — " + tail + ("" if f is None else ORDER_NOTE)
+
+
+def write_meta(rec_dir: Path, rows: list[dict], run: str | None = None) -> int:
+    """Ключ layers в ep_NNN.meta.json: {"sources": откуда колонки (пишет рекордер), "verdict": итог
+    слоёв этого эпизода}. Старые записи (layers = только источники) переносятся в sources."""
+    n = 0
+    for ep in sorted({r["episode"] for r in rows}):
+        mp = rec_dir / f"{ep}.meta.json"
+        if not mp.is_file():
+            continue
+        meta = json.loads(mp.read_text())
+        old = meta.get("layers")
+        lay = old if isinstance(old, dict) and "sources" in old else {"sources": old}
+        v = layers_verdict([r for r in rows if r["episode"] == ep])
+        lay["verdict"] = {**v, "line": layers_line(v), "run": run,
+                          "checked": time.strftime("%F %T")}
+        meta["layers"] = lay
+        mp.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+        n += 1
+    return n
 
 
 def save_run(root: Path, rec_dir: Path, cfg_path: Path, rows, series, summ, cond, text: str) -> Path:
@@ -569,6 +820,8 @@ def main() -> int:
     ap.add_argument("--config", default=str(SIM / "config" / "layers.yaml"))
     ap.add_argument("--debug-root", default=str(DEBUG_ROOT))
     ap.add_argument("--no-save", action="store_true", help="не писать папку прогона и историю")
+    ap.add_argument("--write-meta", action="store_true",
+                    help="вписать итог слоёв в ключ layers.verdict каждого ep_NNN.meta.json")
     a = ap.parse_args()
     rec_dir, cfg_path, root = Path(a.record), Path(a.config), Path(a.debug_root)
     cfg = yaml.safe_load(cfg_path.read_text())
@@ -578,10 +831,14 @@ def main() -> int:
         return 2
     cond = conditions(rec_dir)
     summ = summary(rows)
-    text = render(summ, cond, rec_dir, rows)
+    text = render(summ, cond, rec_dir, rows) + "\nСлои серии: " + layers_line(layers_verdict(rows)) + "\n"
     print(text)
+    out = None
     if not a.no_save:
-        print(f"прогон сохранён: {save_run(root, rec_dir, cfg_path, rows, series, summ, cond, text)}")
+        out = save_run(root, rec_dir, cfg_path, rows, series, summ, cond, text)
+        print(f"прогон сохранён: {out}")
+    if a.write_meta:
+        print(f"итог слоёв вписан в meta.json: {write_meta(rec_dir, rows, out.name if out else None)} эпизодов")
     return 1 if any(s["verdict"] == RED for s in summ) else 0
 
 

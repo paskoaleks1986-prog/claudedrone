@@ -382,7 +382,9 @@ class WormRecorder(Node):
             "format": FORMAT, "fields": self.fields, "control_dt": self.dt, "world": self.world,
             # оси боковых дальномеров в системе дрона (+ против часовой), порядок tof0…tofN-1
             "tof_angles_deg": self.tof_angles,
-            "layers": getattr(self, "layer_sources", None),      # откуда взяты колонки s1_*, s2_*
+            # sources — откуда взяты колонки s1_*, s2_*; verdict — итог слоёв эпизода, вписывает
+            # layer_check.py --write-meta (отчёт серии worm_episodes.py зовёт его сам), до того None
+            "layers": {"sources": getattr(self, "layer_sources", None), "verdict": None},
             "episode": self._ep, "sim_t0": self._t0, "wall_start": time.strftime("%F %T"),
             # yaw — курс, с которым дрон реально поставлен (перенос курс не меняет, TASK-173);
             # yaw_requested — что просили в сбросе

@@ -225,3 +225,102 @@ def test_neighbour_frame_jump_is_not_a_mismatch() -> None:
     c = np.array([1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
     assert lc._frame_diff(c, c + 0.09).max() > 0.08               # постоянное расхождение — ошибка
     assert np.isinf(lc._frame_diff(c, np.array([1.0, 1.0, inf, 1.0, 1.0, 1.0]))[2])
+
+
+def test_layers_verdict_in_meta_and_series_line(tmp_path: Path) -> None:
+    """TASK-184: итог слоёв — ключ layers.verdict в meta.json (источники рекордера сохранены)
+    и одна строка в отчёт серии с первым совравшим слоем."""
+    _write(tmp_path, "ep_001")
+    _write(tmp_path, "ep_002", gyro_z=-0.1, yaw_drift=-0.1)
+    m = json.loads((tmp_path / "ep_002.meta.json").read_text())
+    m["layers"] = {"s1": ["imu"]}                                 # старый формат: только источники
+    (tmp_path / "ep_002.meta.json").write_text(json.dumps(m))
+    rows, _ = lc.check_record(tmp_path, CFG, [])
+    assert lc.write_meta(tmp_path, rows, "run1") == 2
+    good = json.loads((tmp_path / "ep_001.meta.json").read_text())["layers"]
+    bad = json.loads((tmp_path / "ep_002.meta.json").read_text())["layers"]
+    assert good["verdict"]["red"] is False and good["verdict"]["first_liar"] is None
+    assert bad["sources"] == {"s1": ["imu"]}
+    assert bad["verdict"]["first_liar"]["layer"] == "С3" and bad["verdict"]["run"] == "run1"
+    assert "3.3" in bad["verdict"]["by_layer"]["С3"]["red_tests"]
+    line = lc.layers_line(lc.layers_verdict(rows))
+    assert line.index("С0") < line.index("С3") and "первым соврал С3" in line and "ep_002" in line
+    only_good, _ = lc.check_record(tmp_path, CFG, [], files=[tmp_path / "ep_001.csv"])
+    assert {r["episode"] for r in only_good} == {"ep_001"}        # серия берёт только свои эпизоды
+
+
+# ── 1.4, 1.6, 4.2: лучи против геометрии мира (TASK-181, тесты по LAYERS_tests_v1) ──
+_SQ = 1.5                                                         # квадратная комната ±1.5 м
+_SEGS = np.array([[-_SQ, -_SQ, _SQ, -_SQ], [_SQ, -_SQ, _SQ, _SQ], [_SQ, _SQ, -_SQ, _SQ], [-_SQ, _SQ, -_SQ, -_SQ]])
+
+
+def _beam_cols(n: int, x: np.ndarray, *, yaw: float = 0.0, pitch: float = 0.0) -> dict:
+    t = 0.05 * np.arange(1, n + 1)
+    z = np.zeros(n)
+    return {"t": t, "x": x, "y": z.copy(), "yaw": z + yaw, "roll_gt": z.copy(), "pitch_gt": z + pitch,
+            "vx_gt": z.copy(), "vy_gt": z.copy(), "vz_gt": z.copy(), "s1_tof_age": z.copy(), "tof_age": z.copy()}
+
+
+def _geom(world: str) -> dict:
+    lc._GEOM_CACHE[world] = (_SEGS, np.zeros((0, 3)))
+    return {"world": world, "tof_angles_deg": [0, 45, 90, 135, 180, 225, 270, 315]}
+
+
+def test_expected_beam_matches_hand_geometry_and_tilt() -> None:
+    """Нос на стену x = 1.5 из центра: 1.5 − кольцо 0.10 = 1.40 м; тангаж 3° — 1.40 / cos 3°."""
+    meta = _geom("sq_hand")
+    e = lc.expected_beams(_beam_cols(3, np.zeros(3)), meta, _SEGS, np.zeros((0, 3)))
+    assert np.allclose(e[:, 0], 1.40, atol=1e-6) and np.allclose(e[:, 2], 1.40, atol=1e-6)
+    e = lc.expected_beams(_beam_cols(3, np.zeros(3), pitch=math.radians(3)), meta, _SEGS, np.zeros((0, 3)))
+    assert np.allclose(e[:, 0], 1.40 / math.cos(math.radians(3)), atol=1e-6)
+
+
+def _flight(n: int = 60):
+    x = np.linspace(-0.6, 0.6, n)                                  # облёт вдоль x: дальности меняются
+    return _beam_cols(n, x, yaw=0.2)
+
+
+def test_beam_vs_geometry_green_and_offset_red() -> None:
+    meta, c = _geom("sq_14"), _flight()
+    e = lc.expected_beams(c, meta, _SEGS, np.zeros((0, 3)))
+    rng = np.random.default_rng(0)
+    for i in range(8):
+        c[f"s1_tof{i}"] = np.where(e[:, i] < 2.0, e[:, i] + rng.normal(0, 0.003, len(e)), np.inf)
+    spec = CFG["tests"]["1.4"]
+    r = lc.t_1_4(c, meta, CFG, spec)
+    assert r["value"] <= r["limit"]
+    c["s1_tof3"] = c["s1_tof3"] + 0.06                             # один датчик врёт на 6 см
+    r = lc.t_1_4(c, meta, CFG, spec)
+    assert r["value"] > r["limit"]
+
+
+def test_no_return_must_be_no_number() -> None:
+    big = _SEGS * 2.0                                              # комната ±3 м: дальние стены за пределом 2 м
+    meta, c = _geom("sq_16"), _flight()
+    lc._GEOM_CACHE["sq_16"] = (big, np.zeros((0, 3)))
+    e = lc.expected_beams(c, meta, big, np.zeros((0, 3)))
+    for i in range(8):
+        c[f"s1_tof{i}"] = np.where(e[:, i] < 2.0, e[:, i], np.inf)
+    spec = CFG["tests"]["1.6"]
+    assert lc.t_1_6(c, meta, CFG, spec)["value"] == 0.0
+    far = int(np.argmax(e.max(axis=0)))                            # луч, у которого стена за пределом
+    assert np.any(e[:, far] > 2.1)
+    c[f"s1_tof{far}"] = np.where(e[:, far] > 2.1, 1.9, c[f"s1_tof{far}"])   # «эхо» без стены
+    r = lc.t_1_6(c, meta, CFG, spec)
+    assert r["value"] > r["limit"] and "без стены" in r["cond"]
+
+
+def test_beam_order_physical_green_and_shift_red() -> None:
+    meta = _geom("sq_42")
+    n = 60
+    c = _beam_cols(n, np.full(n, 1.0))                             # нос к стене x = 1.5, 0.4 м
+    e = lc.expected_beams(c, meta, _SEGS, np.zeros((0, 3)))
+    for i in range(8):
+        c[f"tof{i}"] = np.minimum(e[:, i], 2.0)
+    spec = CFG["tests"]["4.2"]
+    r = lc.t_4_2(c, meta, CFG, spec)
+    assert r["value"] == 0.0
+    for i in range(8):
+        c[f"tof{i}"] = np.minimum(e[:, (i + 1) % 8], 2.0)          # порядок сдвинут на один луч
+    r = lc.t_4_2(c, meta, CFG, spec)
+    assert r["value"] > r["limit"]
