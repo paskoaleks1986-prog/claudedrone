@@ -294,6 +294,25 @@ def t_1_5(c, meta, cfg, spec):
             "series": {"t": c["t"][m], "down_minus_z": d[m], "limit": lim[m]}}
 
 
+def _frame_diff(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Расхождение b с a сверх того, что объясняется соседним кадром датчика.
+    Два слоя пишутся в один такт записи (50 мс), но отсчёт у них может быть из соседних кадров
+    (33 мс). Поэтому из |b − a| вычитается размах a за соседние такты: если сам луч за это время
+    изменился на X (поворот, перескок через угол комнаты), расхождение до X — не ошибка.
+    Замер 29.12, поворот 0.5 рад/с: без поправки 2.1 и 4.1 красные (до 9 см на углах).
+    inf против inf — совпадение; inf против числа — расхождение, если рядом в a не было inf;
+    nan — нет данных."""
+    big = 1e6                                                   # inf как «очень далеко» для размаха
+    af, bf = np.where(np.isinf(a), big, a), np.where(np.isinf(b), big, b)
+    stack = np.vstack([np.concatenate([af[:1], af[:-1]]), af, np.concatenate([af[1:], af[-1:]])])
+    with np.errstate(invalid="ignore", all="ignore"):
+        span = np.nanmax(stack, axis=0) - np.nanmin(stack, axis=0)
+        d = np.clip(np.abs(bf - af) - span, 0.0, None)
+    d[d > big / 2] = np.inf
+    d[np.isnan(a) | np.isnan(b)] = np.nan
+    return d
+
+
 def t_2_1(c, meta, cfg, spec):
     n = _n_tof(c)
     if n == 0 or "s1_tof0" not in c:
@@ -301,12 +320,7 @@ def t_2_1(c, meta, cfg, spec):
     worst, wi, first, ser = 0.0, 0, None, {"t": c["t"]}
     for i in range(n):
         a, b = c[f"s1_tof{i}"], c[f"s2_tof{i}"]
-        both = np.isfinite(a) & np.isfinite(b)
-        # один слой видит стену у самого предела дальности, другой уже «нет отражения» — не ошибка
-        edge = (np.isinf(a) ^ np.isinf(b)) & (np.where(np.isfinite(a), a, b) < 1.9)
-        with np.errstate(invalid="ignore"):
-            d = np.where(both, np.abs(a - b), np.where(edge, np.inf, 0.0))
-        d[np.isnan(a) | np.isnan(b)] = np.nan
+        d = _frame_diff(a, b)
         ser[f"d{i}"] = d
         if np.all(np.isnan(d)):
             return None
@@ -356,30 +370,33 @@ def _tof_noise() -> dict:
 def t_4_1(c, meta, cfg, spec):
     tof = _tof_noise()
     nz, rmax, n = tof["noise"], float(tof["range_max_m"]), _n_tof(c)
-    worst, wi, first, drops, total, ser = -np.inf, 0, None, 0, 0, {"t": c["t"]}
+    first, drops, total, outs, worst, wi, ser = None, 0, 0, 0, 0.0, 0, {"t": c["t"]}
     for i in range(n):
         raw, ring = c[f"s2_tof{i}"], c[f"tof{i}"]
         ok = np.isfinite(raw) & (raw < rmax - 0.15) & np.isfinite(ring)     # у предела дальности не сверяем
         if not ok.any():
             continue
         drop = ok & (ring >= rmax - 1e-6)                                    # пропуск замера по модели
-        drops, total = drops + int(drop.sum()), total + int(ok.sum())
+        use = ok & ~drop
         lim = spec["base"] + spec["rate"] * np.maximum(nz["sigma_floor_m"], nz["sigma_frac"] * raw)
-        over = np.where(ok & ~drop, np.abs(ring - raw) - lim, -np.inf)
-        ser[f"d{i}"] = np.where(ok & ~drop, ring - raw, np.nan)
-        j = int(np.argmax(over))
-        if over[j] > worst:
-            worst, wi, val, lm = over[j], i, float(abs(ring[j] - raw[j])), float(lim[j])
-        f = _first(c, over > 0)
+        diff = np.nan_to_num(_frame_diff(raw, ring), nan=0.0, posinf=0.0)
+        out = use & (diff > lim)
+        drops, total, outs = drops + int(drop.sum()), total + int(use.sum()), outs + int(out.sum())
+        ser[f"d{i}"] = np.where(use, diff, np.nan)
+        if use.any() and float(diff[use].max()) > worst:
+            worst, wi = float(diff[use].max()), i
+        f = _first(c, out)
         first = f if first is None or (f is not None and f < first) else first
     if total == 0:
         return None
-    share = drops / total
-    if share > spec["dropout_share_max"]:
-        return {"value": share, "limit": spec["dropout_share_max"], "first_t": float(c["t"][0]),
-                "cond": f"доля пропусков замера в кольце {share:.1%}", "series": ser}
-    return {"value": val, "limit": lm, "first_t": first,
-            "cond": f"худший луч {wi}; пропусков замера {share:.1%}", "series": ser}
+    dshare, oshare = drops / (total + drops), outs / total
+    if dshare > spec["dropout_share_max"]:
+        return {"value": dshare, "limit": spec["dropout_share_max"], "first_t": float(c["t"][0]),
+                "cond": f"доля пропусков замера в кольце {dshare:.1%}", "series": ser}
+    return {"value": oshare, "limit": spec["outlier_share_max"],
+            "first_t": first if oshare > spec["outlier_share_max"] else None,
+            "cond": f"доля отсчётов за 3 СКО шума: {outs} из {total}; худшее {worst:.3f} м на луче {wi}; "
+                    f"пропусков замера {dshare:.1%}", "series": ser}
 
 
 def t_4_3(c, meta, cfg, spec):

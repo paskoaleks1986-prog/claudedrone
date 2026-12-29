@@ -214,3 +214,14 @@ def test_rates_and_time_from_recorder_counters(tmp_path: Path) -> None:
     v = _verdicts(tmp_path)
     assert v["2.2"]["verdict"] == lc.RED and "s2_tof" in v["2.2"]["note"]
     assert v["2.6"]["verdict"] == lc.RED and v["2.6"]["value"] == 2
+
+
+def test_neighbour_frame_jump_is_not_a_mismatch() -> None:
+    """Луч перескочил через угол между кадрами: слои на такт расходятся на величину скачка — не ошибка."""
+    inf = float("inf")
+    a = np.array([1.0, 1.0, 1.5, 1.5, inf, inf])
+    b = np.array([1.0, 1.0, 1.0, 1.5, 1.5, inf])               # тот же ряд, но на кадр позже
+    assert np.all(lc._frame_diff(a, b) == 0.0)
+    c = np.array([1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+    assert lc._frame_diff(c, c + 0.09).max() > 0.08               # постоянное расхождение — ошибка
+    assert np.isinf(lc._frame_diff(c, np.array([1.0, 1.0, inf, 1.0, 1.0, 1.0]))[2])

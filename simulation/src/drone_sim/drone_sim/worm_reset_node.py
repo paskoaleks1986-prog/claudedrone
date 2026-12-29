@@ -629,6 +629,7 @@ class WormResetNode(Node):
             # читается на каждый сброс: сторож дефекта TASK-173 (тест 3.6) включает поворот на ходу
             self.yaw_teleport = bool(self.get_parameter("yaw_teleport").value)
             self.est_yaw_on = bool(self.get_parameter("est_yaw_check").value)
+            self.est_on = bool(self.get_parameter("estimate_check").value)
             if truth is None and not self.yaw_teleport:
                 if el > 5.0:
                     self._fail("нет истинной позы Gazebo: не знаю текущий курс дрона для переноса")
