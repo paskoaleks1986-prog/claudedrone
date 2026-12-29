@@ -62,22 +62,28 @@ from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Float32MultiArray, MultiArrayDimension, Empty, UInt8MultiArray
 
 from drone_sim.geometry import DroneGeometry
-from drone_sim.tof_model import TofModel
+from drone_sim.tof_model import CONE_MODELS, TofModel, cone_reduce
 
 import random
 
 N_BEAMS = 6          # кольцо V5; у worm число лучей — из tof_model.yaml (self.n)
 
 
-def reduce_rays(ranges: list[float], how: str, tof_min: float, range_max: float) -> float:
+def reduce_rays(ranges: list[float], how: str, tof_min: float, range_max: float,
+                offsets_rad: list[float] | None = None) -> float:
     """Лучи одного датчика → одна дальность (с физическим клипом).
 
-    center — центральный луч (ось датчика; для скана из одного луча — он сам);
-    min    — минимум по конусу (ближайшее препятствие в поле зрения датчика)."""
-    clipped = [clip_measurement(float(r), tof_min, range_max) for r in ranges]
-    if how == "min":
-        return min(clipped)
-    return clipped[len(clipped) // 2]
+    center        — центральный луч (ось датчика; для скана из одного луча — он сам);
+    min           — минимум по конусу (ближайшее препятствие в поле зрения датчика);
+    weighted_mean — среднее по конусу с весом cos/r² (tof_model.cone_reduce, TASK-205).
+    Клип — после свёртки конуса: лучи без отражения в свёртку не входят."""
+    if how == "center":
+        return clip_measurement(float(ranges[len(ranges) // 2]), tof_min, range_max)
+    raw = [r if math.isfinite(r) and r <= range_max else math.inf for r in (float(x) for x in ranges)]
+    if offsets_rad is None or len(offsets_rad) != len(raw):
+        n = len(raw)
+        offsets_rad = [0.0] * n
+    return clip_measurement(cone_reduce(raw, offsets_rad, how), tof_min, range_max)
 
 
 def clip_measurement(d: float, tof_min: float, range_max: float) -> float:
@@ -168,12 +174,17 @@ class TofRingNode(Node):
         self.declare_parameter("stamped_topic", "/krot/tof_ring_stamped")
         self.declare_parameter("stale_topic", "/krot/tof_ring_stale")
         # ── WORM1 B1-9: конус лучей и единая модель датчика ──
-        self.declare_parameter("ray_reduce", "center")       # center (V5) | min (конус)
+        # center (V5) | min | weighted_mean | cone — модель конуса из tof_model.yaml (cone_model)
+        self.declare_parameter("ray_reduce", "center")
         self.declare_parameter("use_tof_model", False)       # true → числа из config/tof_model.yaml
         self.ray_reduce = str(self.get_parameter("ray_reduce").value)
-        if self.ray_reduce not in ("center", "min"):
-            raise SystemExit(f"tof_ring_node: ray_reduce={self.ray_reduce!r} — допустимо center | min")
         self.tof_model = TofModel.load() if bool(self.get_parameter("use_tof_model").value) else None
+        if self.ray_reduce == "cone":
+            self.ray_reduce = self.tof_model.cone_model if self.tof_model else (TofModel.load().cone_model)
+        if self.ray_reduce not in ("center",) + CONE_MODELS:
+            raise SystemExit(f"tof_ring_node: ray_reduce={self.ray_reduce!r} — допустимо center | cone | "
+                             + " | ".join(CONE_MODELS))
+        self._offsets = (self.tof_model or TofModel.load()).ray_angles_rad()
         out_topic = self.get_parameter("out_topic").value
         raw_topic = self.get_parameter("raw_topic").value
         rate = float(self.get_parameter("rate_hz").value)
@@ -245,7 +256,7 @@ class TofRingNode(Node):
     def _scan_cb(self, msg: LaserScan, ch: int) -> None:
         if not msg.ranges:
             return
-        d = reduce_rays(list(msg.ranges), self.ray_reduce, self.tof_min, self.range_max)
+        d = reduce_rays(list(msg.ranges), self.ray_reduce, self.tof_min, self.range_max, self._offsets)
         # шум — ОДИН раз на измерение (B1-6 п.4), не на каждую публикацию
         self._beams_raw[ch] = self.noise.apply(d)
         now_ns = self._now_ns()

@@ -215,3 +215,28 @@ def test_bridge_carries_every_channel_of_the_worm_ring() -> None:
     text = (SIM / "src" / "drone_sim" / "launch" / "drone.launch.py").read_text()
     for ch in range(len(TofModel.load().angles_deg)):
         assert f"'/drone/vl53l0x/ch{ch}'" in text, f"канал ch{ch} не проброшен мостом"
+
+
+def test_reduce_rays_weighted_mean_and_cone_from_config() -> None:
+    """TASK-205: узел кольца сворачивает конус той же cone_reduce, что быстрая среда и layer_check."""
+    from drone_sim.tof_model import CONE_MODELS, TofModel, cone_reduce
+    m = TofModel.load()
+    offs = m.ray_angles_rad()
+    rays = [1.0, 1.1, 1.2, 1.3, float("inf")]
+    want = cone_reduce([1.0, 1.1, 1.2, 1.3, float("inf")], offs, "weighted_mean")
+    assert reduce_rays(rays, "weighted_mean", 0.03, 2.0, offs) == want
+    assert reduce_rays(rays, "min", 0.03, 2.0, offs) == 1.0
+    assert reduce_rays([2.5, 3.0, 9.0, float("nan"), float("inf")], "weighted_mean", 0.03, 2.0, offs) == 2.0
+    assert m.cone_model in CONE_MODELS
+
+
+def test_beam_mount_for_meta() -> None:
+    from pathlib import Path
+    from drone_sim.tof_model import TofModel, beam_mount, sensor_z_from_sdf
+    m = TofModel.load()
+    sdf = Path(__file__).resolve().parents[1] / "models" / "iris_claudedrone" / "model.sdf"
+    z = sensor_z_from_sdf(sdf)
+    assert z is not None
+    bm = beam_mount(m, 0.10, m.angles_deg, z)
+    assert bm["cone_model"] == m.cone_model and bm["rays"] == m.rays and len(bm["ray_offsets_deg"]) == m.rays
+    assert bm["pitch_deg"] == 0.0 and bm["no_return"]["s1_s2"] == "inf" and bm["range_max_m"] == m.range_max_m

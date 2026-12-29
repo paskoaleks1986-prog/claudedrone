@@ -127,7 +127,8 @@ def generate_launch_description():
         Node(package='drone_sim', executable='tof_ring_node',
              name='tof_worm_node', output='screen', condition=IfCondition(worm),
              parameters=[sim_time,
-                         {'use_tof_model': True, 'ray_reduce': 'min',
+                         # ray_reduce cone — модель конуса из tof_model.yaml (cone_model, TASK-205)
+                         {'use_tof_model': True, 'ray_reduce': 'cone',
                           'out_topic': '/worm/tof_array', 'raw_topic': '/worm/tof_array_raw',
                           'stamped_topic': '/worm/tof', 'stale_topic': '/worm/tof_stale',
                           'seed': ParameterValue(tof_seed, value_type=int)}]),

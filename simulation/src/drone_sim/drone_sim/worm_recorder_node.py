@@ -83,12 +83,23 @@ def scan_min(ranges) -> float:
     return min(vals) if vals else float("inf")
 
 
+def scan_cone(ranges, offsets, model: str) -> float:
+    """Показание бокового датчика из лучей конуса по модели конуса (tof_model.cone_reduce, TASK-205);
+    ни одного отражения — inf («нет отражения»). Лучей не столько, сколько углов, — минимум."""
+    from drone_sim.tof_model import cone_reduce
+    r = [float(x) for x in ranges]
+    if offsets is None or len(offsets) != len(r):
+        return scan_min(r)
+    return cone_reduce(r, offsets, model)
+
+
 class LayerTap:
     """Последние отсчёты одного слоя (s1 или s2): IMU, боковые каналы, нижний дальномер.
     Пишется из колбэков (в т.ч. из потока gz.transport) — под замком."""
 
-    def __init__(self, n_tof: int) -> None:
+    def __init__(self, n_tof: int, cone_model: str = "min", offsets=None) -> None:
         self.n = n_tof
+        self.cone_model, self.offsets = cone_model, offsets
         self._lock = threading.Lock()
         self.imu: tuple | None = None            # (gx, gy, gz, ax, ay, az), время отсчёта
         self.imu_t: float | None = None
@@ -112,7 +123,7 @@ class LayerTap:
 
     def set_tof(self, ch: int, t: float, ranges) -> None:
         with self._lock:
-            self.tof[ch], self.tof_t[ch] = scan_min(ranges), t
+            self.tof[ch], self.tof_t[ch] = scan_cone(ranges, self.offsets, self.cone_model), t
             self._seen(f"tof{ch}", t)
 
     def set_down(self, t: float, ranges) -> None:
@@ -217,12 +228,16 @@ class WormRecorder(Node):
         self._yaw_ap = float("nan")
         from drone_sim.geometry import DroneGeometry
         from drone_sim.tof_model import TofModel
-        ring = TofModel.load().angles_deg or tuple(DroneGeometry.load().sensor_angles_deg)
+        tm = TofModel.load()
+        ring = tm.angles_deg or tuple(DroneGeometry.load().sensor_angles_deg)
         self.tof_angles = [float(a) for a in ring]
         self.n_tof = len(self.tof_angles)
+        self.beam_mount = self._beam_mount(tm)
         self.record_layers = bool(p("record_layers", True).value)
         self.fields = fields(self.n_tof) + (layer_fields(self.n_tof) if self.record_layers else [])
-        self.s1, self.s2 = LayerTap(self.n_tof), LayerTap(self.n_tof)
+        offs = tm.ray_angles_rad()
+        self.s1 = LayerTap(self.n_tof, tm.cone_model, offs)
+        self.s2 = LayerTap(self.n_tof, tm.cone_model, offs)
         self._tof_t: float | None = None
         self._height = float("nan")
         self._imu: tuple | None = None
@@ -364,6 +379,19 @@ class WormRecorder(Node):
         if m.data:
             self._open()
 
+    def _beam_mount(self, tm) -> dict:
+        """Установки лучей для meta; высота начала луча — из model.sdf пакета (поза vl53l0x_0)."""
+        from drone_sim.geometry import DroneGeometry
+        from drone_sim.tof_model import beam_mount, sensor_z_from_sdf
+        z = None
+        try:
+            from ament_index_python.packages import get_package_share_directory
+            sdf = Path(get_package_share_directory("drone_sim")) / "models" / "iris_claudedrone" / "model.sdf"
+            z = sensor_z_from_sdf(sdf) if sdf.is_file() else None
+        except Exception:  # noqa: BLE001 — нет установки пакета: высота «не знаю», а не выдумка
+            pass
+        return beam_mount(tm, DroneGeometry.load().sensor_ring_r, self.tof_angles, z)
+
     # ── файл ──
     def _open(self) -> None:
         self._close("reopen")
@@ -382,6 +410,9 @@ class WormRecorder(Node):
             "format": FORMAT, "fields": self.fields, "control_dt": self.dt, "world": self.world,
             # оси боковых дальномеров в системе дрона (+ против часовой), порядок tof0…tofN-1
             "tof_angles_deg": self.tof_angles,
+            # установки лучей (S-S1, TASK-205): радиус, высота, наклон, конус, пределы, «нет отражения»,
+            # модель конуса и правило наклона на момент замера — точки лучей без кода стенда
+            "beam_mount": self.beam_mount,
             # sources — откуда взяты колонки s1_*, s2_*; verdict — итог слоёв эпизода, вписывает
             # layer_check.py --write-meta (отчёт серии worm_episodes.py зовёт его сам), до того None
             "layers": {"sources": getattr(self, "layer_sources", None), "verdict": None},

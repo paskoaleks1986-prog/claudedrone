@@ -324,3 +324,61 @@ def test_beam_order_physical_green_and_shift_red() -> None:
         c[f"tof{i}"] = np.minimum(e[:, (i + 1) % 8], 2.0)          # порядок сдвинут на один луч
     r = lc.t_4_2(c, meta, CFG, spec)
     assert r["value"] > r["limit"]
+
+
+# ── S-S1 (TASK-205): модель конуса, установки лучей в meta, точка луча на стене (4.5) ──
+def _bm(model: str) -> dict:
+    tm = lc._tm()
+    m = tm.TofModel.load(SIM / "config" / "tof_model.yaml")
+    return tm.beam_mount(m, 0.10, m.angles_deg, 0.0) | {"cone_model": model}
+
+
+def _ring_flight(model_ring: str, model_meta: str, yaw: float = 1.2):
+    n = 80
+    c = _beam_cols(n, np.linspace(-0.4, 0.4, n), yaw=yaw)
+    meta = _geom(f"sq45_{model_ring}_{model_meta}") | {"beam_mount": _bm(model_meta)}
+    rays, offs = lc.expected_rays(c, meta, _SEGS, np.zeros((0, 3)), age_col="tof_age")
+    ring = np.asarray(lc._tm().cone_reduce(rays, offs, model_ring), float)
+    for i in range(8):
+        c[f"tof{i}"] = np.minimum(ring[:, i], 2.0)
+    return c, meta
+
+
+def test_cone_reduce_models() -> None:
+    tm = lc._tm()
+    offs = np.radians([-12.5, -6.25, 0.0, 6.25, 12.5])
+    r = np.array([1.0, 1.1, 1.2, 1.3, np.inf])
+    assert tm.cone_reduce(r, offs, "min") == 1.0
+    w = np.cos(offs[:4]) / r[:4] ** 2
+    assert math.isclose(tm.cone_reduce(r, offs, "weighted_mean"), float((w * r[:4]).sum() / w.sum()))
+    assert tm.cone_reduce(np.full(5, np.inf), offs, "weighted_mean") == math.inf
+    assert tm.cone_reduce(np.full((3, 2, 5), 1.5), offs, "weighted_mean").shape == (3, 2)
+
+
+def test_point_on_wall_green_for_both_models_and_red_on_model_mismatch() -> None:
+    spec = CFG["tests"]["4.5"]
+    for model in ("min", "weighted_mean"):
+        c, meta = _ring_flight(model, model)
+        r = lc.t_4_5(c, meta, CFG, spec)
+        assert r["value"] <= r["limit"], (model, r["cond"])
+        assert model in r["cond"]
+    c, meta = _ring_flight("min", "weighted_mean")                  # кольцо min, а meta говорит weighted_mean
+    r = lc.t_4_5(c, meta, CFG, spec)
+    assert r["value"] > r["limit"], r["cond"]
+
+
+def test_beam_points_restored_from_meta_without_stand_code() -> None:
+    """Нос на стену x = 1.5 из центра, дальность 1.40 → точка (1.5, 0, z); с тангажом 3° вниз по носу —
+    точка ниже на 1.4·sin 3° (луч наклонён вместе с дроном)."""
+    meta = _geom("sq_pts") | {"beam_mount": _bm("min")}
+    c = _beam_cols(3, np.zeros(3))
+    c["z"] = np.full(3, 1.0)
+    for i in range(8):
+        c[f"tof{i}"] = np.full(3, 2.0)                               # нет отражения — nan
+    c["tof0"] = np.full(3, 1.40)
+    p = lc.beam_points(c, meta)
+    assert np.allclose(p[:, 0], [1.5, 0.0, 1.0], atol=1e-9) and np.isnan(p[:, 1]).all()
+    c["pitch_gt"] = np.full(3, math.radians(3))
+    p = lc.beam_points(c, meta)                                      # поворачиваются и начало луча (0.1 м), и ось
+    assert math.isclose(abs(p[0, 0, 2] - 1.0), (1.40 + 0.10) * math.sin(math.radians(3)), rel_tol=1e-6)
+    assert lc.cone_model_of({}) == "min" and lc.cone_model_of(meta) == "min"

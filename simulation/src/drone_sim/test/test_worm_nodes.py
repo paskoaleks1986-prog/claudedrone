@@ -698,3 +698,15 @@ def test_estimate_fail_names_signal_layer() -> None:
     assert f(True, None, True, False) == "С0 — нет истины Gazebo"  # курс не проверить без истины
     assert "уход курса" in f(True, False, True, True)
     assert "окно курса" in f(True, None, True, True)
+
+
+def test_layer_tap_uses_cone_model() -> None:
+    """TASK-205: слои С1/С2 рекордера сворачивают конус моделью конуса, а не всегда минимумом."""
+    import math as _m
+    offs = [_m.radians(a) for a in (-12.5, -6.25, 0.0, 6.25, 12.5)]
+    tap = rn.LayerTap(1, "weighted_mean", offs)
+    tap.set_tof(0, 1.0, [1.0, 1.1, 1.2, 1.3, float("inf")])
+    assert 1.0 < tap.tof[0] < 1.3
+    tap = rn.LayerTap(1, "min", offs)
+    tap.set_tof(0, 1.0, [1.0, 1.1, 1.2, 1.3, float("inf")])
+    assert tap.tof[0] == 1.0

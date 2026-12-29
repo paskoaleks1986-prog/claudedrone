@@ -105,5 +105,5 @@ def test_worm_tof_node_only_in_worm_profile() -> None:
     ctx.launch_configurations["worm"] = "true"
     assert node.condition.evaluate(ctx) is True
     p = _resolved_params(ld, {"worm": "true"})["tof_worm_node"]
-    assert p["use_tof_model"] is True and p["ray_reduce"] == "min" and p["stamped_topic"] == "/worm/tof"
+    assert p["use_tof_model"] is True and p["ray_reduce"] == "cone" and p["stamped_topic"] == "/worm/tof"
     assert p["use_sim_time"] is True
