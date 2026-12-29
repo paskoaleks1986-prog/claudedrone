@@ -166,6 +166,14 @@ class WormRecorder(Node):
         self.create_subscription(LaserScan, "/worm/tof", self._tof_cb, 10)
         self.create_subscription(Range, "/worm/height", self._height_cb, 10)
         self.create_subscription(Imu, "/mavros/imu/data", self._imu_cb, qos_profile_sensor_data)
+        # истина конца эпизода (положение, скорости, касания стен и пола) — в meta.json (в ROS не публикуется, цель R3);
+        # считается при закрытии записи, пилоту в полёте не даётся
+        from drone_sim import worm_truth
+        self.z_rest = float(p("z_rest_m", 0.22).value)          # z стоящего на полу дрона
+        self.drone_radius = float(DroneGeometry.load().prop_tip)
+        gpath = worm_truth.find_geometry(self.world)
+        self._surfaces = worm_truth.load_surfaces(gpath) if gpath else None
+        self.get_logger().info(f"геометрия мира для касаний стен: {gpath or 'нет (поля стен будут null)'}")
         self.create_subscription(Bool, "/worm/episode_ready", self._ready_cb, 10)
         self.create_subscription(Pose2D, "/worm/episode_reset", self._reset_cb, 10)
         self.create_subscription(Pose2D, "/worm/episode_reset_ground", self._reset_cb, 10)
@@ -263,10 +271,17 @@ class WormRecorder(Node):
     def _close(self, why: str) -> None:
         if self._f is None:
             return
+        csv_path = Path(self._f.name)
         self._f.close()
         self._f = self._w = None
+        from drone_sim import worm_truth
+        try:
+            segs, circ = self._surfaces if self._surfaces else (None, None)
+            truth = worm_truth.truth_from_csv(csv_path, self.drone_radius, self.z_rest, segs, circ)
+        except Exception as e:  # noqa: BLE001 — запись важнее итога: файл уже закрыт
+            truth = {"error": str(e)}
         self._meta.update({"rows": self._n, "duration_s": self._n * self.dt, "closed_by": why,
-                           "floor_guard_rows": self._guard_rows})
+                           "floor_guard_rows": self._guard_rows, "truth": truth})
         self._meta_path.write_text(json.dumps(self._meta, ensure_ascii=False, indent=2) + "\n")
         self.get_logger().info(f"эпизод {self._ep} закрыт ({why}): {self._n} строк")
 
