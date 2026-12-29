@@ -190,3 +190,14 @@ def test_wall_boxes_show_the_same_walls_as_geometry(family: str) -> None:
             geo, box = rs.ray_dist(o, d, segs, none), rs.ray_dist(o, d, edges, none)
             assert np.isfinite(box).all(), (family, seed, "луч ушёл сквозь стену")
             assert np.abs(box - geo).max() < 0.005, (family, seed, float(np.abs(box - geo).max()))
+
+
+def test_sensor_numbers_come_from_stand_config() -> None:
+    """Числа датчика в отборе точек — из tof_model.yaml и drone_geometry.yaml, не копии."""
+    import yaml
+    cfg = Path(rs.__file__).resolve().parents[1] / "config"
+    tof = yaml.safe_load((cfg / "tof_model.yaml").read_text())["tof"]
+    assert rs.N_BEAMS == tof["count"] == len(tof["angles_deg"])
+    assert (rs.CONE_DEG, rs.CONE_RAYS, rs.FIX_FRAMES) == (tof["fov_deg"], tof["rays"], round(tof["rate_hz"]))
+    assert (rs.SIGMA_FRAC, rs.SIGMA_FLOOR) == (tof["noise"]["sigma_frac"], tof["noise"]["sigma_floor_m"])
+    assert rs.RING_R == yaml.safe_load((cfg / "drone_geometry.yaml").read_text())["geometry"]["sensor_ring_r"]

@@ -16,8 +16,10 @@ MIN_BEAMS лучей из N_BEAMS достают до стен ближе BEAM_C
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import numpy as np
+import yaml
 
 FAMILIES = (
     "tri_equilateral", "tri_acute", "tri_obtuse", "rhombus", "trapezoid", "pentagon",
@@ -27,9 +29,14 @@ FAMILIES = (
 NO_TRAIN = ("pentagon", "star6", "circle16")     # в обучение не входят: форма, которой пилот не видел
 VERTICAL_ONLY = ("octagon", "circle16")          # курс по слепку плох: только задания по вертикали
 SIZE = 3.0            # сторона квадрата, в который вписана комната, м (внутренние грани)
-N_BEAMS = 8           # боковых дальномеров (tof_model.yaml, tof.angles_deg)
-RING_R = 0.10         # радиус установки дальномеров, м (drone_geometry.yaml, sensor_ring_r)
-CONE_DEG, CONE_RAYS = 25.0, 5     # конус датчика и число лучей в нём (tof_model.yaml: fov_deg, rays);
+# Числа датчика и дрона — из конфигурации стенда, не копии: поменяли датчик — отбор точек
+# старта пересчитается сам (замечание ревью DESKTOP-1 2026-12-29).
+_CONFIG = Path(__file__).resolve().parents[1] / "config"
+_TOF = yaml.safe_load((_CONFIG / "tof_model.yaml").read_text())["tof"]
+_DRONE = yaml.safe_load((_CONFIG / "drone_geometry.yaml").read_text())["geometry"]
+N_BEAMS = int(_TOF["count"])                          # боковых дальномеров
+RING_R = float(_DRONE["sensor_ring_r"])               # радиус установки дальномеров, м
+CONE_DEG, CONE_RAYS = float(_TOF["fov_deg"]), int(_TOF["rays"])   # конус датчика и лучей в нём;
                                   # показание датчика = ближайшее в конусе, дальность — от датчика
 BEAM_CLIP = 1.2       # обрезка дальности на входе пилота, м (концепт, решения 1.3 п.2)
 MIN_BEAMS = 4         # столько лучей должны доставать до стен на любом курсе
@@ -38,10 +45,10 @@ FACET = 0.25          # длина грани ломаной для дуги и 
 MIN_EDGE = 0.20       # короче — не стена, а щель в углу
 # третье условие отбора (концепт 1.3 п.3; расчёт researchbest, gap8): граница Крамера — Рао за
 # 1 с стояния (30 кадров дальномеров) на ЛЮБОМ курсе
-FIX_FRAMES = 30       # кадров за 1 с (tof_model.yaml, rate_hz)
+FIX_FRAMES = int(round(float(_TOF["rate_hz"])))       # кадров за 1 с
 FIX_YAW_DEG = 1.0     # σ курса не больше, градусы
 FIX_POS_M = 0.02      # σ положения не больше, м
-SIGMA_FRAC, SIGMA_FLOOR = 0.04, 0.015     # шум дальномера (tof_model.yaml, noise)
+SIGMA_FRAC, SIGMA_FLOOR = float(_TOF["noise"]["sigma_frac"]), float(_TOF["noise"]["sigma_floor_m"])
 # поворот комнаты на этот угол даёт тот же слепок лучей (правильные формы); None — симметрии нет
 SYMMETRY_DEG = {"tri_equilateral": 120.0, "pentagon": 72.0, "hexagon": 60.0, "octagon": 45.0,
                 "star5": 72.0, "star6": 60.0, "circle16": 22.5}
