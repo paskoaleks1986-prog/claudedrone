@@ -382,3 +382,31 @@ def test_beam_points_restored_from_meta_without_stand_code() -> None:
     p = lc.beam_points(c, meta)                                      # поворачиваются и начало луча (0.1 м), и ось
     assert math.isclose(abs(p[0, 0, 2] - 1.0), (1.40 + 0.10) * math.sin(math.radians(3)), rel_tol=1e-6)
     assert lc.cone_model_of({}) == "min" and lc.cone_model_of(meta) == "min"
+
+
+def _write_drift(d: Path, name: str, *, err: float, sigma: float, n: int = 120) -> None:
+    rng = np.random.default_rng(0)
+    t = np.arange(n) * 0.05
+    true = np.c_[0.1 * np.sin(t), 0.05 * t, 0.01 * t, np.zeros(n), np.zeros(n)]
+    est = true[:, :3] + rng.normal(0, err, (n, 3))
+    with (d / f"drift_{name}.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["t", "drift_dx", "drift_dy", "drift_dpsi", "drift_sigma_x", "drift_sigma_y", "drift_sigma_psi",
+                    "drift_vx", "drift_vy", "drift_vel_sigma_x", "drift_vel_sigma_y", "drift_level",
+                    "true_dx", "true_dy", "true_dpsi", "true_vx", "true_vy"])
+        for i in range(n):
+            w.writerow([t[i], *est[i], sigma, sigma, sigma, 0.0, 0.0, 0.1, 0.1, 2, *true[i]])
+
+
+def test_drift_layer_green_when_close_and_honest_red_when_sigma_lies(tmp_path: Path) -> None:
+    """С5 (TASK-207): 5.1 — ошибка увода против истины, 5.2 — доля строк за 3σ; без drift.csv — нет данных."""
+    _write(tmp_path, "ep_001")
+    assert _verdicts(tmp_path)["5.1"]["verdict"] == lc.NODATA
+    _write_drift(tmp_path, "ep_001", err=0.01, sigma=0.012)
+    v = _verdicts(tmp_path)
+    assert v["5.1"]["verdict"] == lc.GREEN and v["5.2"]["verdict"] == lc.GREEN
+    _write_drift(tmp_path, "ep_001", err=0.01, sigma=0.002)        # σ занижена впятеро
+    v = _verdicts(tmp_path)
+    assert v["5.1"]["verdict"] == lc.GREEN and v["5.2"]["verdict"] == lc.RED
+    _write_drift(tmp_path, "ep_001", err=0.12, sigma=0.5)          # честная σ, но уплыл
+    assert _verdicts(tmp_path)["5.1"]["verdict"] == lc.RED

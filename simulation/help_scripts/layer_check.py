@@ -10,7 +10,8 @@
 считаются привычный порог (среднее ± 3 разброса зелёных прогонов) и тренд — это жёлтый:
 «в допуске, но не как обычно» или «ползёт».
 
-Слои: С0 истина Gazebo, С1 датчик в Gazebo, С2 транспорт, С3 автопилот, С4 узлы стенда.
+Слои: С0 истина Gazebo, С1 датчик в Gazebo, С2 транспорт, С3 автопилот, С4 узлы стенда, С5 расчёт увода
+(worm_env.drift, TASK-207: колонки drift_ep_NNN.csv пишет worm-env scripts/drift_on_records.py --write).
 Записи без колонок s1_*/s2_* (до 2026-12-29) дают по слоям С1, С2, С4 «нет данных». Код возврата: 0 — красных нет, 1 — есть красный, 2 — нет записей.
 """
 from __future__ import annotations
@@ -41,6 +42,7 @@ def load_episode(csv_path: Path) -> tuple[dict, dict]:
             for k in (rows[0] if rows else {})}
     meta_path = csv_path.with_suffix(".meta.json")
     meta = json.loads(meta_path.read_text()) if meta_path.is_file() else {}
+    meta["_csv"] = str(csv_path)
     return cols, meta
 
 
@@ -739,9 +741,48 @@ def t_4_5(c, meta, cfg, spec):
             "series": {"t": c["t"], "out": out.astype(float)}}
 
 
+def _drift(meta):
+    """Колонки расчёта увода эпизода (drift_ep_NNN.csv) — или None, если расчёт по записи не делали."""
+    c = Path(meta.get("_csv", ""))
+    p = c.with_name(f"drift_{c.stem}.csv")
+    if not p.is_file():
+        return None
+    d, _ = load_episode(p)
+    return d if len(d.get("t", [])) else None
+
+
+def t_5_1(c, meta, cfg, spec):
+    """Увод против истины: медиана ошибки положения (место → дрон, оси корпуса)."""
+    d = _drift(meta)
+    if d is None or len(d["t"]) < cfg["rest"]["min_rows"]:
+        return None
+    e = np.hypot(d["drift_dx"] - d["true_dx"], d["drift_dy"] - d["true_dy"])
+    ea = np.degrees(np.abs(wrap(d["drift_dpsi"] - d["true_dpsi"])))
+    v = float(np.median(e))
+    return {"value": v, "limit": spec["base"], "first_t": _first(d, e > spec["base"]),
+            "cond": f"строк {len(e)}; курс {np.median(ea):.2f}°, скорость "
+                    f"{np.median(np.hypot(d['drift_vx'] - d['true_vx'], d['drift_vy'] - d['true_vy'])) * 100:.1f} см/с (медианы)",
+            "series": {"t": d["t"], "err_pos": e, "err_yaw_deg": ea}}
+
+
+def t_5_2(c, meta, cfg, spec):
+    """Доверие честное: доля строк, где ошибка по оси больше k·σ этой оси (положение x, y и курс)."""
+    d = _drift(meta)
+    if d is None or len(d["t"]) < cfg["rest"]["min_rows"]:
+        return None
+    k = spec["k_sigma"]
+    z = np.c_[np.abs(d["drift_dx"] - d["true_dx"]) / d["drift_sigma_x"],
+              np.abs(d["drift_dy"] - d["true_dy"]) / d["drift_sigma_y"],
+              np.abs(wrap(d["drift_dpsi"] - d["true_dpsi"])) / d["drift_sigma_psi"]]
+    out = (z > k).any(1)
+    return {"value": float(out.mean()), "limit": spec["base"], "first_t": _first(d, out),
+            "cond": f"строк {len(out)}; |e|/σ медиана {np.median(z):.2f}",
+            "series": {"t": d["t"], "z_max": z.max(1)}}
+
+
 TESTS = {"1.1": t_1_1, "1.2": t_1_2, "1.3": t_1_3, "1.5": t_1_5, "2.1": t_2_1, "2.1i": t_2_1i,
          "2.1r": t_2_1r, "2.2": t_2_2, "2.3": t_2_3, "2.6": t_2_6, "2.4": t_2_4, "2.5": t_2_5, "4.1": t_4_1, "4.3": t_4_3,
-         "4.4": t_4_4, "1.4": t_1_4, "1.6": t_1_6, "4.2": t_4_2, "4.5": t_4_5, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
+         "4.4": t_4_4, "1.4": t_1_4, "1.6": t_1_6, "4.2": t_4_2, "4.5": t_4_5, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4, "5.1": t_5_1, "5.2": t_5_2}
 
 
 def read_history(path: Path) -> list[dict]:
@@ -775,7 +816,7 @@ def check_record(rec_dir: Path, cfg: dict, history: list[dict],
     """→ строки результата (тест × эпизод) и ряды для сохранения. files — только эти эпизоды
     (отчёт серии берёт свои), по умолчанию все ep_*.csv каталога."""
     rows, series = [], {}
-    for f in (sorted(files) if files is not None else sorted(rec_dir.glob("ep_*.csv"))):
+    for f in (sorted(files) if files is not None else sorted(p for p in rec_dir.glob("ep_*.csv") if "." not in p.stem)):  # без ep_NNN.drift.csv
         cols, meta = load_episode(f)
         if not cols or not len(cols.get("t", [])):
             continue
