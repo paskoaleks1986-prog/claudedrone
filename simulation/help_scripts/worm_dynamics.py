@@ -218,7 +218,7 @@ def main(argv: list[str]) -> int:
     report = yaml.safe_load(Path(a.report).read_text())
     ready = [e["ready"] for e in report["episodes"]]
     items = [it for it, ok in zip(plan, ready) if ok]
-    files = sorted(Path(a.records).glob("ep_*.csv"))
+    files = sorted(p for p in Path(a.records).glob("ep_*.csv") if "." not in p.stem)
     if a.upto:
         files = [f for f in files if int(f.stem.split("_")[1]) <= a.upto]
     files = files[-len(items):]

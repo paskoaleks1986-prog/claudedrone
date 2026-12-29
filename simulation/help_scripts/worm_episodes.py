@@ -542,7 +542,7 @@ def main(argv: list[str]) -> int:
     signs, drift, rows, quality = [], [], [], []
     if rec_dir:
         ready_spawns = [sp for sp, e in zip(spawns, episodes) if e["ready"]]
-        files = sorted(rec_dir.glob("ep_*.csv"))[-len(ready_spawns):] if ready_spawns else []
+        files = sorted(p for p in rec_dir.glob("ep_*.csv") if "." not in p.stem)[-len(ready_spawns):] if ready_spawns else []
         for f, (x, y, yaw) in zip(files, ready_spawns):
             rec = load_csv(f)
             if not rec:
