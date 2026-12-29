@@ -406,7 +406,7 @@ def _box_from_face(a, b, outward, ext_a: float = WALL_HALF,
     return mx, my, L + ext_a + ext_b, math.atan2(ty, tx)
 
 
-def _chain_boxes(faces) -> list:
+def _room_boxes(faces) -> list:
     """Коробки замкнутой цепочки граней. У вогнутого угла (вершина смотрит внутрь комнаты)
     коробку за вершину НЕ продлеваем: продление торчало бы в комнату на полутолщину стены, и
     дальномер видел бы стену ближе, чем она в геометрии. Щели там нет — коробки соседних стен
@@ -552,7 +552,7 @@ def _assemble(spec: dict, *, stage: str, faces, partitions=(), columns=(), bound
     rf, relief = _relief_faces(base_faces, spec)
     faces = rf + (list(faces[poly_n:]) if poly_n else [])
     n_chain = len(rf)                                            # столько первых поверхностей — контур
-    boxes = (_chain_boxes(faces) if trim_reentrant and not relief
+    boxes = (_room_boxes(faces) if trim_reentrant and not relief
              else [_box_from_face(a, b, n) for a, b, n in faces])
     surfaces = [_seg(a, b) for a, b, _ in faces]
     for a, b in partitions:

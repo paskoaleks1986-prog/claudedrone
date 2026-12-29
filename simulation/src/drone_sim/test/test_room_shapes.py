@@ -184,7 +184,7 @@ def test_wall_boxes_show_the_same_walls_as_geometry(family: str) -> None:
     for seed in (9001, 1000, 1001, 3):
         room = rs.shape_room(family, seed)
         segs = rs._segments(room["poly"])
-        edges = _box_edges(worldgen._chain_boxes(worldgen._polygon_faces(room["poly"])))
+        edges = _box_edges(worldgen._room_boxes(worldgen._polygon_faces(room["poly"])))
         for s in room["starts"]:
             o = np.repeat([[s["x"], s["y"]]], len(th), axis=0)
             geo, box = rs.ray_dist(o, d, segs, none), rs.ray_dist(o, d, edges, none)
