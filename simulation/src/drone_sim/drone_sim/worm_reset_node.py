@@ -137,6 +137,14 @@ class PlaceHold:
         return self.dist <= tol and self.speed <= speed and self.yaw_err <= yaw_tol
 
 
+SET_POSE_TRIES = 3        # попыток переноса дрона в Gazebo на один сброс
+
+
+def set_pose_ok(out: str) -> bool:
+    """Ответ `gz service … set_pose`: успех — только «data: true»."""
+    return "true" in (out or "")
+
+
 def clock_jump(prev: float | None, now: float, step_max: float = 1.0) -> float:
     """Скачок часов между двумя шагами автомата (шаг 0.1 с): 0, если время шло обычно, иначе
     величина скачка, с. Сразу после старта узла время симуляции приходит не сразу: часы стоят
@@ -470,14 +478,22 @@ class WormResetNode(Node):
             return False
         req = (f'name: "{self.model}" position {{ x: {x} y: {y} z: {self.z_ground} }} '
                f'orientation {{ z: {math.sin(yaw / 2)} w: {math.cos(yaw / 2)} }}')
-        try:
-            out = self._gz_cli(["gz", "service", "-s", f"/world/{w}/set_pose",
-                                "--reqtype", "gz.msgs.Pose", "--reptype", "gz.msgs.Boolean",
-                                "--timeout", "3000", "--req", req], 10.0)
-            return "true" in out
-        except Exception as e:  # noqa: BLE001
-            self.get_logger().error(f"gz set_pose: {e}")
-            return False
+        # Вызов изредка не отвечает за 3 с (замер 2026-12-28: 4 из 200), следующий проходит —
+        # поэтому до SET_POSE_TRIES попыток, прежде чем объявить сброс неудавшимся.
+        for attempt in range(1, SET_POSE_TRIES + 1):
+            try:
+                out = self._gz_cli(["gz", "service", "-s", f"/world/{w}/set_pose",
+                                    "--reqtype", "gz.msgs.Pose", "--reptype", "gz.msgs.Boolean",
+                                    "--timeout", "3000", "--req", req], 10.0)
+            except Exception as e:  # noqa: BLE001
+                out = f"ошибка вызова: {e}"
+            if set_pose_ok(out):
+                if attempt > 1:
+                    self.get_logger().warning(f"gz set_pose прошёл с попытки {attempt}")
+                return True
+            self.get_logger().warning(f"gz set_pose, попытка {attempt} из {SET_POSE_TRIES}: "
+                                      f"ответ {out.strip()[:120]!r}")
+        return False
 
     # ── автомат (10 Гц sim) ──
     def _after_estimate(self) -> None:

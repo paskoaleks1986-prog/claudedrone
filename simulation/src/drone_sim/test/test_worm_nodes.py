@@ -579,3 +579,18 @@ def test_loop_script_restarts_stand_and_resumes_same_episode():
     assert "used >= RESTARTS" in text                       # предел перезапусков
     import subprocess
     assert subprocess.run(["bash", "-n", str(SIM / "help_scripts" / "worm_loop.sh")]).returncode == 0
+
+
+def test_set_pose_is_retried_before_reset_fails() -> None:
+    """Перенос дрона в Gazebo: пустой ответ (вызов не ответил за 3 с) — повтор, а не отказ сброса."""
+    import types
+    from drone_sim import worm_reset_node as wr
+    assert wr.set_pose_ok("data: true\n") and not wr.set_pose_ok("") and not wr.set_pose_ok("Service call timed out")
+    answers = iter(["", "Service call timed out", "data: true"])
+    log = types.SimpleNamespace(warning=lambda *_a: None, error=lambda *_a: None)
+    fake = types.SimpleNamespace(model="m", z_ground=0.2, _gz_world=lambda: "w",
+                                 _gz_cli=lambda *_a: next(answers), get_logger=lambda: log)
+    assert wr.WormResetNode._gz_set_pose(fake, 1.0, 2.0, 0.3) is True
+    never = types.SimpleNamespace(model="m", z_ground=0.2, _gz_world=lambda: "w",
+                                  _gz_cli=lambda *_a: "", get_logger=lambda: log)
+    assert wr.WormResetNode._gz_set_pose(never, 1.0, 2.0, 0.3) is False
