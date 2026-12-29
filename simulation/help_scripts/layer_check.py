@@ -10,8 +10,8 @@
 считаются привычный порог (среднее ± 3 разброса зелёных прогонов) и тренд — это жёлтый:
 «в допуске, но не как обычно» или «ползёт».
 
-Слои: С0 истина Gazebo, С3 автопилот. Остальные слои добавляются по мере появления колонок
-в записи (TASK-182). Код возврата: 0 — красных нет, 1 — есть красный, 2 — нет записей.
+Слои: С0 истина Gazebo, С1 датчик в Gazebo, С2 транспорт, С3 автопилот, С4 узлы стенда.
+Записи без колонок s1_*/s2_* (до 2026-12-29) дают по слоям С1, С2, С4 «нет данных». Код возврата: 0 — красных нет, 1 — есть красный, 2 — нет записей.
 """
 from __future__ import annotations
 
@@ -146,7 +146,153 @@ def t_3_4(c, meta, cfg, spec):
             "series": {"t": t, "yaw_ap_minus_truth_deg": drift, "limit_deg": lim}}
 
 
-TESTS = {"0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
+def _first(c, mask) -> float | None:
+    i = np.flatnonzero(mask)
+    return float(c["t"][i[0]]) if len(i) else None
+
+
+def _n_tof(c) -> int:
+    n = 0
+    while f"tof{n}" in c:
+        n += 1
+    return n
+
+
+def t_1_1(c, meta, cfg, spec):
+    m = rest_mask(c, cfg)
+    if m.sum() < cfg["rest"]["min_rows"]:
+        return None
+    g = np.maximum.reduce([np.abs(c["s1_gyro_x"]), np.abs(c["s1_gyro_y"]), np.abs(c["s1_gyro_z"])])
+    v = float(np.nanmedian(g[m]))
+    return {"value": v, "limit": spec["base"], "first_t": _first(c, m & (g > spec["base"])) if v > spec["base"] else None,
+            "cond": f"строк покоя {int(m.sum())}", "series": {"t": c["t"][m], "s1_gyro_abs_max": g[m]}}
+
+
+def t_1_3(c, meta, cfg, spec):
+    m = rest_mask(c, cfg)
+    if m.sum() < cfg["rest"]["min_rows"]:
+        return None
+    norm = np.sqrt(c["s1_acc_x"] ** 2 + c["s1_acc_y"] ** 2 + c["s1_acc_z"] ** 2)
+    err = np.maximum.reduce([np.abs(norm - 9.80665), np.abs(c["s1_acc_x"]), np.abs(c["s1_acc_y"])])
+    v = float(np.nanmedian(err[m]))
+    return {"value": v, "limit": spec["base"], "first_t": _first(c, m & (err > spec["base"])) if v > spec["base"] else None,
+            "cond": f"|a| в покое {float(np.nanmedian(norm[m])):.3f}", "series": {"t": c["t"][m], "acc_err": err[m]}}
+
+
+def t_1_5(c, meta, cfg, spec):
+    tilt = np.degrees(np.maximum(np.abs(c["roll_gt"]), np.abs(c["pitch_gt"])))
+    m = (c["z"] > cfg["z_rest_m"] + 0.25) & (tilt < 2.0) & np.isfinite(c["s1_down"])
+    if m.sum() < cfg["rest"]["min_rows"]:
+        return None
+    d = c["s1_down"] - c["z"]                              # постоянная: высота установки датчика
+    off = float(np.median(d[m]))
+    err = np.abs(d - off)
+    lim = spec["base"] + np.abs(c["vz_gt"]) * (np.nan_to_num(c["s1_down_age"]) + spec.get("rate", 0.0))
+    i = int(np.argmax(np.where(m, err - lim, -np.inf)))
+    return {"value": float(err[i]), "limit": float(lim[i]), "first_t": _first(c, m & (err > lim)),
+            "cond": f"дальность − z = {off:+.3f} м; худший момент при vz {c['vz_gt'][i]:+.2f} м/с",
+            "series": {"t": c["t"][m], "down_minus_z": d[m], "limit": lim[m]}}
+
+
+def t_2_1(c, meta, cfg, spec):
+    n = _n_tof(c)
+    if n == 0 or "s1_tof0" not in c:
+        return None
+    worst, wi, first, ser = 0.0, 0, None, {"t": c["t"]}
+    for i in range(n):
+        a, b = c[f"s1_tof{i}"], c[f"s2_tof{i}"]
+        both = np.isfinite(a) & np.isfinite(b)
+        # один слой видит стену у самого предела дальности, другой уже «нет отражения» — не ошибка
+        edge = (np.isinf(a) ^ np.isinf(b)) & (np.where(np.isfinite(a), a, b) < 1.9)
+        with np.errstate(invalid="ignore"):
+            d = np.where(both, np.abs(a - b), np.where(edge, np.inf, 0.0))
+        d[np.isnan(a) | np.isnan(b)] = np.nan
+        ser[f"d{i}"] = d
+        if np.all(np.isnan(d)):
+            return None
+        m = float(np.nanmax(d))
+        if m > worst:
+            worst, wi = m, i
+        f = _first(c, np.nan_to_num(d, nan=0.0) > spec["base"])
+        first = f if first is None or (f is not None and f < first) else first
+    return {"value": worst, "limit": spec["base"], "first_t": first, "cond": f"худший канал {wi} из {n}", "series": ser}
+
+
+def t_2_1i(c, meta, cfg, spec):
+    m = rest_mask(c, cfg)
+    if m.sum() < cfg["rest"]["min_rows"]:
+        return None
+    # оси: s1 — вперёд/вправо/вниз, s2 — вперёд/влево/вверх
+    d = np.maximum.reduce([np.abs(c["s2_gyro_x"] - c["s1_gyro_x"]), np.abs(c["s2_gyro_y"] + c["s1_gyro_y"]),
+                           np.abs(c["s2_gyro_z"] + c["s1_gyro_z"])])
+    v = float(np.nanmedian(d[m]))
+    return {"value": v, "limit": spec["base"], "first_t": _first(c, m & (d > spec["base"])) if v > spec["base"] else None,
+            "cond": f"строк покоя {int(m.sum())}", "series": {"t": c["t"][m], "gyro_diff": d[m]}}
+
+
+def t_2_3(c, meta, cfg, spec):
+    ages = {"s1_tof_age": spec["base"], "s2_tof_age": spec["base"], "tof_age": spec["base"],
+            "s1_imu_age": spec["imu_base"]}
+    worst, name, first, ser = -1.0, "", None, {"t": c["t"]}
+    for k, lim in ages.items():
+        a = c[k]
+        if np.all(np.isnan(a)):
+            return None
+        ser[k] = a
+        q = float(np.nanpercentile(a, 95)) / lim               # в долях своего допуска
+        if q > worst:
+            worst, name = q, k
+        f = _first(c, np.nan_to_num(a) > lim) if q > 1.0 else None
+        first = f if first is None or (f is not None and f < first) else first
+    return {"value": worst * spec["base"], "limit": spec["base"], "first_t": first,
+            "cond": f"95-й процентиль, худший поток {name} ({worst:.0%} своего допуска)", "series": ser}
+
+
+def _tof_noise() -> dict:
+    return yaml.safe_load((SIM / "config" / "tof_model.yaml").read_text())["tof"]
+
+
+def t_4_1(c, meta, cfg, spec):
+    tof = _tof_noise()
+    nz, rmax, n = tof["noise"], float(tof["range_max_m"]), _n_tof(c)
+    worst, wi, first, drops, total, ser = -np.inf, 0, None, 0, 0, {"t": c["t"]}
+    for i in range(n):
+        raw, ring = c[f"s2_tof{i}"], c[f"tof{i}"]
+        ok = np.isfinite(raw) & (raw < rmax - 0.15) & np.isfinite(ring)     # у предела дальности не сверяем
+        if not ok.any():
+            continue
+        drop = ok & (ring >= rmax - 1e-6)                                    # пропуск замера по модели
+        drops, total = drops + int(drop.sum()), total + int(ok.sum())
+        lim = spec["base"] + spec["rate"] * np.maximum(nz["sigma_floor_m"], nz["sigma_frac"] * raw)
+        over = np.where(ok & ~drop, np.abs(ring - raw) - lim, -np.inf)
+        ser[f"d{i}"] = np.where(ok & ~drop, ring - raw, np.nan)
+        j = int(np.argmax(over))
+        if over[j] > worst:
+            worst, wi, val, lm = over[j], i, float(abs(ring[j] - raw[j])), float(lim[j])
+        f = _first(c, over > 0)
+        first = f if first is None or (f is not None and f < first) else first
+    if total == 0:
+        return None
+    share = drops / total
+    if share > spec["dropout_share_max"]:
+        return {"value": share, "limit": spec["dropout_share_max"], "first_t": float(c["t"][0]),
+                "cond": f"доля пропусков замера в кольце {share:.1%}", "series": ser}
+    return {"value": val, "limit": lm, "first_t": first,
+            "cond": f"худший луч {wi}; пропусков замера {share:.1%}", "series": ser}
+
+
+def t_4_3(c, meta, cfg, spec):
+    ok = np.isfinite(c["s2_down"]) & np.isfinite(c["height"]) & (c["z"] > cfg["z_rest_m"] + 0.25)
+    if ok.sum() < cfg["rest"]["min_rows"]:
+        return None
+    d = np.abs(c["height"] - c["s2_down"])
+    v = float(np.nanpercentile(d[ok], 95))
+    return {"value": v, "limit": spec["base"], "first_t": _first(c, ok & (d > spec["base"])) if v > spec["base"] else None,
+            "cond": "95-й процентиль в полёте", "series": {"t": c["t"][ok], "height_minus_down": (c["height"] - c["s2_down"])[ok]}}
+
+
+TESTS = {"1.1": t_1_1, "1.3": t_1_3, "1.5": t_1_5, "2.1": t_2_1, "2.1i": t_2_1i, "2.3": t_2_3,
+         "4.1": t_4_1, "4.3": t_4_3, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4}
 
 
 def read_history(path: Path) -> list[dict]:
@@ -160,11 +306,12 @@ def soft_verdict(test: str, value: float, history: list[dict], cfg: dict) -> str
     """Жёлтый по истории: вне привычного (среднее ± k·σ зелёных) или растёт trend_runs подряд."""
     runs: dict[str, float] = {}
     for h in history:                                   # худшее значение теста на прогон
-        if h["test"] == test and h["verdict"] in (GREEN, YELLOW):
+        if h["test"] == test and h["verdict"] == GREEN:
             runs[h["run"]] = max(runs.get(h["run"], -math.inf), float(h["value"]))
     vals = list(runs.values())
     if len(vals) >= cfg["habit"]["min_runs"]:
-        mu, sd = float(np.mean(vals)), float(np.std(vals))
+        mu = float(np.mean(vals))
+        sd = max(float(np.std(vals)), cfg["habit"].get("sigma_floor_share", 0.0) * abs(mu))
         if value > mu + cfg["habit"]["k_sigma"] * sd + 1e-12:
             return f"вне привычного: обычно {mu:.4g} ± {sd:.2g}"
     n = int(cfg["trend_runs"])
@@ -286,11 +433,14 @@ def save_run(root: Path, rec_dir: Path, cfg_path: Path, rows, series, summ, cond
     with hist.open("a", newline="") as f:
         w = csv.writer(f)
         if new:
-            w.writerow(["run", "record", "world", "episode", "test", "layer", "value", "limit", "verdict"])
+            w.writerow(["run", "record", "world", "episode", "test", "layer", "value", "limit", "verdict",
+                        "stand_sha", "tempo", "start", "spawn_yaw"])
         for r in rows:
             if r["verdict"] != NODATA:
                 w.writerow([run, rec_dir.name, cond.get("world"), r["episode"], r["test"], r["layer"],
-                            r["value"], r["limit"], r["verdict"]])
+                            r["value"], r["limit"], r["verdict"], cond.get("stand_sha"),
+                            cond.get("tempo_sim_per_wall"), cond.get("start"),
+                            (cond.get("spawn") or {}).get("yaw")])
     return out
 
 

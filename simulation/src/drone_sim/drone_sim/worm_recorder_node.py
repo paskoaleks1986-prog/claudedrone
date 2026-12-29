@@ -64,6 +64,61 @@ def fields(n_tof: int) -> list[str]:
     return HEAD_FIELDS + [f"tof{i}" for i in range(n_tof)] + EXTRA_FIELDS
 
 
+def layer_fields(n_tof: int) -> list[str]:
+    """Колонки слоёв сигнала для «светофора» (layer_check.py), приставка — слой:
+    s1 — датчик в Gazebo до мостов (темы gz), s2 — то же после транспорта (мост в ROS; для IMU —
+    /mavros/imu/data_raw, то есть после автопилота без поправки фильтра). Дальность — ближайшее
+    в конусе; «нет отражения» — inf; отсчёта ещё не было — nan. *_age — возраст отсчёта, с."""
+    out = []
+    for s in ("s1", "s2"):
+        out += [f"{s}_gyro_x", f"{s}_gyro_y", f"{s}_gyro_z", f"{s}_acc_x", f"{s}_acc_y", f"{s}_acc_z",
+                f"{s}_imu_age"]
+        out += [f"{s}_tof{i}" for i in range(n_tof)] + [f"{s}_tof_age", f"{s}_down", f"{s}_down_age"]
+    return out
+
+
+def scan_min(ranges) -> float:
+    """Показание датчика из лучей конуса: ближайшее конечное; ни одного — inf («нет отражения»)."""
+    vals = [float(r) for r in ranges if math.isfinite(r)]
+    return min(vals) if vals else float("inf")
+
+
+class LayerTap:
+    """Последние отсчёты одного слоя (s1 или s2): IMU, боковые каналы, нижний дальномер.
+    Пишется из колбэков (в т.ч. из потока gz.transport) — под замком."""
+
+    def __init__(self, n_tof: int) -> None:
+        self.n = n_tof
+        self._lock = threading.Lock()
+        self.imu: tuple | None = None            # (gx, gy, gz, ax, ay, az), время отсчёта
+        self.imu_t: float | None = None
+        self.tof = [float("nan")] * n_tof
+        self.tof_t: list[float | None] = [None] * n_tof
+        self.down, self.down_t = float("nan"), None
+
+    def set_imu(self, t: float, g, a) -> None:
+        with self._lock:
+            self.imu, self.imu_t = (g.x, g.y, g.z, a.x, a.y, a.z), t
+
+    def set_tof(self, ch: int, t: float, ranges) -> None:
+        with self._lock:
+            self.tof[ch], self.tof_t[ch] = scan_min(ranges), t
+
+    def set_down(self, t: float, ranges) -> None:
+        with self._lock:
+            self.down, self.down_t = scan_min(ranges), t
+
+    def row(self, now: float) -> list[float]:
+        nan = float("nan")
+        with self._lock:
+            imu = list(self.imu) if self.imu else [nan] * 6
+            imu_age = nan if self.imu_t is None else now - self.imu_t
+            ages = [now - t for t in self.tof_t if t is not None]
+            tof_age = max(ages) if len(ages) == self.n else nan     # самый старый канал
+            down_age = nan if self.down_t is None else now - self.down_t
+            return [*imu, imu_age, *self.tof, tof_age, self.down, down_age]
+
+
 BASE_FIELDS = HEAD_FIELDS + [f"tof{i}" for i in range(6)]      # шесть лучей — записи v0
 FIELDS = fields(6)
 
@@ -145,7 +200,9 @@ class WormRecorder(Node):
         ring = TofModel.load().angles_deg or tuple(DroneGeometry.load().sensor_angles_deg)
         self.tof_angles = [float(a) for a in ring]
         self.n_tof = len(self.tof_angles)
-        self.fields = fields(self.n_tof)
+        self.record_layers = bool(p("record_layers", True).value)
+        self.fields = fields(self.n_tof) + (layer_fields(self.n_tof) if self.record_layers else [])
+        self.s1, self.s2 = LayerTap(self.n_tof), LayerTap(self.n_tof)
         self._tof_t: float | None = None
         self._height = float("nan")
         self._imu: tuple | None = None
@@ -163,6 +220,8 @@ class WormRecorder(Node):
         if not self._gz.subscribe(Pose_V, gz_topic, self._gz_cb):
             raise SystemExit(f"worm_recorder_node: gz subscribe {gz_topic} не удался")
 
+        if self.record_layers:
+            self._tap_layers()
         self.create_subscription(Float32MultiArray, "/worm/cmd_applied", self._cmd_cb, 10)
         self.create_subscription(LaserScan, "/worm/tof", self._tof_cb, 10)
         self.create_subscription(Range, "/worm/height", self._height_cb, 10)
@@ -191,6 +250,52 @@ class WormRecorder(Node):
 
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
+
+    def _tap_layers(self) -> None:
+        """Подписки слоёв s1 (темы Gazebo до мостов) и s2 (после моста в ROS, сырой IMU автопилота)."""
+        from gz.msgs10.imu_pb2 import IMU as GzImu
+        from gz.msgs10.laserscan_pb2 import LaserScan as GzScan
+        from gz.transport13 import SubscribeOptions
+
+        def stamp(h) -> float:
+            return h.stamp.sec + h.stamp.nsec * 1e-9
+
+        slow = SubscribeOptions()
+        slow.msgs_per_sec = 100                     # IMU в Gazebo 1000 Гц — записи хватит 100
+        imu_topic = next((t for t in self._gz.topic_list()
+                          if t.startswith(f"/world/{self.world}/") and t.endswith("/imu_sensor/imu")), "")
+        got = []
+        if imu_topic and self._gz.subscribe(GzImu, imu_topic, lambda m: self.s1.set_imu(
+                stamp(m.header), m.angular_velocity, m.linear_acceleration), slow):
+            got.append(imu_topic)
+        for ch in range(self.n_tof):
+            if self._gz.subscribe(GzScan, f"/drone/vl53l0x/ch{ch}",
+                                  lambda m, ch=ch: self.s1.set_tof(ch, stamp(m.header), m.ranges)):
+                got.append(f"ch{ch}")
+        if self._gz.subscribe(GzScan, "/drone/tf_luna_down",
+                              lambda m: self.s1.set_down(stamp(m.header), m.ranges)):
+            got.append("down")
+        self.layer_sources = {
+            "s1": got, "s2": ["/mavros/imu/data_raw", "/drone/vl53l0x/ch* (ROS)", "/drone/tf_luna_down (ROS)"],
+            "frames": "s1 IMU — оси датчика модели (вперёд, вправо, вниз); s2 IMU — оси ROS (вперёд, "
+                      "влево, вверх): y и z противоположны по знаку",
+            "s2_imu_age": "от момента прихода в узел: метка MAVROS не во времени симуляции"}
+
+        def rstamp(h) -> float:
+            return h.stamp.sec + h.stamp.nanosec * 1e-9
+
+        # метка времени у MAVROS — НЕ время симуляции (часы автопилота, приведённые к настенным),
+        # поэтому возраст сырого IMU считаем от момента прихода в узел (замер 2026-12-29)
+        self.create_subscription(Imu, "/mavros/imu/data_raw", lambda m: self.s2.set_imu(
+            self._now(), m.angular_velocity, m.linear_acceleration), qos_profile_sensor_data)
+        for ch in range(self.n_tof):
+            self.create_subscription(LaserScan, f"/drone/vl53l0x/ch{ch}",
+                                     lambda m, ch=ch: self.s2.set_tof(ch, rstamp(m.header), m.ranges),
+                                     qos_profile_sensor_data)
+        self.create_subscription(LaserScan, "/drone/tf_luna_down",
+                                 lambda m: self.s2.set_down(rstamp(m.header), m.ranges),
+                                 qos_profile_sensor_data)
+        self.get_logger().info(f"слои сигнала в записи: s1 (Gazebo) {got}; s2 (ROS и сырой IMU автопилота)")
 
     # ── входы ──
     def _gz_cb(self, msg) -> None:
@@ -255,6 +360,7 @@ class WormRecorder(Node):
             "format": FORMAT, "fields": self.fields, "control_dt": self.dt, "world": self.world,
             # оси боковых дальномеров в системе дрона (+ против часовой), порядок tof0…tofN-1
             "tof_angles_deg": self.tof_angles,
+            "layers": getattr(self, "layer_sources", None),      # откуда взяты колонки s1_*, s2_*
             "episode": self._ep, "sim_t0": self._t0, "wall_start": time.strftime("%F %T"),
             # yaw — курс, с которым дрон реально поставлен (перенос курс не меняет, TASK-173);
             # yaw_requested — что просили в сбросе
@@ -298,9 +404,11 @@ class WormRecorder(Node):
         with self._lock:
             truth, vel = self._truth, self._vel
         age = float("nan") if self._tof_t is None else now - self._tof_t
-        self._w.writerow(make_row(now - self._t0, self._cmd, truth, vel, self._tof, age,
-                                  self._height, self._imu,
-                                  n_tof=self.n_tof, yaw_ap=self._yaw_ap))
+        row = make_row(now - self._t0, self._cmd, truth, vel, self._tof, age,
+                       self._height, self._imu, n_tof=self.n_tof, yaw_ap=self._yaw_ap)
+        if self.record_layers:
+            row += [f"{v:.6f}" for v in self.s1.row(now) + self.s2.row(now)]
+        self._w.writerow(row)
         self._n += 1
         if self._cmd is not None and len(self._cmd) > 5 and self._cmd[5] > 0.5:
             self._guard_rows += 1

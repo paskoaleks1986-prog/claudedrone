@@ -50,6 +50,7 @@ est_retries раз; число повторов и причина идут в /w
 from __future__ import annotations
 
 import math
+from pathlib import Path
 import os
 import signal
 import subprocess
@@ -160,6 +161,46 @@ def yaw_rate_text(first: tuple[float, float], last: tuple[float, float]) -> str:
     return f"{d / dt:+.3f} рад/с"
 
 
+LAYERS_YAML = Path(__file__).resolve().parents[3] / "config" / "layers.yaml"
+
+
+def yaw_drift_limit(path: Path | None = None) -> tuple[float, float]:
+    """Допуск ухода курса автопилота в покое: (основание, град; рост, град/с) — тест 3.4 в
+    config/layers.yaml. ОДНО число на проверку «готов» и на «светофор» (layer_check.py)."""
+    import yaml
+    t = yaml.safe_load((path or LAYERS_YAML).read_text())["tests"]["3.4"]
+    return float(t["base"]), float(t.get("rate", 0.0))
+
+
+class YawDriftCheck:
+    """Уходит ли курс автопилота относительно истины Gazebo у стоящего дрона (находка 2026-12-29:
+    гироскоп под порогом, а курс уходил ~1° за секунду — проверка «готов» это пропускала).
+    Отсчёты — разность «курс автопилота − истинный курс»; за окно window_s она не должна
+    измениться больше, чем на base + rate × окно (градусы). Чистая логика, без ROS."""
+
+    def __init__(self, *, base_deg: float, rate_deg_s: float, window_s: float = 2.0,
+                 min_samples: int = 20) -> None:
+        self.base, self.rate = base_deg, rate_deg_s
+        self.window_s, self.min_samples = window_s, min_samples
+        self._rows: list[tuple[float, float]] = []
+
+    def add(self, t: float, yaw_ap: float, yaw_truth: float) -> None:
+        if self._rows and t < self._rows[-1][0]:
+            self._rows.clear()
+        self._rows.append((t, yaw_ap - yaw_truth))
+        while self._rows and t - self._rows[0][0] > self.window_s:
+            self._rows.pop(0)
+
+    def verdict(self) -> tuple[bool | None, str]:
+        r = self._rows
+        if len(r) < self.min_samples or r[-1][0] - r[0][0] < 0.9 * self.window_s:
+            return None, "нет отсчётов курса за окно"
+        span = r[-1][0] - r[0][0]
+        d = math.degrees((r[-1][1] - r[0][1] + math.pi) % (2.0 * math.pi) - math.pi)
+        lim = self.base + self.rate * span
+        return abs(d) <= lim, f"уход курса автопилота от истины {d:+.2f}° за {span:.1f} с (допуск {lim:.2f}°)"
+
+
 SET_POSE_TRIES = 3        # попыток переноса дрона в Gazebo на один сброс
 
 
@@ -252,7 +293,8 @@ class WormResetNode(Node):
         self.ground_settle = float(p("ground_settle_s", 5.0).value)
         # перенос с поворотом ломает оценку курса автопилота (см. teleport_yaw) — выключен
         self.yaw_teleport = bool(p("yaw_teleport", False).value)
-        self.yaw_keep_tol = math.radians(float(p("yaw_keep_tol_deg", 5.0).value))
+        # 0 до замера (ревью 29.12): безопасная величина разворота переносом не измерена
+        self.yaw_keep_tol = math.radians(float(p("yaw_keep_tol_deg", 0.0).value))
         self._yaw_note = ""
         self.arm_timeout = float(p("arm_timeout_s", 150.0).value)
         self.climb_timeout = float(p("climb_timeout_s", 30.0).value)
@@ -265,6 +307,11 @@ class WormResetNode(Node):
         self.est_retries = int(p("est_retries", 3).value)
         self.est = EstimateCheck(gyro_max=self.est_gyro, tilt_max=self.est_tilt,
                                  window_s=self.est_window)
+        # уход курса автопилота от истины — то же число, что у теста 3.4 «светофора»
+        self.est_yaw_on = bool(p("est_yaw_check", True).value)
+        self._yaw_lim = yaw_drift_limit()
+        self.yaw_check = YawDriftCheck(base_deg=self._yaw_lim[0], rate_deg_s=self._yaw_lim[1],
+                                       window_s=self.est_window)
         self.retries = 0
         self._est_text = ""
         self.place_hold = bool(p("place_hold", True).value)
@@ -404,6 +451,8 @@ class WormResetNode(Node):
         if not self._est_ap_yaw:
             self._est_ap_yaw = [(yaw, self._now())]
         self._est_ap_yaw[1:] = [(yaw, self._now())]
+        if self._truth is not None:
+            self.yaw_check.add(self._now(), yaw, self._truth[2])
 
     def _yaw_drift_text(self) -> str:
         """Скорость ухода курса за проверку: по истине Gazebo и по автопилоту, рад/с."""
@@ -629,6 +678,8 @@ class WormResetNode(Node):
                 # для разбора отказа: что за время проверки было с курсом по истине Gazebo и
                 # по автопилоту (вращается сам дрон или уходит оценка) — TASK-173
                 self._gz_start()                          # истина нужна и при сбросе на пол
+                self.yaw_check = YawDriftCheck(base_deg=self._yaw_lim[0], rate_deg_s=self._yaw_lim[1],
+                                               window_s=float(g("est_window_s").value))
                 self._est_yaw0 = None                     # первый отсчёт истины возьмём в фазе
                 self._est_ap_yaw = []
                 self._to("estimate", "моторы включены, дрон на полу: жду сошедшуюся оценку автопилота")
@@ -645,6 +696,10 @@ class WormResetNode(Node):
             if self._est_yaw0 is None and self._truth is not None:
                 self._est_yaw0 = (self._truth[2], self._now())
             ok, text = self.est.verdict()
+            if ok and self.est_yaw_on:
+                yok, ytext = self.yaw_check.verdict()
+                text = f"{text}; {ytext}"
+                ok = bool(yok)                            # окно курса не набрано или уход — не готов
             if ok:
                 self._est_text = text
                 self._info()        # рекордеру — ДО «готов»: по «готов» он пишет meta.json

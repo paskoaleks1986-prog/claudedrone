@@ -89,3 +89,60 @@ def test_every_run_is_saved_even_green(tmp_path: Path) -> None:
     hist = lc.read_history(tmp_path / "dbg" / "history.csv")
     assert {h["test"] for h in hist} >= {"0.1", "3.1", "3.3", "3.4"} and all(h["verdict"] == lc.GREEN for h in hist)
     assert np.isfinite(float(hist[0]["value"]))
+
+
+LAYER_FIELDS = FIELDS + ["height", "tof_age"] + [f"tof{i}" for i in range(8)] + [
+    f"{s}_{k}" for s in ("s1", "s2") for k in
+    ["gyro_x", "gyro_y", "gyro_z", "acc_x", "acc_y", "acc_z", "imu_age", *[f"tof{i}" for i in range(8)],
+     "tof_age", "down", "down_age"]]
+
+
+def _write_layers(d: Path, *, shift: int = 0, s1_gyro_z: float = 0.0, n: int = 100) -> None:
+    """Эпизод со всеми слоями: стоит, датчики согласованы. shift — кольцо сдвинуто на столько лучей."""
+    walls = [0.5, 0.7, 0.9, 1.1, 1.3, 1.5, 0.6, 0.8]
+    with (d / "ep_001.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(LAYER_FIELDS)
+        for i in range(n):
+            base = [0.05 * (i + 1), 0.0, 1.0, 2.0, 0.22, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3]
+            ring = [walls[(k + shift) % 8] for k in range(8)]
+            s1 = [0.0, 0.0, s1_gyro_z, 0.0, 0.0, -9.8, 0.004, *walls, 0.02, 0.2, 0.02]
+            s2 = [0.0, 0.0, -s1_gyro_z, 0.0, 0.0, 9.8, 0.004, *walls, 0.02, 0.2, 0.02]
+            w.writerow(base + [0.2, 0.05] + ring + s1 + s2)
+    (d / "ep_001.meta.json").write_text(json.dumps(
+        {"world": "w", "code_sha": "abc1234", "control_dt": 0.05, "spawn": {"x": 1.0, "y": 2.0, "yaw": 0.3}}))
+
+
+def test_all_layers_green_when_consistent(tmp_path: Path) -> None:
+    _write_layers(tmp_path)
+    v = _verdicts(tmp_path)
+    assert {v[k]["verdict"] for k in ("1.1", "1.3", "2.1", "2.1i", "2.3", "4.1", "3.3")} == {lc.GREEN}
+
+
+def test_shifted_beam_order_is_red_in_stand_node_layer(tmp_path: Path) -> None:
+    """Самопроверка (в): кольцо со сдвинутым порядком лучей → красный С4, а датчик и транспорт чистые."""
+    _write_layers(tmp_path, shift=1)
+    rows, _ = lc.check_record(tmp_path, CFG, [])
+    v = {r["test"]: r for r in rows}
+    assert v["4.1"]["verdict"] == lc.RED and v["2.1"]["verdict"] == lc.GREEN
+    assert "первым соврал слой С4" in lc.first_liar(rows)
+
+
+def test_rotating_sensor_in_gazebo_is_red_in_sensor_layer(tmp_path: Path) -> None:
+    _write_layers(tmp_path, s1_gyro_z=0.05)
+    v = _verdicts(tmp_path)
+    assert v["1.1"]["verdict"] == lc.RED and v["2.1i"]["verdict"] == lc.GREEN    # транспорт передал верно
+
+
+def test_old_record_without_layer_columns_is_no_data(tmp_path: Path) -> None:
+    _write(tmp_path, "ep_001")
+    v = _verdicts(tmp_path)
+    assert {v[k]["verdict"] for k in ("1.1", "2.1", "4.1")} == {lc.NODATA}
+
+
+def test_habit_uses_only_green_runs_and_has_sigma_floor() -> None:
+    same = [{"run": f"r{i}", "test": "3.3", "verdict": lc.GREEN, "value": "0.0010"} for i in range(12)]
+    assert lc.soft_verdict("3.3", 0.00125, same, CFG) is None                  # разброс 0 → пол 10 % среднего ×3
+    assert "вне привычного" in lc.soft_verdict("3.3", 0.0014, same, CFG)
+    yellow = [dict(h, verdict=lc.YELLOW, value="0.019") for h in same]
+    assert "вне привычного" in lc.soft_verdict("3.3", 0.015, same + yellow, CFG)   # жёлтые привычку не сдвигают

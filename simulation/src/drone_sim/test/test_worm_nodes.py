@@ -614,3 +614,48 @@ def test_teleport_keeps_current_yaw_unless_allowed() -> None:
     assert wr.teleport_yaw(math.pi, 0.0, True, tol) == (math.pi, False)         # разрешено явно
     info = rn.parse_reset_info("start=ground;yaw_requested=3.1416;yaw_used=0.0000")
     assert info["yaw_used"] == "0.0000" and info["yaw_requested"] == "3.1416"
+
+
+def test_layer_columns_and_tap() -> None:
+    """Слои сигнала в записи: имена с приставкой слоя, «нет отражения» — inf, нет отсчёта — nan."""
+    import math
+    import types
+    f = rn.layer_fields(8)
+    assert len(f) == 2 * (7 + 8 + 3) and f[0] == "s1_gyro_x" and "s2_tof7" in f and "s1_down_age" in f
+    assert rn.scan_min([float("inf"), 0.8, 0.5]) == 0.5 and math.isinf(rn.scan_min([float("inf")] * 5))
+    tap = rn.LayerTap(8)
+    row = tap.row(10.0)
+    assert len(row) == 18 and all(math.isnan(v) for v in row)                  # отсчётов ещё не было
+    v3 = lambda x, y, z: types.SimpleNamespace(x=x, y=y, z=z)                  # noqa: E731
+    tap.set_imu(9.99, v3(0.0, 0.0, 0.1), v3(0.0, 0.0, 9.8))
+    for ch in range(8):
+        tap.set_tof(ch, 9.95 - 0.001 * ch, [float("inf"), 1.0 + ch])
+    tap.set_down(9.97, [float("inf")])
+    row = tap.row(10.0)
+    assert row[2] == 0.1 and row[5] == 9.8 and abs(row[6] - 0.01) < 1e-9       # гироскоп z, ускорение z, возраст
+    assert row[7:15] == [1.0 + ch for ch in range(8)] and abs(row[15] - 0.057) < 1e-9   # возраст — самый старый канал
+    assert math.isinf(row[16]) and abs(row[17] - 0.03) < 1e-9
+
+
+def test_ready_check_rejects_autopilot_yaw_drift() -> None:
+    """Находка «светофора» 29.12: гироскоп под порогом, а курс автопилота уходит от истины —
+    «готов» давать нельзя. Порог — из config/layers.yaml, тест 3.4 (одно число на оба места)."""
+    import math
+    import yaml
+    base, rate = rs.yaw_drift_limit()
+    cfg = yaml.safe_load(rs.LAYERS_YAML.read_text())["tests"]["3.4"]
+    assert (base, rate) == (cfg["base"], cfg["rate"])
+
+    def run(drift_deg_s: float, truth_rate: float = 0.0):
+        c = rs.YawDriftCheck(base_deg=base, rate_deg_s=rate, window_s=2.0)
+        for i in range(101):
+            t = 0.02 * i
+            c.add(t, 3.1 + math.radians(drift_deg_s) * t + truth_rate * t, 3.1 + truth_rate * t)
+        return c.verdict()
+
+    assert run(0.0)[0] is True
+    assert run(1.0)[0] is False and "уход курса" in run(1.0)[1]      # ~1°/с, как в записи 20261229-012402
+    assert run(0.0, truth_rate=0.5)[0] is True                       # дрон и правда вращается: это не уход оценки
+    c = rs.YawDriftCheck(base_deg=base, rate_deg_s=rate, window_s=2.0)
+    c.add(0.0, 0.0, 0.0)
+    assert c.verdict()[0] is None                                    # окно не набрано — не «готов»
