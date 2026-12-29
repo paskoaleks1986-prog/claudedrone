@@ -688,3 +688,13 @@ def test_installed_reset_and_recorder_nodes_start(tmp_path) -> None:
             pr.kill()
             out = pr.communicate()[0]
         assert alive, f"{exe} упал на старте:\n{out[-1500:]}"       # упавший на старте за 4 с уже мёртв
+
+
+def test_estimate_fail_names_signal_layer() -> None:
+    """TASK-184 (ревью #181 п.2): причина отказа сброса называет слой сигнала."""
+    f = rs.estimate_fail_layer
+    assert f(None, None, True, True).startswith("С2")             # нет /mavros/imu/data
+    assert f(False, None, True, True).startswith("С3")            # оценка наклона/гироскопа
+    assert f(True, None, True, False) == "С0 — нет истины Gazebo"  # курс не проверить без истины
+    assert "уход курса" in f(True, False, True, True)
+    assert "окно курса" in f(True, None, True, True)

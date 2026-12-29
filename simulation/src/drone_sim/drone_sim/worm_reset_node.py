@@ -210,6 +210,25 @@ def clock_jump(prev: float | None, now: float, step_max: float = 1.0) -> float:
     return d if (d > step_max or d < 0.0) else 0.0
 
 
+def estimate_fail_layer(est_ok: bool | None, yaw_ok: bool | None, yaw_on: bool,
+                        have_truth: bool) -> str:
+    """Какой слой сигнала (LAYERS_stand-signal-chain_v1) не дал «готов» в проверке оценки (TASK-184).
+
+    Нет отсчётов IMU — до узла не дошла тема автопилота: С2 транспорт. Оценка наклона/гироскопа
+    не сошлась — С3 автопилот. Курс не проверить, потому что нет истины Gazebo, — С0. Уход курса
+    автопилота от истины (или окно курса не набрано при живой истине) — С3."""
+    if est_ok is None:
+        return "С2 транспорт — нет отсчётов /mavros/imu/data"
+    if not est_ok:
+        return "С3 автопилот — оценка наклона/гироскопа не сошлась"
+    if yaw_on and not yaw_ok:
+        if not have_truth:
+            return "С0 — нет истины Gazebo"
+        return "С3 автопилот — уход курса от истины" if yaw_ok is False else \
+            "С3 автопилот — окно курса не набрано"
+    return "слой не определён"
+
+
 def next_retry(done: int, limit: int) -> int | None:
     """Номер очередного повтора сброса (1…limit) или None, когда повторы исчерпаны.
     done — сколько повторов уже сделано. Отказ после последнего повтора повтором не считается."""
@@ -409,6 +428,11 @@ class WormResetNode(Node):
                 self._truth, self._truth_t = (pose.position.x, pose.position.y, yaw), t
             return
 
+    def _truth_now(self) -> tuple[float, float, float] | None:
+        """Истина Gazebo (x, y, yaw) — всегда под замком: её пишет поток gz-transport."""
+        with self._lock:
+            return self._truth
+
     def _place_cmd(self, h: float) -> tuple[float, float, float]:
         """Добавка наклона и рыскания к служебной команде (нули, если удержания нет)."""
         if self.ph is None or h < self.place_min_h:
@@ -441,14 +465,16 @@ class WormResetNode(Node):
         if not self._est_ap_yaw:
             self._est_ap_yaw = [(yaw, self._now())]
         self._est_ap_yaw[1:] = [(yaw, self._now())]
-        if self._truth is not None:
-            self.yaw_check.add(self._now(), yaw, self._truth[2])
+        truth = self._truth_now()
+        if truth is not None:
+            self.yaw_check.add(self._now(), yaw, truth[2])
 
     def _yaw_drift_text(self) -> str:
         """Скорость ухода курса за проверку: по истине Gazebo и по автопилоту, рад/с."""
         parts = []
-        if self._est_yaw0 is not None and self._truth is not None:
-            parts.append("истина Gazebo " + yaw_rate_text(self._est_yaw0, (self._truth[2], self._now())))
+        truth = self._truth_now()
+        if self._est_yaw0 is not None and truth is not None:
+            parts.append("истина Gazebo " + yaw_rate_text(self._est_yaw0, (truth[2], self._now())))
         if len(self._est_ap_yaw) == 2:
             parts.append("курс автопилота " + yaw_rate_text(*self._est_ap_yaw))
         return "уход курса: " + (", ".join(parts) if parts else "нет данных")
@@ -632,7 +658,8 @@ class WormResetNode(Node):
             self.est_on = bool(self.get_parameter("estimate_check").value)
             if truth is None and not self.yaw_teleport:
                 if el > 5.0:
-                    self._fail("нет истинной позы Gazebo: не знаю текущий курс дрона для переноса")
+                    self._fail("[С0 — нет истины Gazebo] нет истинной позы: не знаю текущий курс дрона "
+                               "для переноса")
                 return
             if truth is not None:
                 yaw, kept = teleport_yaw(t.theta, truth[2], self.yaw_teleport, self.yaw_keep_tol)
@@ -687,9 +714,11 @@ class WormResetNode(Node):
             if not self.state.armed:
                 self._fail("моторы выключились во время проверки оценки автопилота")
                 return
-            if self._est_yaw0 is None and self._truth is not None:
-                self._est_yaw0 = (self._truth[2], self._now())
+            truth = self._truth_now()
+            if self._est_yaw0 is None and truth is not None:
+                self._est_yaw0 = (truth[2], self._now())
             ok, text = self.est.verdict()
+            est_ok, yok = ok, None
             if ok and self.est_yaw_on:
                 yok, ytext = self.yaw_check.verdict()
                 text = f"{text}; {ytext}"
@@ -699,7 +728,8 @@ class WormResetNode(Node):
                 self._info()        # рекордеру — ДО «готов»: по «готов» он пишет meta.json
                 self._to("estimate_ok", f"оценка автопилота сошлась: {text}")
             elif el > self.est_timeout:
-                why = (f"оценка автопилота не сошлась за {self.est_timeout:.0f} с: {text}; "
+                layer = estimate_fail_layer(est_ok, yok, self.est_yaw_on, truth is not None)
+                why = (f"[{layer}] оценка автопилота не сошлась за {self.est_timeout:.0f} с: {text}; "
                        f"{self._yaw_drift_text()}")
                 self._force_disarm()
                 nxt = next_retry(self.retries, self.est_retries)

@@ -19,6 +19,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -29,7 +30,7 @@ import numpy as np
 import yaml
 
 SIM = Path(__file__).resolve().parents[1]
-DEBUG_ROOT = Path("/data/drone_media/sim/layers_debug")
+DEBUG_ROOT = Path(os.environ.get("LAYERS_DEBUG_ROOT", "/data/drone_media/sim/layers_debug"))
 GREEN, YELLOW, RED, NODATA = "зелёный", "жёлтый", "красный", "нет данных"
 
 
@@ -440,10 +441,12 @@ def soft_verdict(test: str, value: float, history: list[dict], cfg: dict) -> str
     return None
 
 
-def check_record(rec_dir: Path, cfg: dict, history: list[dict]) -> tuple[list[dict], dict]:
-    """→ строки результата (тест × эпизод) и ряды для сохранения."""
+def check_record(rec_dir: Path, cfg: dict, history: list[dict],
+                 files: list[Path] | None = None) -> tuple[list[dict], dict]:
+    """→ строки результата (тест × эпизод) и ряды для сохранения. files — только эти эпизоды
+    (отчёт серии берёт свои), по умолчанию все ep_*.csv каталога."""
     rows, series = [], {}
-    for f in sorted(rec_dir.glob("ep_*.csv")):
+    for f in (sorted(files) if files is not None else sorted(rec_dir.glob("ep_*.csv"))):
         cols, meta = load_episode(f)
         if not cols or not len(cols.get("t", [])):
             continue
@@ -530,6 +533,66 @@ def first_liar(rows: list[dict]) -> str:
     return "\n".join(out)
 
 
+LAYER_ORDER = ("С0", "С1", "С2", "С3", "С4", "С5", "С6", "С7")
+_RANK = {RED: 3, YELLOW: 2, GREEN: 1, NODATA: 0}
+_MARK = {GREEN: "🟢", YELLOW: "🟡", RED: "🔴", NODATA: "⚪"}
+
+
+def _layer_key(name: str) -> tuple:
+    return (LAYER_ORDER.index(name) if name in LAYER_ORDER else len(LAYER_ORDER), name)
+
+
+def layers_verdict(rows: list[dict]) -> dict:
+    """Строки (одного эпизода или серии) → итог по слоям для meta.json и отчёта серии:
+    худший вердикт слоя, его красные тесты, первый совравший слой (по самому раннему моменту)."""
+    by = {}
+    for r in rows:
+        s = by.setdefault(r["layer"], {"verdict": NODATA, "red_tests": []})
+        if _RANK[r["verdict"]] > _RANK[s["verdict"]]:
+            s["verdict"] = r["verdict"]
+        if r["verdict"] == RED and r["test"] not in s["red_tests"]:
+            s["red_tests"].append(r["test"])
+    reds = [r for r in rows if r["verdict"] == RED]
+    timed = [r for r in reds if r.get("first_t") is not None]
+    first = min(timed, key=lambda x: (x["first_t"], x["test"])) if timed else (reds[0] if reds else None)
+    return {"by_layer": {k: by[k] for k in sorted(by, key=_layer_key)},
+            "first_liar": None if first is None else {
+                "layer": first["layer"], "test": first["test"], "episode": first["episode"],
+                "first_t": first.get("first_t")},
+            "red": bool(reds)}
+
+
+def layers_line(v: dict) -> str:
+    """Итог слоёв одной строкой: «С0 🟢 · С3 🔴 3.3 · … — первым соврал С3 (тест 3.3, ep_002, t = 0.05 с)»."""
+    parts = [f"{k} {_MARK[s['verdict']]}" + (" " + ",".join(s["red_tests"]) if s["red_tests"] else "")
+             for k, s in v["by_layer"].items()]
+    f = v["first_liar"]
+    tail = "красных нет" if f is None else (
+        f"первым соврал {f['layer']} (тест {f['test']}, {f['episode']}"
+        + ("" if f.get("first_t") is None else f", t = {f['first_t']:.2f} с") + ")")
+    return " · ".join(parts) + " — " + tail
+
+
+def write_meta(rec_dir: Path, rows: list[dict], run: str | None = None) -> int:
+    """Ключ layers в ep_NNN.meta.json: {"sources": откуда колонки (пишет рекордер), "verdict": итог
+    слоёв этого эпизода}. Старые записи (layers = только источники) переносятся в sources."""
+    n = 0
+    for ep in sorted({r["episode"] for r in rows}):
+        mp = rec_dir / f"{ep}.meta.json"
+        if not mp.is_file():
+            continue
+        meta = json.loads(mp.read_text())
+        old = meta.get("layers")
+        lay = old if isinstance(old, dict) and "sources" in old else {"sources": old}
+        v = layers_verdict([r for r in rows if r["episode"] == ep])
+        lay["verdict"] = {**v, "line": layers_line(v), "run": run,
+                          "checked": time.strftime("%F %T")}
+        meta["layers"] = lay
+        mp.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+        n += 1
+    return n
+
+
 def save_run(root: Path, rec_dir: Path, cfg_path: Path, rows, series, summ, cond, text: str) -> Path:
     sha = subprocess.run(["git", "-C", str(SIM), "rev-parse", "--short", "HEAD"],
                          capture_output=True, text=True).stdout.strip() or "nogit"
@@ -569,6 +632,8 @@ def main() -> int:
     ap.add_argument("--config", default=str(SIM / "config" / "layers.yaml"))
     ap.add_argument("--debug-root", default=str(DEBUG_ROOT))
     ap.add_argument("--no-save", action="store_true", help="не писать папку прогона и историю")
+    ap.add_argument("--write-meta", action="store_true",
+                    help="вписать итог слоёв в ключ layers.verdict каждого ep_NNN.meta.json")
     a = ap.parse_args()
     rec_dir, cfg_path, root = Path(a.record), Path(a.config), Path(a.debug_root)
     cfg = yaml.safe_load(cfg_path.read_text())
@@ -578,10 +643,14 @@ def main() -> int:
         return 2
     cond = conditions(rec_dir)
     summ = summary(rows)
-    text = render(summ, cond, rec_dir, rows)
+    text = render(summ, cond, rec_dir, rows) + "\nСлои серии: " + layers_line(layers_verdict(rows)) + "\n"
     print(text)
+    out = None
     if not a.no_save:
-        print(f"прогон сохранён: {save_run(root, rec_dir, cfg_path, rows, series, summ, cond, text)}")
+        out = save_run(root, rec_dir, cfg_path, rows, series, summ, cond, text)
+        print(f"прогон сохранён: {out}")
+    if a.write_meta:
+        print(f"итог слоёв вписан в meta.json: {write_meta(rec_dir, rows, out.name if out else None)} эпизодов")
     return 1 if any(s["verdict"] == RED for s in summ) else 0
 
 

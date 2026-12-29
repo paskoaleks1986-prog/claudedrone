@@ -225,3 +225,25 @@ def test_neighbour_frame_jump_is_not_a_mismatch() -> None:
     c = np.array([1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
     assert lc._frame_diff(c, c + 0.09).max() > 0.08               # постоянное расхождение — ошибка
     assert np.isinf(lc._frame_diff(c, np.array([1.0, 1.0, inf, 1.0, 1.0, 1.0]))[2])
+
+
+def test_layers_verdict_in_meta_and_series_line(tmp_path: Path) -> None:
+    """TASK-184: итог слоёв — ключ layers.verdict в meta.json (источники рекордера сохранены)
+    и одна строка в отчёт серии с первым совравшим слоем."""
+    _write(tmp_path, "ep_001")
+    _write(tmp_path, "ep_002", gyro_z=-0.1, yaw_drift=-0.1)
+    m = json.loads((tmp_path / "ep_002.meta.json").read_text())
+    m["layers"] = {"s1": ["imu"]}                                 # старый формат: только источники
+    (tmp_path / "ep_002.meta.json").write_text(json.dumps(m))
+    rows, _ = lc.check_record(tmp_path, CFG, [])
+    assert lc.write_meta(tmp_path, rows, "run1") == 2
+    good = json.loads((tmp_path / "ep_001.meta.json").read_text())["layers"]
+    bad = json.loads((tmp_path / "ep_002.meta.json").read_text())["layers"]
+    assert good["verdict"]["red"] is False and good["verdict"]["first_liar"] is None
+    assert bad["sources"] == {"s1": ["imu"]}
+    assert bad["verdict"]["first_liar"]["layer"] == "С3" and bad["verdict"]["run"] == "run1"
+    assert "3.3" in bad["verdict"]["by_layer"]["С3"]["red_tests"]
+    line = lc.layers_line(lc.layers_verdict(rows))
+    assert line.index("С0") < line.index("С3") and "первым соврал С3" in line and "ep_002" in line
+    only_good, _ = lc.check_record(tmp_path, CFG, [], files=[tmp_path / "ep_001.csv"])
+    assert {r["episode"] for r in only_good} == {"ep_001"}        # серия берёт только свои эпизоды
