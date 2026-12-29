@@ -508,6 +508,7 @@ def t_1_4(c, meta, cfg, spec):
     exp = expected_beams(c, meta, *g, age_col="s1_tof_age")
     rmax = float(_tof_noise()["range_max_m"])
     worst, wi, first, outs, total, ser = 0.0, 0, None, 0, 0, {"t": c["t"]}
+    tilted = float(np.mean(tilt >= spec["tilt_max_deg"])) if len(tilt) else 0.0
     for i in range(n):
         raw = c[f"s1_tof{i}"]
         ok = np.isfinite(raw) & np.isfinite(exp[:, i]) & (exp[:, i] < rmax - spec["edge_m"]) & (tilt < spec["tilt_max_deg"])
@@ -528,9 +529,11 @@ def t_1_4(c, meta, cfg, spec):
     share = outs / total
     if share > spec["outlier_share_max"]:
         return {"value": share, "limit": spec["outlier_share_max"], "first_t": first,
-                "cond": f"доля отсчётов дальше допуска + {spec['outlier_m']} м: {outs} из {total}", "series": ser}
+                "cond": f"доля отсчётов дальше допуска + {spec['outlier_m']} м: {outs} из {total}; шагов вне "
+                        f"сверки по наклону — {tilted:.1%}", "series": ser}
     return {"value": worst, "limit": spec["base"], "first_t": first if worst > spec["base"] else None,
-            "cond": f"медиана |С1 − расчёт| худшего луча {wi}; выбросов {outs} из {total}", "series": ser}
+            "cond": f"медиана |С1 − расчёт| худшего луча {wi}; выбросов {outs} из {total}; шагов вне сверки "
+                    f"по наклону ≥ {spec['tilt_max_deg']:g}° — {tilted:.1%}", "series": ser}
 
 
 def t_1_6(c, meta, cfg, spec):
@@ -711,9 +714,13 @@ def first_liar(rows: list[dict]) -> str:
         r = min((x for x in reds if x["episode"] == ep), key=lambda x: (x["first_t"], x["test"]))
         out.append(f"**{ep}: первым соврал слой {r['layer']}** — тест {r['test']} «{r['name']}», "
                    f"t = {r['first_t']:.2f} с, {r['value']:.4g} {r['unit']} при допуске {r['limit']:.4g}.")
-    return "\n".join(out)
+    return "\n".join(out) + ("\n\n_«Первым соврал» — самый ранний момент нарушения; при равных моментах — тест "
+                              "с меньшим номером. Это порядок обнаружения, а не доказанная причина._")
 
 
+# «первым соврал» — по самому раннему моменту нарушения; при равных моментах первым ставится тест
+# с меньшим номером. Это порядок обнаружения, не доказательство причины (ревью DESKTOP-1 29.12).
+ORDER_NOTE = "; «первым» — по раннему моменту, при равных — по номеру теста, не причинность"
 LAYER_ORDER = ("С0", "С1", "С2", "С3", "С4", "С5", "С6", "С7")
 _RANK = {RED: 3, YELLOW: 2, GREEN: 1, NODATA: 0}
 _MARK = {GREEN: "🟢", YELLOW: "🟡", RED: "🔴", NODATA: "⚪"}
@@ -751,7 +758,7 @@ def layers_line(v: dict) -> str:
     tail = "красных нет" if f is None else (
         f"первым соврал {f['layer']} (тест {f['test']}, {f['episode']}"
         + ("" if f.get("first_t") is None else f", t = {f['first_t']:.2f} с") + ")")
-    return " · ".join(parts) + " — " + tail
+    return " · ".join(parts) + " — " + tail + ("" if f is None else ORDER_NOTE)
 
 
 def write_meta(rec_dir: Path, rows: list[dict], run: str | None = None) -> int:
