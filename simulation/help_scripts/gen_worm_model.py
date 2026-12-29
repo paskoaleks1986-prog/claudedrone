@@ -51,6 +51,44 @@ def rewrite(sdf: str, tof: dict) -> str:
     return out
 
 
+_VISUAL = re.compile(r'[ \t]*(?:<!--[^\n]*-->\s*)?<visual name="vl53l0x_\d_body">.*?</visual>\s*\n', re.S)
+
+
+def relayout(sdf: str, angles_deg: list[float], ring_r: float) -> str:
+    """Заменить шесть датчиков базовой модели на кольцо worm: по датчику на каждый угол из
+    angles_deg (система дрона, + = против часовой), на радиусе ring_r, топики
+    /drone/vl53l0x/ch0…ch{N-1}. Настройки луча (конус, частота, дальность, шум) берутся из
+    первого датчика — он уже переписан rewrite(). Высота установки — как у базовых датчиков."""
+    blocks = list(_BLOCK.finditer(sdf))
+    if len(blocks) != N_SENSORS:
+        raise ValueError(f"relayout: ожидалось шесть датчиков, найдено {len(blocks)}")
+    if not 1 <= len(angles_deg) <= 10:
+        raise ValueError(f"relayout: число лучей {len(angles_deg)} вне 1…10 (имя датчика — одна цифра)")
+    body0 = blocks[0].group(3)
+    pose0 = re.search(r"<pose>([^<]*)</pose>", body0)
+    if pose0 is None or "<topic>/drone/vl53l0x/ch0</topic>" not in body0:
+        raise ValueError("relayout: у датчика vl53l0x_0 нет позы или топика ch0")
+    z = float(pose0.group(1).split()[2])
+    indent = re.search(r"\n([ \t]*)<sensor name=\"vl53l0x_0\"", sdf).group(1)
+    parts = []
+    for i, deg in enumerate(angles_deg):
+        a = math.radians(float(deg))
+        pose = f"{ring_r * math.cos(a):.5f} {ring_r * math.sin(a):.5f} {z:g} 0 0 {a:.6f}"
+        body = body0.replace(pose0.group(0), f"<pose>{pose}</pose>", 1).replace(
+            "<topic>/drone/vl53l0x/ch0</topic>", f"<topic>/drone/vl53l0x/ch{i}</topic>", 1)
+        parts.append(
+            f'{indent}<!-- worm: луч {i}, {float(deg):g}° -->\n'
+            f'{indent}<visual name="vl53l0x_{i}_body">\n{indent}  <pose>{pose}</pose>\n'
+            f'{indent}  <geometry><box><size>0.02 0.015 0.01</size></box></geometry>\n{indent}</visual>\n'
+            f'{indent}<sensor name="vl53l0x_{i}" type="gpu_lidar">{body}</sensor>\n')
+    first = blocks[0].start()
+    line0 = sdf.rfind("\n", 0, first) + 1
+    out = sdf[:line0] + "\0WORM_RING\0" + sdf[line0:]
+    out = _BLOCK.sub("", out)
+    out = _VISUAL.sub("", out)
+    return out.replace("\0WORM_RING\0", "".join(parts), 1)
+
+
 _DOWN = re.compile(r'(<sensor name="tf_luna_down" type="gpu_lidar">)(.*?)(</sensor>)', re.S)
 
 
@@ -116,6 +154,7 @@ def main() -> int:
     ap.add_argument("--in", dest="src", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--tof-model", default=str(SIM_ROOT / "config" / "tof_model.yaml"))
+    ap.add_argument("--geometry", default=str(SIM_ROOT / "config" / "drone_geometry.yaml"))
     ap.add_argument("--dynamics", default=str(SIM_ROOT.parent / "docs" / "worm" / "stand_dynamics.yaml"))
     ap.add_argument("--drag-per-s", type=float, default=None,
                     help="k_d/m, 1/с; по умолчанию drag.linear_per_s из --dynamics; 0 — без сопротивления")
@@ -127,8 +166,12 @@ def main() -> int:
         k = float(yaml.safe_load(Path(a.dynamics).read_text())["drag"]["linear_per_s"]["value"])
     src = Path(a.src).read_text()
     mass = model_mass(src, [SIM_ROOT / "src/drone_sim/models/iris_with_standoffs/model.sdf"])
-    Path(a.out).write_text(add_drag(rewrite_down(rewrite(src, tof), doc["down"]), k, mass))
-    print(f"[gen_worm_model] {a.out}: {N_SENSORS} датчиков × {tof['rays']} лучей, конус "
+    ring = rewrite(src, tof)
+    if "angles_deg" in tof:                      # раскладка worm (8 лучей); без ключа — шесть базовых
+        geom = yaml.safe_load(Path(a.geometry).read_text())["geometry"]
+        ring = relayout(ring, [float(x) for x in tof["angles_deg"]], float(geom["sensor_ring_r"]))
+    Path(a.out).write_text(add_drag(rewrite_down(ring, doc["down"]), k, mass))
+    print(f"[gen_worm_model] {a.out}: {len(tof.get("angles_deg", range(N_SENSORS)))} датчиков × {tof['rays']} лучей, конус "
           f"{tof['fov_deg']}°, {tof['rate_hz']} Гц, дальность {tof['range_min_m']}–{tof['range_max_m']} м; "
           f"нижний дальномер {doc['down']['rate_hz']} Гц, {doc['down']['range_min_m']}–"
           f"{doc['down']['range_max_m']} м; сопротивление корпуса {k:g} 1/с (масса {mass:.3f} кг)")

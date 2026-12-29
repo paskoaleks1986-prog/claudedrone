@@ -6,7 +6,7 @@ v5-krot Этап-1. Sim-сторона obs-фида: собирает 6 луче
 клипит на tof_clip_m. RL читает этот массив → строит obs[0:6] tof + obs[6:12] hit.
 
 ВХОД (gz, sensor QoS BEST_EFFORT):
-    /drone/vl53l0x/ch{0..5}   sensor_msgs/LaserScan (ranges[0])
+    /drone/vl53l0x/ch{0..N-1} sensor_msgs/LaserScan (ranges[0]); N = 6 (V5) или по раскладке worm (8)
 ВЫХОД (proposal-имя, согласовать с interface):
     /krot/tof_ring            std_msgs/Float32MultiArray, 6 float, МЕТРЫ, клип [tof_min, tof_clip]
                               no-hit (inf / > clip) → tof_clip (sentinel «чисто до предела»)
@@ -66,7 +66,7 @@ from drone_sim.tof_model import TofModel
 
 import random
 
-N_BEAMS = 6
+N_BEAMS = 6          # кольцо V5; у worm число лучей — из tof_model.yaml (self.n)
 
 
 def reduce_rays(ranges: list[float], how: str, tof_min: float, range_max: float) -> float:
@@ -198,16 +198,18 @@ class TofRingNode(Node):
 
         # храним RAW (физический клип, УЖЕ с шумом измерения); no-hit инициализация =
         # range_max (до первого скана канал помечен устаревшим)
-        self._beams_raw = [self.range_max] * N_BEAMS
-        self._meas_ns: list[int | None] = [None] * N_BEAMS   # время ИЗМЕРЕНИЯ (stamp скана)
-        self._rx_ns: list[int | None] = [None] * N_BEAMS     # время ПРИЁМА (часы узла)
-        self._stale_prev = [False] * N_BEAMS                 # edge-детект для лога
+        # число лучей: кольцо worm — по раскладке из tof_model.yaml (8), иначе шесть датчиков V5
+        self.n = len(self.tof_model.angles_deg) if (self.tof_model and self.tof_model.angles_deg) else N_BEAMS
+        self._beams_raw = [self.range_max] * self.n
+        self._meas_ns: list[int | None] = [None] * self.n   # время ИЗМЕРЕНИЯ (stamp скана)
+        self._rx_ns: list[int | None] = [None] * self.n     # время ПРИЁМА (часы узла)
+        self._stale_prev = [False] * self.n                 # edge-детект для лога
 
         sensor_qos = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT,
             history=HistoryPolicy.KEEP_LAST, depth=10,
         )
-        for ch in range(N_BEAMS):
+        for ch in range(self.n):
             self.create_subscription(
                 LaserScan, f"/drone/vl53l0x/ch{ch}",
                 lambda m, c=ch: self._scan_cb(m, c), sensor_qos,
@@ -220,7 +222,7 @@ class TofRingNode(Node):
             UInt8MultiArray, self.get_parameter("stale_topic").value, 10)
         self.create_timer(1.0 / rate, self._publish)
         self.get_logger().info(
-            f"tof_ring_node: /drone/vl53l0x/ch0..5 → {out_topic} (clip {self.clip}m) "
+            f"tof_ring_node: /drone/vl53l0x/ch0..{self.n - 1} → {out_topic} (clip {self.clip}m) "
             f"+ {raw_topic} (физ. {self.range_max}m) @ {rate:.0f}Hz "
             f"(canon {g.sensor_angles_deg}"
             + (f"; NOISE per-measurement σfrac={self.noise.sigma_frac} "
@@ -256,9 +258,11 @@ class TofRingNode(Node):
     def _make_msg(beams: list[float]) -> Float32MultiArray:
         msg = Float32MultiArray()
         dim = MultiArrayDimension()
-        dim.label = "beam_canon_0_60_120_180_240_300_deg"
-        dim.size = N_BEAMS
-        dim.stride = N_BEAMS
+        n = len(beams)
+        dim.label = ("beam_canon_0_60_120_180_240_300_deg" if n == N_BEAMS
+                     else f"beam_ring_{n}_from_tof_model")
+        dim.size = n
+        dim.stride = n
         msg.layout.dim = [dim]
         msg.data = [float(b) for b in beams]
         return msg
@@ -272,8 +276,8 @@ class TofRingNode(Node):
         msg.header.stamp.nanosec = int(t0 % 1_000_000_000)
         msg.header.frame_id = "base_link"
         msg.angle_min = 0.0
-        msg.angle_increment = 2.0 * math.pi / N_BEAMS
-        msg.angle_max = msg.angle_increment * (N_BEAMS - 1)
+        msg.angle_increment = 2.0 * math.pi / self.n
+        msg.angle_max = msg.angle_increment * (self.n - 1)
         msg.scan_time = 1.0 / self.sensor_rate if self.sensor_rate > 0 else 0.0
         msg.range_min = float(self.tof_min)
         msg.range_max = float(self.range_max)
