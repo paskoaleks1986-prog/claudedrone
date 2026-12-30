@@ -1,0 +1,86 @@
+"""TASK-223: оценка высоты по нижнему и верхнему дальномерам и барометру."""
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from drone_sim import altitude as A
+
+CFG = A.AltConfig.load(Path(__file__).resolve().parents[3] / "config" / "tof_model.yaml")
+N, DT = 32, 0.02
+
+
+def fly(lid: float, z_to: float, *, climb: float = 0.5, noise: bool = True, seed: int = 1, spoil=None,
+        back: bool = False):
+    """Подъём с 1 м до z_to; → по шагам: истина, оценка, σ, источники."""
+    s, e = A.Sensors(CFG, N, seed=seed, noise=noise), A.HeightEstimator(CFG, N)
+    every = np.ones(N, bool)
+    s.reset(every)
+    e.reset(every, 1.0)
+    rng = np.random.default_rng(seed + 1)
+    zero, out, z = np.zeros(N), [], 1.0
+    t_end = 3.0 + (z_to - 1.0) / climb
+    t_top = t_end
+    if back:
+        t_end += (z_to - 1.0) / climb + 2.0
+    for k in range(int(t_end / DT)):
+        z = min(z_to, 1.0 + max(0.0, k * DT - 2.0) * climb)
+        if back and k * DT > t_top:
+            z = max(1.0, z_to - (k * DT - t_top) * climb)
+        zz = np.full(N, z)
+        up, du, baro, db = s.sample(zz, zero, zero, np.full(N, lid), DT)
+        d = z + CFG.mount_down - CFG.floor_top + (CFG.down_sigma * rng.standard_normal(N) if noise else 0.0)
+        down = np.where(d <= 8.0, d, np.nan)
+        if spoil is not None:
+            down, up, baro = spoil(k * DT, down, up, baro)
+        e.predict(DT)
+        e.down(every, down, zero, zero)
+        e.up(du, up, zero, zero)
+        e.baro(db, baro)
+        out.append((z, e.z.copy(), e.sigma_z.copy(), e.sources().copy()))
+    return [np.array(v) for v in zip(*out)]
+
+
+def test_tube_20m_blind_zone_grows_sigma_and_lid_brings_it_back() -> None:
+    z, est, sig, src = fly(20.0, 18.0)
+    blind = (z > 8.1) & (z < 11.8)
+    assert not src[blind].any()                                           # не видно ни пола, ни крышки
+    lid = z > 12.5
+    assert src[lid, :, 1].mean() > 0.99 and not src[lid, :, 0].any()
+    s = np.median(sig, axis=1)
+    assert s[blind][-1] > 3 * np.median(s[(z > 3) & (z < 7)])             # σ растёт в слепой зоне
+    # крышка держит изменения высоты: σ перестаёт расти. До прежней не падает — высота крышки неизвестна,
+    # абсолютную высоту возвращает только пол (проверка ниже)
+    assert s[-1] < 0.85 * s[blind][-1]
+    err = np.abs(est - z[:, None])
+    assert np.median(err[(z > 2) & (z < 7)]) < 0.02
+    assert np.percentile(err[blind], 95) < 0.6 and np.median(err[-50:]) < 0.25
+
+
+def test_tube_20m_floor_again_restores_height() -> None:
+    z, est, sig, src = fly(20.0, 18.0, back=True)
+    assert src[-50:, :, 0].all()
+    assert np.median(sig[-1]) < 0.02 and np.percentile(np.abs(est - z[:, None])[-50:], 95) < 0.03
+
+
+def test_tube_10m_always_sees_something() -> None:
+    z, est, _, src = fly(10.0, 9.4)
+    assert src[50:].any(axis=2).all()
+    assert np.percentile(np.abs(est - z[:, None])[50:], 95) < 0.15
+
+
+def test_no_lid_no_up_returns() -> None:
+    _, _, _, src = fly(np.inf, 5.0)
+    assert not src[:, :, 1].any() and src[50:, :, 0].mean() > 0.99
+
+
+def test_spoiled_input_outliers_dropouts_and_baro_offset() -> None:
+    rng = np.random.default_rng(7)
+
+    def spoil(t, down, up, baro):
+        down = np.where(rng.random(N) < 0.3, np.nan, down)                # пропуски
+        if 4.0 < t < 4.5:
+            down = down - 0.5                                             # выступ под лучом
+        return down, up, baro + 1.0 * (t > 5.0)                           # барометр скакнул на 1 м
+    z, est, _, _ = fly(np.inf, 3.0, spoil=spoil)
+    assert np.percentile(np.abs(est - z[:, None])[100:], 99) < 0.15       # пока виден пол, высота держится
