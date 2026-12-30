@@ -410,3 +410,4 @@ def test_drift_layer_green_when_close_and_honest_red_when_sigma_lies(tmp_path: P
     assert v["5.1"]["verdict"] == lc.GREEN and v["5.2"]["verdict"] == lc.RED
     _write_drift(tmp_path, "ep_001", err=0.12, sigma=0.5)          # честная σ, но уплыл
     assert _verdicts(tmp_path)["5.1"]["verdict"] == lc.RED
+    assert "Г3 выкл" in _verdicts(tmp_path)["5.1"]["note"]          # колонки без tilt_predict
