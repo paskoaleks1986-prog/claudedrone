@@ -143,3 +143,11 @@ def test_tilted_and_tapered_walls_match_section_function(params: dict) -> None:
 def test_tilt_refused_for_concave_section() -> None:
     with pytest.raises(ValueError):
         wg.generate({"kind": "tube", "seed": 1, "params": {"section": "groove", "tilt_deg": 10.0}})
+
+
+def test_narrow_tubes_are_marked_not_flyable() -> None:
+    for params, fly in (({"section": "two_ledges", "size": 1.2, "groove_w": 0.3}, False),
+                        ({"section": "round", "size": 1.2}, True), ({"section": "two_ledges", "size": 2.0}, True)):
+        spec, w = wg.generate({"kind": "tube", "seed": 1, "params": params})
+        g = wg.geometry_doc(w, spec)
+        assert g["flyable"] is fly and (g["margin_m"] >= 0.03) is fly
