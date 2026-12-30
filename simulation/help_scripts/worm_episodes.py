@@ -59,7 +59,7 @@ def script_len() -> float:
 
 
 SEG_DEFAULTS = {"t": 1.0, "roll": 0.0, "pitch": 0.0, "yaw_rate": 0.0, "dthrust": 0.0,
-                "thrust": None, "hold": True, "alt": None, "tag": "", "external": False}
+                "thrust": None, "hold": True, "alt": None, "tag": "", "external": False, "land": False}
 
 
 def load_plan(path: Path) -> list[dict]:
@@ -86,6 +86,11 @@ def load_plan(path: Path) -> list[dict]:
     держит тягу 0 — иначе узел команд по таймауту подаст тягу висения стоящему на полу дрону.
     Если внешний пилот замолчал дольше 0.3 с, а дрон у пола — снова тяга 0 (в воздухе действует
     таймаут узла команд: наклон 0, тяга висения).
+    land: true у отрезка — КОМАНДА ПОСАДКИ (серия P, TASK-213): скрипт шлёт /worm/land_cmd true, читает цель
+    /worm/land_target (ex, ey, epsi, valid — то же, что получит пилот) и добавляет к командам отрезка наклон и
+    рыскание проверочного выравнивания (drone_sim.land_target.LandAlign). Точка посадки — поза в момент
+    «готов». Типовая посадка «домой»: отлететь наклоном → {t: 10, land: true} → {t: 6, land: true, alt: 0.0}
+    → {t: 2, land: true, thrust: 0, hold: false}. Итог — meta.json эпизода, раздел landing.
     Пропущенные поля отрезка — нули, hold: true."""
     doc = yaml.safe_load(Path(path).read_text())
     out = []
@@ -365,6 +370,13 @@ def main(argv: list[str]) -> int:
             st["ext_wall"], st["ext_n"] = time.monotonic(), st["ext_n"] + 1
 
     node.create_subscription(Float32MultiArray, "/worm/cmd_attitude", on_cmd, 10)
+    # цель посадки (серия P): команда посадки и то, что по ней выдаёт узел цели
+    from drone_sim.land_target import LandAlign
+    land_pub = node.create_publisher(Bool, "/worm/land_cmd", 10)
+    st["lt"] = (0.0, 0.0, 0.0, 0.0)
+    node.create_subscription(Float32MultiArray, "/worm/land_target",
+                             lambda m: st.__setitem__("lt", tuple(float(v) for v in m.data[:4])), 10)
+    align = LandAlign()
     stop_pub = node.create_publisher(Empty, "/worm/record_stop", 10)
     ep_stop_pub = node.create_publisher(Empty, "/worm/episode_stop", 10)
     def spin() -> None:
@@ -500,17 +512,25 @@ def main(argv: list[str]) -> int:
             elif was_hold:
                 frozen = sum(recent) / len(recent) if recent else thrust
             was_hold = sg["hold"] and sg["thrust"] is None
-            ar = ap_ = 0.0
+            ar = ap_ = lw = 0.0
+            land_pub.publish(Bool(data=bool(sg["land"])))
+            if sg["land"]:
+                ar, ap_, lw = align.update(st["sim"], st["lt"])
+                if "land_first_valid_s" not in info and st["lt"][3] > 0.5:
+                    info["land_first_valid_s"] = round(t, 2)
+            else:
+                align.reset()
             if (item["assist"] and not sg["roll"] and not sg["pitch"]
                     and time.monotonic() - st["assist_wall"] < 0.5):
                 ar, ap_ = st["assist"]
             cmd_pub.publish(Float32MultiArray(data=[
-                math.radians(sg["roll"]) + ar, math.radians(sg["pitch"]) + ap_, float(sg["yaw_rate"]),
+                math.radians(sg["roll"]) + ar, math.radians(sg["pitch"]) + ap_, float(sg["yaw_rate"]) + lw,
                 plan_thrust(sg, thrust, frozen)]))
             time.sleep(1.0 / a.rate)
 
     # ── посадка: плавное снижение по дальномеру, затем выключение моторов узлом сброса нет —
     #    тяга в ноль у пола; запись закрывается ──
+    land_pub.publish(Bool(data=False))
     stop_pub.publish(Empty())
     if hh is not None and not a.no_land:
         print("посадка …", flush=True)

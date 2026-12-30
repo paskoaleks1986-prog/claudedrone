@@ -135,6 +135,12 @@ install(PROGRAMS
   RENAME worm_recorder_node
   DESTINATION lib/${PROJECT_NAME}
 )
+# цель посадки от слоя картографа: заменитель из истины Gazebo (серия P, P-S1, TASK-213)
+install(PROGRAMS
+  drone_sim/worm_land_target_node.py
+  RENAME worm_land_target_node
+  DESTINATION lib/${PROJECT_NAME}
+)
 
 # Ресурсы — launch, models, worlds, config
 install(DIRECTORY

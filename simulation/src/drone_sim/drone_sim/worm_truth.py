@@ -122,3 +122,18 @@ def truth_from_csv(csv_path: Path, drone_radius: float, z_ground: float, segs=No
     cols = {k: [float(r[k]) if r.get(k) not in (None, "") else float("nan") for r in rows]
             for k in want if k in rows[0]}
     return episode_truth(cols, drone_radius, z_ground, segs, circ)
+
+
+def landing_from_csv(csv_path: Path, truth: dict) -> dict | None:
+    """Итог посадки по цели (серия P, TASK-213): промах по месту и курсу и вертикальная скорость в момент
+    первого касания пола при команде посадки. truth — episode_truth этого эпизода (строки касаний).
+    В записи нет колонок цели или команды посадки не было — None."""
+    import csv
+    from drone_sim.land_target import landing_result
+    with Path(csv_path).open() as f:
+        rows = list(csv.DictReader(f))
+    want = ("x", "y", "yaw", "vz_gt", "land_cmd", "land_px", "land_py", "land_pyaw")
+    if not rows or "land_cmd" not in rows[0]:
+        return None
+    cols = {k: [float(r[k]) if r.get(k) not in (None, "") else float("nan") for r in rows] for k in want}
+    return landing_result(cols, [h["row"] for h in (truth or {}).get("floor_touches", [])])
