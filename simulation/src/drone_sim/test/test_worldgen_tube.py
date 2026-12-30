@@ -1,0 +1,80 @@
+"""TASK-218: миры-трубы — сечения по списку Aleks, размеры, совпадение стен Gazebo с поверхностями."""
+import math
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "help_scripts"))
+import worldgen as wg                                                    # noqa: E402
+
+
+def _rays(segs: np.ndarray, org, n: int = 720) -> np.ndarray:
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False) + 0.0013
+    d = np.stack([np.cos(a), np.sin(a)], 1)[:, None, :]
+    p, e = segs[None, :, :2], segs[None, :, 2:] - segs[None, :, :2]
+    w = p - np.asarray(org)[None, None, :]
+    den = d[..., 0] * e[..., 1] - d[..., 1] * e[..., 0]
+    den = np.where(np.abs(den) < 1e-12, np.nan, den)
+    t = (w[..., 0] * e[..., 1] - w[..., 1] * e[..., 0]) / den
+    u = (w[..., 0] * d[..., 1] - w[..., 1] * d[..., 0]) / den
+    return np.where((t > 0) & (u >= 0) & (u <= 1), t, np.inf).min(axis=1)
+
+
+def _box_faces(sdf: str) -> np.ndarray:
+    out = []
+    for m in re.finditer(r'<model name="wall_\d+">.*?<pose>([-\d.]+) ([-\d.]+) [-\d.]+ 0 0 ([-\d.]+)</pose>'
+                         r'.*?<size>([\d.]+) ([\d.]+) [\d.]+</size>', sdf, re.S):
+        cx, cy, yaw, lx, ly = (float(v) for v in m.groups())
+        c, s = math.cos(yaw), math.sin(yaw)
+        q = [(cx + c * i * lx / 2 - s * j * ly / 2, cy + s * i * lx / 2 + c * j * ly / 2)
+             for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        out += [[*q[k], *q[(k + 1) % 4]] for k in range(4)]
+    return np.array(out)
+
+
+@pytest.mark.parametrize("section", wg.TUBE_SECTIONS)
+@pytest.mark.parametrize("size", [1.5, 2.2, 3.0])
+def test_gazebo_walls_match_surfaces(section: str, size: float) -> None:
+    for gw in (wg.GROOVE_WIDTHS if "groove" in section else (0.2,)):
+        spec, w = wg.generate({"kind": "tube", "seed": 3, "params": {
+            "section": section, "size": size, "groove_w": gw, "world_yaw": 0.0, "world_dx": 0.0,
+            "world_dy": 0.0}})
+        g = wg.geometry_doc(w, spec)
+        segs = np.array(g["segments"])
+        assert g["wall_height"] == 7.5 and g["closed"] and not g["circles"]
+        org = g["spawn"][:2]
+        d, box = _rays(segs, org), _rays(_box_faces(w["sdf"]), org)
+        assert np.isfinite(d).all()                                  # контур замкнут
+        assert d.min() >= wg.SPAWN_CLEAR - 0.005                     # у оси есть место для дрона
+        bad = np.abs(d - box) > 0.01
+        assert bad.mean() <= 0.01, (section, size, gw, int(bad.sum()), float(np.abs(d - box).max()))
+        assert "7.5000</size>" in w["sdf"]
+
+
+def test_section_sizes_from_the_request() -> None:
+    def radii(section, **kw):
+        return np.hypot(*np.array(wg.tube_polygon(section, 2.0, **kw)).T)
+    assert radii("round").min() == pytest.approx(1.0, abs=4e-3) and radii("round").max() < 1.001
+    for gw in wg.GROOVE_WIDTHS:
+        p = np.array(wg.tube_polygon("groove", 2.0, groove_w=gw))
+        far = p[p[:, 0] > 1.2]
+        assert len(far) == 2 and np.ptp(far[:, 1]) == pytest.approx(gw, abs=1e-3)      # ширина желоба
+        assert far[:, 0].mean() == pytest.approx(math.sqrt(1 - (gw / 2) ** 2) + 0.5, abs=1e-3)   # глубина 50 см
+    two = np.array(wg.tube_polygon("two_grooves", 2.0))
+    assert (two[:, 0] > 1.2).sum() == 2 and (two[:, 0] < -1.2).sum() == 2
+    led = np.array(wg.tube_polygon("ledge", 2.0))
+    tip = led[(np.abs(led[:, 0]) <= 0.101) & (led[:, 1] > 0)]
+    assert len(tip) >= 2 and tip[:, 1].min() == pytest.approx(math.sqrt(1 - 0.01) - 0.25, abs=1e-3)
+    for seed in range(20):                                                   # неправильный пятиугольник
+        p = np.array(wg.tube_polygon("pentagon_irregular", 2.0, seed=seed))
+        sides = np.linalg.norm(p - np.roll(p, -1, 0), axis=1)
+        assert len(p) == 5 and np.ptp(sides) > 0.05
+
+
+def test_limits() -> None:
+    for bad in ({"size": 1.2}, {"height": 10.0}, {"section": "oval"}):
+        with pytest.raises(ValueError):
+            wg.generate({"kind": "tube", "seed": 1, "params": bad})

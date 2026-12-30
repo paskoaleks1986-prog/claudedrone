@@ -18,3 +18,87 @@ worlds:
     set: ''
     group: null
     dir: sine_s1003
+  tube_groove_w10:
+    kind: tube
+    seed: 1908
+    set: tubes
+    group: null
+    dir: tube_groove_w10
+  tube_groove_w20:
+    kind: tube
+    seed: 1909
+    set: tubes
+    group: null
+    dir: tube_groove_w20
+  tube_groove_w30:
+    kind: tube
+    seed: 1910
+    set: tubes
+    group: null
+    dir: tube_groove_w30
+  tube_ledge:
+    kind: tube
+    seed: 1907
+    set: tubes
+    group: null
+    dir: tube_ledge
+  tube_pentagon:
+    kind: tube
+    seed: 1904
+    set: tubes
+    group: null
+    dir: tube_pentagon
+  tube_pentagon_irregular:
+    kind: tube
+    seed: 1905
+    set: tubes
+    group: null
+    dir: tube_pentagon_irregular
+  tube_rect:
+    kind: tube
+    seed: 1901
+    set: tubes
+    group: null
+    dir: tube_rect
+  tube_rhombus:
+    kind: tube
+    seed: 1903
+    set: tubes
+    group: null
+    dir: tube_rhombus
+  tube_round:
+    kind: tube
+    seed: 1906
+    set: tubes
+    group: null
+    dir: tube_round
+  tube_square:
+    kind: tube
+    seed: 1900
+    set: tubes
+    group: null
+    dir: tube_square
+  tube_trapezoid:
+    kind: tube
+    seed: 1902
+    set: tubes
+    group: null
+    dir: tube_trapezoid
+  tube_two_grooves_w10:
+    kind: tube
+    seed: 1911
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w10
+  tube_two_grooves_w20:
+    kind: tube
+    seed: 1912
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w20
+  tube_two_grooves_w30:
+    kind: tube
+    seed: 1913
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w30

@@ -1,0 +1,17 @@
+set: tubes
+# миры-трубы по списку сечений Aleks 2026-12-30 (TASK-218): поперечник 2 м, высота 7.5 м
+worlds:
+  - {kind: tube, seed: 1900, name: tube_square, params: {section: square, size: 2.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1901, name: tube_rect, params: {section: rect, size: 2.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1902, name: tube_trapezoid, params: {section: trapezoid, size: 2.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1903, name: tube_rhombus, params: {section: rhombus, size: 2.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1904, name: tube_pentagon, params: {section: pentagon, size: 2.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1905, name: tube_pentagon_irregular, params: {section: pentagon_irregular, size: 2.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1906, name: tube_round, params: {section: round, size: 2.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1907, name: tube_ledge, params: {section: ledge, size: 2.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1908, name: tube_groove_w10, params: {section: groove, size: 2.0, groove_w: 0.1, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1909, name: tube_groove_w20, params: {section: groove, size: 2.0, groove_w: 0.2, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1910, name: tube_groove_w30, params: {section: groove, size: 2.0, groove_w: 0.3, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1911, name: tube_two_grooves_w10, params: {section: two_grooves, size: 2.0, groove_w: 0.1, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1912, name: tube_two_grooves_w20, params: {section: two_grooves, size: 2.0, groove_w: 0.2, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1913, name: tube_two_grooves_w30, params: {section: two_grooves, size: 2.0, groove_w: 0.3, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
