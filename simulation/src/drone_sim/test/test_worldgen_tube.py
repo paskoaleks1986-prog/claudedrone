@@ -36,9 +36,9 @@ def _box_faces(sdf: str) -> np.ndarray:
 
 
 @pytest.mark.parametrize("section", wg.TUBE_SECTIONS)
-@pytest.mark.parametrize("size", [1.5, 2.2, 3.0])
+@pytest.mark.parametrize("size", [1.2, 1.5, 2.2, 3.0])
 def test_gazebo_walls_match_surfaces(section: str, size: float) -> None:
-    if section == "two_ledges" and size / 2 - wg.LEDGE_OUT < wg.SPAWN_CLEAR:
+    if section == "two_ledges" and size / 2 - wg.LEDGE_OUT < wg.TUBE_CLEAR:
         with pytest.raises(ValueError):
             wg.generate({"kind": "tube", "seed": 3, "params": {"section": section, "size": size}})
         return
@@ -52,7 +52,7 @@ def test_gazebo_walls_match_surfaces(section: str, size: float) -> None:
         org = g["spawn"][:2]
         d, box = _rays(segs, org), _rays(_box_faces(w["sdf"]), org)
         assert np.isfinite(d).all()                                  # контур замкнут
-        assert d.min() >= wg.SPAWN_CLEAR - 0.005                     # у оси есть место для дрона
+        assert d.min() >= (wg.SPAWN_CLEAR - 0.005 if size >= 2.0 else wg.DRONE_R + 0.005)    # в узких — впритык
         bad = np.abs(d - box) > 0.01
         assert bad.mean() <= 0.01, (section, size, gw, int(bad.sum()), float(np.abs(d - box).max()))
         assert "7.5000</size>" in w["sdf"] and '<model name="lid">' in w["sdf"]
@@ -79,7 +79,7 @@ def test_section_sizes_from_the_request() -> None:
 
 
 def test_limits() -> None:
-    for bad in ({"size": 1.2}, {"height": 25.0}, {"section": "oval"}, {"section": "square_bent", "bend": 0.6, "size": 2.0}):
+    for bad in ({"size": 1.1}, {"section": "square_bent", "bend": 0.4, "size": 1.2}, {"height": 25.0}, {"section": "oval"}, {"section": "square_bent", "bend": 0.6, "size": 2.0}):
         with pytest.raises(ValueError):
             wg.generate({"kind": "tube", "seed": 1, "params": bad})
 

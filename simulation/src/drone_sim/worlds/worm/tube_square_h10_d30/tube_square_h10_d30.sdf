@@ -1,0 +1,91 @@
+<?xml version="1.0" ?>
+<sdf version="1.9">
+  <world name="tube_square_h10_d30">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"/>
+    <spherical_coordinates>
+      <latitude_deg>-35.363262</latitude_deg>
+      <longitude_deg>149.165237</longitude_deg>
+      <elevation>584</elevation>
+      <heading_deg>0</heading_deg>
+      <surface_model>EARTH_WGS84</surface_model>
+    </spherical_coordinates>
+    <light type="directional" name="main_light">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>1.0 1.0 1.0 1</diffuse>
+      <specular>0.5 0.5 0.5 1</specular>
+      <direction>0.1 0.1 -1</direction>
+    </light>
+    <model name="floor">
+      <static>true</static>
+      <pose>0.0000 0.0000 0 0 0 0.00000</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>5.0 5.0 0.05</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>5.0 5.0 0.05</size></box></geometry>
+          <material><ambient>0.82 0.80 0.72 1</ambient><diffuse>0.82 0.80 0.72 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="wall_000">
+      <static>true</static>
+      <pose>0.0000 1.5750 5.0000 0 0 3.14159</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>3.1500 0.1500 10.0000</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>3.1500 0.1500 10.0000</size></box></geometry>
+          <material><ambient>0.78 0.78 0.82 1</ambient><diffuse>0.78 0.78 0.82 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="wall_001">
+      <static>true</static>
+      <pose>-1.5750 0.0000 5.0000 0 0 -1.57080</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>3.1500 0.1500 10.0000</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>3.1500 0.1500 10.0000</size></box></geometry>
+          <material><ambient>0.78 0.78 0.82 1</ambient><diffuse>0.78 0.78 0.82 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="wall_002">
+      <static>true</static>
+      <pose>0.0000 -1.5750 5.0000 0 0 0.00000</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>3.1500 0.1500 10.0000</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>3.1500 0.1500 10.0000</size></box></geometry>
+          <material><ambient>0.78 0.78 0.82 1</ambient><diffuse>0.78 0.78 0.82 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="wall_003">
+      <static>true</static>
+      <pose>1.5750 0.0000 5.0000 0 0 1.57080</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>3.1500 0.1500 10.0000</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>3.1500 0.1500 10.0000</size></box></geometry>
+          <material><ambient>0.78 0.78 0.82 1</ambient><diffuse>0.78 0.78 0.82 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lid">
+      <static>true</static>
+      <pose>0.0000 0.0000 10.0250 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>5.0000 5.0000 0.05</size></box></geometry></collision>
+        <visual name="v"><transparency>0.75</transparency>
+          <geometry><box><size>5.0000 5.0000 0.05</size></box></geometry>
+          <material><ambient>0.7 0.85 1 0.25</ambient><diffuse>0.7 0.85 1 0.25</diffuse></material></visual>
+      </link>
+    </model>
+    <include>
+      <uri>model://iris_claudedrone</uri>
+      <pose>0.0 -0.0 0.2 0 0 -1.5708</pose>
+    </include>
+  </world>
+</sdf>

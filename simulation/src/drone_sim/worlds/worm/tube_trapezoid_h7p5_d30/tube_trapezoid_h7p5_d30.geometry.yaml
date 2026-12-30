@@ -1,0 +1,99 @@
+format: worldgen_v1
+name: tube_trapezoid_h7p5_d30
+kind: tube
+seed: 4026
+closed: true
+segments:
+- - -2.4
+  - -1.5
+  - -1.5
+  - 1.5
+- - -1.5
+  - 1.5
+  - 1.5
+  - 1.5
+- - 1.5
+  - 1.5
+  - 2.4
+  - -1.5
+- - 2.4
+  - -1.5
+  - -2.4
+  - -1.5
+circles: []
+spawn:
+- 0.0
+- -0.0
+- 0.0
+finish:
+  type: point
+  x: 0.0
+  y: 0.1
+  radius: 0.5
+  desc: долетел до точки цели
+bounds:
+- -3.4
+- -2.5
+- 3.4
+- 2.5
+wall_height: 7.5
+follow:
+  kind: segments
+  chain:
+  - 1
+  - 2
+  - 3
+  - 0
+  base_segments:
+  - - -1.5
+    - 1.5
+    - 1.5
+    - 1.5
+  - - 1.5
+    - 1.5
+    - 2.4
+    - -1.5
+  - - 2.4
+    - -1.5
+    - -2.4
+    - -1.5
+  - - -2.4
+    - -1.5
+    - -1.5
+    - 1.5
+  side: left
+  length_m: 14.064
+  start_s: 1.5
+  finish_s: 15.564
+  loop: true
+  spawn_dist_m: 1.5
+relief: null
+spawn_corner: null
+world_pose:
+  yaw: 0.0
+  dx: 0.0
+  dy: 0.0
+conventions:
+  units: метры, радианы
+  frame: 'мир Gazebo (ENU): x, y в плоскости пола, z вверх'
+  yaw: 0 — вдоль +x, положительное — против часовой стрелки (от +x к +y)
+  spawn: '[x, y, yaw] — центр дрона и курс носа'
+  segments: '[x1, y1, x2, y2] — ПОВЕРХНОСТЬ, которую видит дальномер'
+  circles: center, radius; inside=true — дрон внутри окружности, false — колонна
+  finish_types:
+    point: x, y, radius — долететь до точки (слой карты, не пилот)
+    line_y: y — пересечь линию (только канон V5 без поворота мира)
+    loop_angle: budget_rad — обойти окружность
+    follow_s: s — пройти путь s вдоль цепочки follow
+  follow_side: 'параметр мира: left|right — с какой стороны вести стену; по seed пополам.
+    Смена стороны = та же стена в обратную сторону'
+  relief: 'elements[].segments — номера в segments, образующие выступ (protrusion,
+    к дрону) или нишу (niche, от дрона): две перемычки и дно. Лучи и столкновения
+    считаются по ВСЕМ segments; отступ и продвижение — от follow.base_segments'
+  follow: 'base_segments — ведомая линия стены БЕЗ рельефа, по ходу движения ([x1,y1,x2,y2],
+    p1→p2), есть всегда; chain = null, если у мира есть рельеф. kind=segments: chain
+    — номера в segments ПО ХОДУ движения (p1→p2); kind=circle: circle — номер в circles,
+    direction ccw|cw. side — с какой стороны от дрона стена (left|right). start_s
+    — проекция спавна на цепочку, finish_s — путь до финиша; loop=true — замкнутый
+    обход (finish_s = start_s + периметр). spawn_dist_m ≤ 1.1 — стена в дальности
+    ToF со спавна'

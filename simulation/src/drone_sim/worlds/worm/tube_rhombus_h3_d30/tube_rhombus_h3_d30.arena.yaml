@@ -1,0 +1,73 @@
+name: tube_rhombus_h3_d30
+stage: tube
+spawn:
+- 0.0
+- -0.0
+- -2.618
+spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель
+finish:
+  type: point
+  x: 0.0
+  y: 0.1
+  radius: 0.5
+  desc: долетел до точки цели
+followable:
+- type: segment
+  p1:
+  - 3.0
+  - 0.0
+  p2:
+  - 0.0
+  - -1.7321
+- type: segment
+  p1:
+  - 0.0
+  - -1.7321
+  p2:
+  - -3.0
+  - 0.0
+- type: segment
+  p1:
+  - -3.0
+  - 0.0
+  p2:
+  - 0.0
+  - 1.7321
+- type: segment
+  p1:
+  - 0.0
+  - 1.7321
+  p2:
+  - 3.0
+  - 0.0
+obstacles:
+- type: segment
+  p1:
+  - 3.0
+  - 0.0
+  p2:
+  - 0.0
+  - -1.7321
+- type: segment
+  p1:
+  - 0.0
+  - -1.7321
+  p2:
+  - -3.0
+  - 0.0
+- type: segment
+  p1:
+  - -3.0
+  - 0.0
+  p2:
+  - 0.0
+  - 1.7321
+- type: segment
+  p1:
+  - 0.0
+  - 1.7321
+  p2:
+  - 3.0
+  - 0.0
+r_usable: 1.2
+note: 'worldgen tube rhombus: поперечник 3.0 м, высота 3.0 м; geometry = видимые ПОВЕРХНОСТИ'

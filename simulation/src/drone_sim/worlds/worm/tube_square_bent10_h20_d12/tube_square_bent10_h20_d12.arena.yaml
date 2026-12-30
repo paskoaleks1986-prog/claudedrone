@@ -1,0 +1,130 @@
+name: tube_square_bent10_h20_d12
+stage: tube
+spawn:
+- 0.0
+- -0.0
+- 2.9764
+spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель
+finish:
+  type: point
+  x: 0.0
+  y: 0.1
+  radius: 0.5
+  desc: долетел до точки цели
+followable:
+- type: segment
+  p1:
+  - 0.6
+  - -0.6
+  p2:
+  - 0.0
+  - -0.5
+- type: segment
+  p1:
+  - 0.0
+  - -0.5
+  p2:
+  - -0.6
+  - -0.6
+- type: segment
+  p1:
+  - -0.6
+  - -0.6
+  p2:
+  - -0.5
+  - 0.0
+- type: segment
+  p1:
+  - -0.5
+  - 0.0
+  p2:
+  - -0.6
+  - 0.6
+- type: segment
+  p1:
+  - -0.6
+  - 0.6
+  p2:
+  - 0.0
+  - 0.5
+- type: segment
+  p1:
+  - 0.0
+  - 0.5
+  p2:
+  - 0.6
+  - 0.6
+- type: segment
+  p1:
+  - 0.6
+  - 0.6
+  p2:
+  - 0.5
+  - 0.0
+- type: segment
+  p1:
+  - 0.5
+  - 0.0
+  p2:
+  - 0.6
+  - -0.6
+obstacles:
+- type: segment
+  p1:
+  - 0.6
+  - -0.6
+  p2:
+  - 0.0
+  - -0.5
+- type: segment
+  p1:
+  - 0.0
+  - -0.5
+  p2:
+  - -0.6
+  - -0.6
+- type: segment
+  p1:
+  - -0.6
+  - -0.6
+  p2:
+  - -0.5
+  - 0.0
+- type: segment
+  p1:
+  - -0.5
+  - 0.0
+  p2:
+  - -0.6
+  - 0.6
+- type: segment
+  p1:
+  - -0.6
+  - 0.6
+  p2:
+  - 0.0
+  - 0.5
+- type: segment
+  p1:
+  - 0.0
+  - 0.5
+  p2:
+  - 0.6
+  - 0.6
+- type: segment
+  p1:
+  - 0.6
+  - 0.6
+  p2:
+  - 0.5
+  - 0.0
+- type: segment
+  p1:
+  - 0.5
+  - 0.0
+  p2:
+  - 0.6
+  - -0.6
+r_usable: 1.2
+note: 'worldgen tube square_bent: поперечник 1.2 м, высота 20.0 м; geometry = видимые
+  ПОВЕРХНОСТИ'
