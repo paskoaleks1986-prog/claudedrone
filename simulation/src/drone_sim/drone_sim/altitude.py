@@ -18,6 +18,27 @@ import numpy as np
 import yaml
 
 I_Z, I_VZ, I_B, I_H = range(4)
+MAX_TILT = np.radians(35.0)
+STEP_MAX = 2.0     # больше — не сбой барометра
+HIST = 40          # последних расхождений (2 с при 20 Гц) — по ним отличаем скачок барометра от подъёма
+
+
+def step_size(baro: np.ndarray, level: np.ndarray, noise: float) -> float:
+    """Величина скачка барометра: расхождение m = барометр − дальномер прыгнуло ступенькой (не плавно
+    уползло), а сам дальномер скачка не имел; иначе 0. Подъём и падение из m вычитаются, стенка,
+    выскочившая под лучом, — это скачок дальномера."""
+    n = len(baro)
+    if n < 10:
+        return 0.0
+    m = baro - level
+    t = np.arange(n)
+    line = float(((m - np.polyval(np.polyfit(t, m, 1), t)) ** 2).sum())
+    best, k = min((float(((m[:k] - m[:k].mean()) ** 2).sum() + ((m[k:] - m[k:].mean()) ** 2).sum()), k)
+                  for k in range(3, n - 2))
+    size = float(m[k:].mean() - m[:k].mean())
+    ok = (best < 0.7 * line and 3.5 * noise < abs(size) < STEP_MAX
+          and float(np.abs(np.diff(level)).max()) < 3.5 * noise)
+    return size if ok else 0.0
 
 
 @dataclass(frozen=True)
@@ -42,6 +63,9 @@ class AltConfig:
     fresh_s: float             # источник «годен», если принят не позже чем столько с назад
     jump_max_m: float          # скачок замера больше этого не берётся, пока источник недавно принимался
     jump_hold_s: float         # «недавно» для скачка
+    agree_max_m: float         # дальномер и барометр разошлись больше этого — дальномер смотрит в стенку
+    agree_fast_s: float        # сглаживание расхождения: быстрое
+    agree_slow_s: float        # и опорное (уплывание барометра)
 
     @classmethod
     def load(cls, path: str | Path) -> "AltConfig":
@@ -53,7 +77,8 @@ class AltConfig:
                    float(ba["rate_hz"]), float(ba["sigma_m"]), float(ba["drift_m_per_sqrt_s"]),
                    float(ba["offset_sigma_m"]), float(est["accel_sigma"]), float(est["lid_prior_m"]),
                    float(est["lid_prior_sigma_m"]), float(est["gate_sigma"]), float(est["fresh_s"]),
-                   float(est["jump_max_m"]), float(est["jump_hold_s"]))
+                   float(est["jump_max_m"]), float(est["jump_hold_s"]),
+                   float(est["agree_max_m"]), float(est["agree_fast_s"]), float(est["agree_slow_s"]))
 
 
 class Sensors:
@@ -94,6 +119,16 @@ class HeightEstimator:
         self.c, self.n = cfg, n
         self.x, self.P = np.zeros((n, 4)), np.zeros((n, 4, 4))
         self.floor_age, self.lid_age = np.full(n, np.inf), np.full(n, np.inf)
+        # согласие дальномеров с барометром, столбцы: пол, крышка. m = барометр ∓ показание дальномера
+        # должно быть постоянным, пока луч смотрит в одну и ту же горизонтальную поверхность
+        self._val, self._hist = np.full((n, 2), np.nan), np.zeros((n, 2, HIST))
+        self._lvl = np.zeros((n, 2, HIST))
+        self._since_onset = np.zeros((n, 2), int)
+        self._seen = np.full((n, 2), np.inf)          # с от последнего отклика
+        self._ref, self._fast = np.zeros((n, 2)), np.zeros((n, 2))
+        self._cnt, self._ref_age = np.zeros((n, 2)), np.zeros((n, 2))
+        self._baro_t = np.zeros(n)
+        self.suspect = np.zeros((n, 2), bool)
         self.reset(np.ones(n, bool))
 
     def reset(self, mask: np.ndarray, z0: np.ndarray | float = 0.0) -> None:
@@ -103,6 +138,8 @@ class HeightEstimator:
         self.x[mask, I_H] = c.lid_prior
         self.P[mask] = np.diag([1.0, 0.25, c.baro_offset_sigma ** 2 + 1e-6, c.lid_prior_sigma ** 2])
         self.floor_age[mask], self.lid_age[mask] = np.inf, np.inf
+        self._val[mask], self._seen[mask] = np.nan, np.inf
+        self._cnt[mask], self._ref_age[mask], self.suspect[mask] = 0.0, 0.0, False
 
     def predict(self, dt: float) -> None:
         F = np.eye(4)
@@ -116,6 +153,9 @@ class HeightEstimator:
         self.P = F @ self.P @ F.T + q
         self.floor_age += dt
         self.lid_age += dt
+        self._seen += dt
+        self._ref_age += dt
+        self._baro_t += dt
 
     def _update(self, mask: np.ndarray, h: np.ndarray, value: np.ndarray, sigma: float,
                 age: np.ndarray | None = None) -> np.ndarray:
@@ -136,17 +176,84 @@ class HeightEstimator:
 
     def down(self, mask: np.ndarray, dist: np.ndarray, roll: np.ndarray, pitch: np.ndarray) -> None:
         c = self.c
+        mask = mask & (np.maximum(np.abs(roll), np.abs(pitch)) < MAX_TILT)     # на боку луч не про высоту
         z = dist * np.cos(roll) * np.cos(pitch) - c.mount_down + c.floor_top
-        ok = self._update(mask, np.array([1.0, 0, 0, 0]), z, c.down_sigma, self.floor_age)
+        self._note(0, mask, z)
+        ok = self._update(mask & ~self.suspect[:, 0], np.array([1.0, 0, 0, 0]), z, c.down_sigma, self.floor_age)
         self.floor_age[ok] = 0.0
 
     def up(self, mask: np.ndarray, dist: np.ndarray, roll: np.ndarray, pitch: np.ndarray) -> None:
         c = self.c
+        mask = mask & (np.maximum(np.abs(roll), np.abs(pitch)) < MAX_TILT)
         v = dist * np.cos(roll) * np.cos(pitch) + c.mount_up                 # = H − z
-        ok = self._update(mask, np.array([-1.0, 0, 0, 1.0]), v, float(np.hypot(c.up_sigma, c.up_bias_max)), self.lid_age)
+        lost = mask & (self._seen[:, 1] > c.jump_hold_s)         # крышка пропадала — опора заново
+        self._cnt[lost, 1], self.suspect[lost, 1] = 0.0, False
+        self._note(1, mask, -v)
+        ok = self._update(mask & ~self.suspect[:, 1], np.array([-1.0, 0, 0, 1.0]), v,
+                          float(np.hypot(c.up_sigma, c.up_bias_max)), self.lid_age)
         self.lid_age[ok] = 0.0
 
+    def _note(self, j: int, mask: np.ndarray, level: np.ndarray) -> None:
+        ok = mask & np.isfinite(level)
+        self._val[ok, j], self._seen[ok, j] = level[ok], 0.0
+
+    def _agree(self, mask: np.ndarray, value: np.ndarray) -> None:
+        """Расхождение барометра с каждым дальномером: медленное накопление ловит стенку вместо пола
+        (в наклонной трубе показание почти не меняется, а барометр показывает подъём)."""
+        c = self.c
+        dt = np.clip(self._baro_t, 1e-3, 1.0)
+        self._baro_t[mask] = 0.0
+        for j in (0, 1):
+            ok = mask & (self._seen[:, j] <= c.fresh_s + 1e-9)
+            if not ok.any():
+                continue
+            lvl = self._val[:, j]
+            m = np.where(ok, value - np.where(ok, lvl, 0.0), 0.0)
+            first = ok & (self._cnt[:, j] == 0)
+            self._ref[first, j], self._fast[first, j] = m[first], m[first]
+            self._hist[ok, j] = np.roll(self._hist[ok, j], -1, axis=1)
+            self._hist[ok, j, -1] = value[ok]          # сам барометр: скачок дальномера сюда не попадает
+            self._lvl[ok, j] = np.roll(self._lvl[ok, j], -1, axis=1)
+            self._lvl[ok, j, -1] = lvl[ok]
+            self._cnt[ok, j] += 1
+            af = np.maximum(1 - np.exp(-dt / c.agree_fast_s), 1.0 / np.maximum(self._cnt[:, j], 1))
+            self._fast[ok, j] += (af * (m - self._fast[:, j]))[ok]
+            thr = c.agree_max_m + 2 * c.baro_drift * np.sqrt(self._ref_age[:, j])
+            bad = (np.abs(self._fast[:, j] - self._ref[:, j]) > thr) & ok
+            onset = bad & ~self.suspect[:, j]
+            self._since_onset[onset, j] = 0
+            self._since_onset[bad, j] += 1
+            # скачок самого барометра — не вина дальномера: опора едет вместе с ним. Проверяется и ещё
+            # секунду после начала расхождения, пока после скачка набирается достаточно замеров
+            for i in np.flatnonzero(bad & (self._since_onset[:, j] <= HIST // 2)):
+                n = int(min(self._cnt[i, j], HIST))
+                size = step_size(self._hist[i, j, -n:], self._lvl[i, j, -n:], c.baro_sigma)
+                if size:
+                    self._ref[i, j] += size
+                    self._fast[i, j] = self._ref[i, j]
+                    self._hist[i, j] = value[i]
+                    self._lvl[i, j] = lvl[i]
+                    bad[i] = onset[i] = self.suspect[i, j] = False
+                    if j == 0:
+                        self.x[i, I_B] = self._ref[i, 0]
+                        self.x[i, I_Z] = value[i] - self._ref[i, 0]
+            self.suspect[ok, j] = bad[ok]
+            if j == 0 and onset.any():
+                # пока расхождение копилось, фильтр верил дальномеру и увёл смещение барометра —
+                # вернуть опорное смещение и высоту по барометру
+                self.x[onset, I_B] = self._ref[onset, 0]
+                self.x[onset, I_Z] = value[onset] - self._ref[onset, 0]
+                self.P[onset, I_Z, :] = self.P[onset, :, I_Z] = 0.0
+                self.P[onset, I_B, :] = self.P[onset, :, I_B] = 0.0
+                self.P[onset, I_Z, I_Z] = c.baro_sigma ** 2 + c.agree_max_m ** 2
+                self.P[onset, I_B, I_B] = c.baro_offset_sigma ** 2
+            good = ok & ~self.suspect[:, j]
+            a_s = np.maximum(1 - np.exp(-dt / c.agree_slow_s), 1.0 / np.maximum(self._cnt[:, j], 1))
+            self._ref[good, j] += (a_s * (m - self._ref[:, j]))[good]
+            self._ref_age[good, j] = 0.0
+
     def baro(self, mask: np.ndarray, value: np.ndarray) -> None:
+        self._agree(mask & np.isfinite(value), value)
         self._update(mask, np.array([1.0, 0, 1.0, 0]), value, self.c.baro_sigma)
 
     # ── выход ──
