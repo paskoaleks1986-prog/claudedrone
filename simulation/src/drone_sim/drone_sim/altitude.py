@@ -169,8 +169,14 @@ class HeightEstimator:
             ok = ok & ((np.abs(r) <= self.c.jump_max_m) | (age > self.c.jump_hold_s))
         if ok.any():
             k = ph[ok] / s[ok, None]
+            # без свежего дальномера смещение барометра и крышка не наблюдаемы — не поправлять их
+            # (фильтр Шмидта): иначе всё, что фильтр не успел за высотой, навсегда остаётся в смещении
+            blind = (self.floor_age[ok] > self.c.fresh_s) & (self.lid_age[ok] > self.c.fresh_s)
+            if age is None:
+                k[np.ix_(blind, [I_B, I_H])] = 0.0
             self.x[ok] += k * r[ok, None]
-            self.P[ok] -= k[:, :, None] * ph[ok, None, :]
+            a = np.eye(4) - k[:, :, None] * h[None, None, :]          # форма Джозефа: верна при любом k
+            self.P[ok] = a @ self.P[ok] @ np.transpose(a, (0, 2, 1)) + sigma ** 2 * k[:, :, None] * k[:, None, :]
             self.P[ok] = (self.P[ok] + np.transpose(self.P[ok], (0, 2, 1))) / 2
         return ok
 
