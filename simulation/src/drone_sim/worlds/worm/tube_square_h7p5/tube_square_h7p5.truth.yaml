@@ -1,0 +1,25 @@
+format: worldgen_truth_v1
+name: tube_square_h7p5
+kind: tube
+seed: 1900
+semantics: cartograf/docs/SEMANTICS.md v0.2 (черновик)
+counts:
+  start: 1
+places:
+- id: N001
+  type: start
+  x: 0.0
+  y: 0.0
+edges: []
+conventions:
+  frame: мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)
+  corner.shape: concave — внутренний угол (вершина дальше от дрона, как угол комнаты);
+    convex — внешний (вершина выступает к дрону, стену огибают)
+  edge.kind: wall_follow — вдоль стены между приметами; crossing — по прямой через
+    свободное место; opening — через проём (проём ↔ помещение)
+  edge.length_m: длина по прямой между местами
+  edge.path_m: 'только у wall_follow: путь ВДОЛЬ стены между местами (на волнистой
+    стене длиннее length_m); рельеф стены в путь не входит'
+  wall_end: конец открытой стены без продолжения (SEMANTICS 0.2)
+  not_modelled: junction и anomaly в нынешних видах миров не возникают; рельеф стены
+    (выступы и ниши) в граф не входит

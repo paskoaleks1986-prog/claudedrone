@@ -40,7 +40,7 @@ def _box_faces(sdf: str) -> np.ndarray:
 def test_gazebo_walls_match_surfaces(section: str, size: float) -> None:
     for gw in (wg.GROOVE_WIDTHS if "groove" in section else (0.2,)):
         spec, w = wg.generate({"kind": "tube", "seed": 3, "params": {
-            "section": section, "size": size, "groove_w": gw, "world_yaw": 0.0, "world_dx": 0.0,
+            "section": section, "size": size, "groove_w": gw, "bend": 0.1, "world_yaw": 0.0, "world_dx": 0.0,
             "world_dy": 0.0}})
         g = wg.geometry_doc(w, spec)
         segs = np.array(g["segments"])
@@ -51,7 +51,7 @@ def test_gazebo_walls_match_surfaces(section: str, size: float) -> None:
         assert d.min() >= wg.SPAWN_CLEAR - 0.005                     # у оси есть место для дрона
         bad = np.abs(d - box) > 0.01
         assert bad.mean() <= 0.01, (section, size, gw, int(bad.sum()), float(np.abs(d - box).max()))
-        assert "7.5000</size>" in w["sdf"]
+        assert "7.5000</size>" in w["sdf"] and '<model name="lid">' in w["sdf"]
 
 
 def test_section_sizes_from_the_request() -> None:
@@ -75,6 +75,22 @@ def test_section_sizes_from_the_request() -> None:
 
 
 def test_limits() -> None:
-    for bad in ({"size": 1.2}, {"height": 10.0}, {"section": "oval"}):
+    for bad in ({"size": 1.2}, {"height": 25.0}, {"section": "oval"}, {"section": "square_bent", "bend": 0.6, "size": 2.0}):
         with pytest.raises(ValueError):
             wg.generate({"kind": "tube", "seed": 1, "params": bad})
+
+
+def test_semicircle_and_bent_squares() -> None:
+    one = np.array(wg.tube_polygon("square_one_round", 2.0))
+    two = np.array(wg.tube_polygon("square_two_round", 2.0))
+    assert one[:, 0].max() == pytest.approx(2.0) and one[:, 0].min() == pytest.approx(-1.0)
+    assert two[:, 0].max() == pytest.approx(2.0) and two[:, 0].min() == pytest.approx(-2.0)
+    for bend in wg.BEND_DEPTHS:
+        p = np.array(wg.tube_polygon("square_bent", 2.0, bend=bend))
+        assert len(p) == 8 and np.hypot(*p.T).min() == pytest.approx(1.0 - bend)
+
+
+def test_grooves_and_ledge_are_tinted_only_there() -> None:
+    for section, walls in (("groove", 3), ("two_grooves", 6), ("ledge", 3), ("round", 0)):
+        _, w = wg.generate({"kind": "tube", "seed": 1, "params": {"section": section, "size": 2.0}})
+        assert sum(b[4] != (0.78, 0.78, 0.82) for b in w["boxes"]) == walls, section

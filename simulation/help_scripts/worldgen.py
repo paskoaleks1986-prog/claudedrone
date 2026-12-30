@@ -107,15 +107,16 @@ DEFAULTS = {
     "shape": {"family": None, "size": room_shapes.SIZE},
     # вертикальная труба (TASK-218): сечение section, size — поперечник (вписанный диаметр; у трапеции и
     # прямоугольника — меньшая сторона), height — высота стен, groove_w — ширина желоба
-    "tube": {"section": None, "groove_w": 0.2, "height": 7.5},
+    "tube": {"section": None, "groove_w": 0.2, "bend": 0.25, "height": 7.5},
 }
 KINDS = tuple(DEFAULTS)
 CLOSED_KINDS = ("corridor", "room", "hall", "shape", "tube")
 # сечения труб — по списку Aleks 2026-12-30 (19:05)
 TUBE_SECTIONS = ("square", "rect", "trapezoid", "rhombus", "pentagon", "pentagon_irregular", "round",
-                 "groove", "two_grooves", "ledge")
+                 "groove", "two_grooves", "ledge", "square_one_round", "square_two_round", "square_bent")
 TUBE_MIN_SIZE, TUBE_MAX_SIZE = 1.5, 3.0       # вариант 1 из «Ждёт утверждения»: 1.2 м — следующим шагом
-TUBE_MAX_HEIGHT = 7.5                         # нижний дальномер до 8 м
+TUBE_MAX_HEIGHT = 20.0                        # выше 8 м нижний дальномер высоту не меряет (слово Aleks: 10 и 20 м)
+BEND_DEPTHS = (0.1, 0.25, 0.4)                # излом стен внутрь: лёгкий, средний, глубокий
 ROUND_N = 48                                  # круг многоугольником: отклонение от окружности ≤ 3.3 мм
 GROOVE_DEPTH, GROOVE_WIDTHS = 0.5, (0.1, 0.2, 0.3)
 LEDGE_OUT, LEDGE_W = 0.25, 0.2
@@ -197,6 +198,8 @@ def resolve_spec(spec: dict) -> dict:
         if params["section"] in ("groove", "two_grooves"):
             if "groove_w" not in given and seed is not None:
                 params["groove_w"] = GROOVE_WIDTHS[(int(seed) // len(TUBE_SECTIONS)) % len(GROOVE_WIDTHS)]
+        if params["section"] == "square_bent" and not 0 < float(params["bend"]) <= float(params["size"]) / 2 - SPAWN_CLEAR:
+            raise ValueError(f"tube: bend={params['bend']} — у оси не остаётся места дрону")
     name = spec.get("name") or (f"{kind}_s{seed}" if seed is not None else kind)
     if kind == "tube" and not spec.get("name"):
         name = f"tube_{params['section']}_s{seed}" if seed is not None else f"tube_{params['section']}"
@@ -1124,6 +1127,19 @@ def _wall_ends(world: dict) -> None:
         t.edges[-1]["path_m"] = round(sb - sa, 3)
 
 
+_LID = """    <model name="lid">
+      <static>true</static>
+      <pose>{cx:.4f} {cy:.4f} {cz:.4f} 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>{sx:.4f} {sy:.4f} 0.05</size></box></geometry></collision>
+        <visual name="v"><transparency>0.75</transparency>
+          <geometry><box><size>{sx:.4f} {sy:.4f} 0.05</size></box></geometry>
+          <material><ambient>0.7 0.85 1 0.25</ambient><diffuse>0.7 0.85 1 0.25</diffuse></material></visual>
+      </link>
+    </model>
+"""
+
+
 def _finalize(world: dict, spec: dict) -> dict:
     """Сторона ведомой стены, поворот/сдвиг мира (world_yaw, world_dx, world_dy), блок follow,
     итоговый SDF."""
@@ -1203,12 +1219,17 @@ def _finalize(world: dict, spec: dict) -> dict:
                                     lz=h, r=col[0], g=col[1], b=col[2]))
     for i, (cx, cy, r) in enumerate(world["columns"]):
         sdf += _COLUMN.format(name=f"column_{i:02d}", cx=cx, cy=cy, cz=WALL_H / 2, r=r, h=WALL_H)
+    if world.get("lid"):                          # прозрачная крышка на верхней кромке стен
+        b = world["occ"]["origin"]
+        ny, nx = world["occ"]["shape"]
+        sdf += _LID.format(cx=b[0] + nx * RES / 2, cy=b[1] + ny * RES / 2, cz=world["wall_height"] + 0.025,
+                           sx=nx * RES, sy=ny * RES)
     sdf += legacy._FOOTER.format(sx=a["spawn"][0], sy=a["spawn"][1], syaw=a["spawn"][2])
     world["sdf"] = sdf
     return world
 
 
-def tube_polygon(section: str, size: float, groove_w: float = 0.2, seed: int = 0) -> list:
+def tube_polygon(section: str, size: float, groove_w: float = 0.2, seed: int = 0, bend: float = 0.25) -> list:
     """Сечение трубы — замкнутый многоугольник вокруг (0, 0), обход против часовой стрелки."""
     r = size / 2.0
 
@@ -1226,8 +1247,22 @@ def tube_polygon(section: str, size: float, groove_w: float = 0.2, seed: int = 0
             out.append(((d * math.sin(b) - e * math.sin(a)) / det, (e * math.cos(a) - d * math.cos(b)) / det))
         return out
 
+    def half_circle(mid: float) -> list:                     # полукруг наружу на стороне с направлением mid
+        u, v = (math.cos(mid), math.sin(mid)), (-math.sin(mid), math.cos(mid))
+        n = ROUND_N // 2
+        return [(r * u[0] + r * (math.cos(a) * u[0] + math.sin(a) * v[0]),
+                 r * u[1] + r * (math.cos(a) * u[1] + math.sin(a) * v[1]))
+                for a in (-math.pi / 2 + math.pi * i / n for i in range(n + 1))]
+
     if section == "square":
         poly = regular(4, math.pi / 4)
+    elif section == "square_one_round":
+        poly = half_circle(0.0) + [(-r, r), (-r, -r)]
+    elif section == "square_two_round":
+        poly = half_circle(0.0) + half_circle(math.pi)
+    elif section == "square_bent":                           # середина каждой стены вдавлена внутрь на bend
+        k = r - bend
+        poly = [(r, -r), (k, 0.0), (r, r), (0.0, k), (-r, r), (-k, 0.0), (-r, -r), (0.0, -k)]
     elif section == "rect":
         poly = [(-0.8 * size, -r), (0.8 * size, -r), (0.8 * size, r), (-0.8 * size, r)]
     elif section == "trapezoid":
@@ -1268,7 +1303,8 @@ def build_tube(spec: dict) -> dict:
     Старт — на оси; у нароста сдвинут от него, чтобы зазор центра был не меньше SPAWN_CLEAR."""
     p = spec["params"]
     size = float(p["size"])
-    poly = tube_polygon(p["section"], size, float(p["groove_w"]), 0 if spec["seed"] is None else spec["seed"])
+    poly = tube_polygon(p["section"], size, float(p["groove_w"]), 0 if spec["seed"] is None else spec["seed"],
+                        float(p["bend"]))
     shift = max(0.0, SPAWN_CLEAR + 0.01 - (size / 2 - LEDGE_OUT)) if p["section"] == "ledge" else 0.0
     spawn = (0.0, round(-shift, 3))
     wld = _assemble(spec, stage="tube", faces=_polygon_faces(poly), bounds=_bounds(poly), inside_pt=spawn,
@@ -1276,6 +1312,13 @@ def build_tube(spec: dict) -> dict:
                     trim_reentrant=True, note=f"worldgen tube {p['section']}: поперечник {size} м, "
                                               f"высота {p['height']} м; geometry = видимые ПОВЕРХНОСТИ")
     wld["wall_height"] = float(p["height"])
+    wld["lid"] = True
+    if p["section"] in ("groove", "two_grooves", "ledge"):   # стенки желоба и нароста подкрашены
+        tint = (0.9, 0.55, 0.15) if p["section"] == "ledge" else (0.2, 0.45, 0.85)
+        for i, (a, b, _) in enumerate(_polygon_faces(poly)):
+            off = max(abs(math.hypot(*q) - size / 2) for q in (a, b))
+            if off > 0.02:
+                wld["boxes"][i] = (*wld["boxes"][i][:4], tint)
     return wld
 
 
