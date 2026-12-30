@@ -1377,6 +1377,15 @@ def _tilted_walls(world: dict, th: float) -> str:
     return out
 
 
+def _margin(doc: dict) -> float:
+    """Зазор на старте сверх опасного радиуса дрона, м."""
+    p = np.array(doc["spawn"][:2])
+    s = np.array(doc["segments"], float)
+    a, ab = s[:, :2], s[:, 2:] - s[:, :2]
+    t = np.clip(((p - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-12), 0.0, 1.0)
+    return float(np.linalg.norm(p - a - t[:, None] * ab, axis=1).min()) - DRONE_R
+
+
 def build_tube(spec: dict) -> dict:
     """Вертикальная труба постоянного сечения (TASK-218): замкнутый контур, стены высотой height.
     Старт — на оси; у нароста сдвинут от него, чтобы зазор центра был не меньше SPAWN_CLEAR."""
@@ -1507,6 +1516,10 @@ def geometry_doc(world: dict, spec: dict) -> dict:
                       f"{SPAWN_NEAR} — стена в дальности ToF со спавна",
         },
     }
+    if spec["kind"] == "tube":                    # непролётные — только для картографа
+        limit = float(yaml.safe_load((SIM_ROOT / "config" / "flyable.yaml").read_text())["min_margin_m"])
+        doc["margin_m"] = round(_margin(doc), 3)
+        doc["flyable"] = doc["margin_m"] >= limit
     t = world.get("tube3d")
     if t:                                         # сечение — функция высоты; границы — с учётом сноса оси
         doc["tube"] = {**t, "height": world["wall_height"]}

@@ -106,3 +106,5 @@ conventions:
     — проекция спавна на цепочку, finish_s — путь до финиша; loop=true — замкнутый
     обход (finish_s = start_s + периметр). spawn_dist_m ≤ 1.1 — стена в дальности
     ToF со спавна'
+margin_m: 0.685
+flyable: true
