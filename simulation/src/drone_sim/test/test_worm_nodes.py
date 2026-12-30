@@ -439,7 +439,8 @@ def test_floor_guard_zeroes_tilt_near_floor_at_any_thrust() -> None:
 def test_record_row_carries_floor_guard_mark() -> None:
     args = ((1.0, 2.0, 0.21, 0.5, 0.0, 0.0), (0.0, 0.0, 0.0), [1.2] * 6, 0.01, 0.22,
             (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 9.8))
-    assert rn.FIELDS[-2:] == ["floor_guard", "yaw_ap"]
+    i = rn.FIELDS.index("floor_guard")       # после yaw_ap идут колонки цели посадки (серия P, TASK-213)
+    assert rn.FIELDS[i:i + 2] == ["floor_guard", "yaw_ap"] and rn.FIELDS[i + 2] == "land_cmd"
     on = dict(zip(rn.FIELDS, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.25, 1.0, 1.0), *args)))
     old = dict(zip(rn.FIELDS, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.25, 1.0), *args)))   # узел без отметки
     assert float(on["floor_guard"]) == 1.0 and float(old["floor_guard"]) == 0.0
@@ -518,7 +519,9 @@ def test_record_v1_columns_follow_beam_count_and_carry_autopilot_yaw() -> None:
     f8 = rn.fields(8)
     assert rn.FORMAT == "worm_record_v1"
     assert [c for c in f8 if c.startswith("tof") and c[3:].isdigit()] == [f"tof{i}" for i in range(8)]
-    assert f8[-1] == "yaw_ap" and "tof_age" in f8 and len(set(f8)) == len(f8)
+    assert f8[-9] == "yaw_ap" and f8[-8:] == ["land_cmd", "lt_ex", "lt_ey", "lt_epsi", "lt_valid", "land_px",
+                                              "land_py", "land_pyaw"]
+    assert "tof_age" in f8 and len(set(f8)) == len(f8)
     assert rn.fields(6)[:15] == rn.BASE_FIELDS                 # шесть лучей — те же первые колонки, что в v0
     row = rn.make_row(0.05, (0.0, 0.0, 0.0, 0.3, 1.0), (1.0, 2.0, 1.0, 0.5, 0.0, 0.0), (0.0, 0.0, 0.0),
                       [0.1 * i for i in range(8)], 0.02, 1.0, (0.0,) * 8, n_tof=8, yaw_ap=0.7)

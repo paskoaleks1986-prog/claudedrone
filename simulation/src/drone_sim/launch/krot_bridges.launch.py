@@ -154,6 +154,10 @@ def generate_launch_description():
              parameters=[sim_time,
                          {'world': os.environ.get('DEFAULT_WORLD', ''),
                           'hold_alt_m': ParameterValue(hold_alt, value_type=float)}]),
+        # цель посадки (серия P): заменитель картографа из истины Gazebo; выдаёт только при /worm/land_cmd
+        Node(package='drone_sim', executable='worm_land_target_node',
+             name='worm_land_target_node', output='screen', condition=IfCondition(worm),
+             parameters=[sim_time, {'world': os.environ.get('DEFAULT_WORLD', '')}]),
         Node(package='drone_sim', executable='worm_recorder_node',
              name='worm_recorder_node', output='screen',
              condition=IfCondition(PythonExpression(

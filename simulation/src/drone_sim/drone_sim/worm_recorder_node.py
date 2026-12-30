@@ -23,6 +23,12 @@
     tof_age                                   возраст замера /worm/tof на момент строки, с
     yaw_ap                                    курс по оценке автопилота (/mavros/imu/data), рад;
                                               колонка yaw — истина Gazebo, пилоту её не давать
+    land_cmd                                  1 — команда посадки (/worm/land_cmd), серия P (TASK-213)
+    lt_ex, lt_ey, lt_epsi, lt_valid           цель посадки, КАК ЕЁ ВИДЕЛ ПИЛОТ (/worm/land_target): вектор
+                                              от дрона к точке в осях корпуса, м; ошибка курса, рад; признак
+                                              отсчёта. Без команды — нули
+    land_px, land_py, land_pyaw               точка и курс посадки в мире (истина, /worm/land_state);
+                                              итог посадки — meta.json, раздел landing
 
 ИСТИННАЯ ПОЗА ИДЁТ ТОЛЬКО В ФАЙЛ. Узел читает её напрямую из gz-transport и ни в один топик
 ROS не публикует (цель R3: пилоту истина недоступна).
@@ -56,7 +62,8 @@ FORMAT = "worm_record_v1"     # v1 (2026-12-28): число колонок tofN 
 HEAD_FIELDS = ["t", "roll_cmd", "pitch_cmd", "yaw_rate_cmd", "thrust_cmd", "x", "y", "z", "yaw"]
 EXTRA_FIELDS = ["cmd_src", "roll_gt", "pitch_gt", "vx_gt", "vy_gt", "vz_gt", "height",
                 "roll_imu", "pitch_imu", "gyro_x", "gyro_y", "gyro_z",
-                "acc_x", "acc_y", "acc_z", "tof_age", "floor_guard", "yaw_ap"]
+                "acc_x", "acc_y", "acc_z", "tof_age", "floor_guard", "yaw_ap",
+                "land_cmd", "lt_ex", "lt_ey", "lt_epsi", "lt_valid", "land_px", "land_py", "land_pyaw"]
 
 
 def fields(n_tof: int) -> list[str]:
@@ -173,10 +180,11 @@ def parse_reset_info(text: str) -> dict[str, str]:
 
 
 def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu,
-             n_tof: int = 6, yaw_ap: float = float("nan")) -> list[str]:
+             n_tof: int = 6, yaw_ap: float = float("nan"), land=None) -> list[str]:
     """Одна строка записи. cmd = (roll, pitch, yaw_rate, thrust, src[, floor_guard]); truth = (x, y, z, yaw,
     roll, pitch); vel = (vx, vy, vz); tof — n_tof дальностей; imu = (roll, pitch, gx, gy, gz,
-    ax, ay, az); yaw_ap — курс по оценке автопилота. Нет данных → nan."""
+    ax, ay, az); yaw_ap — курс по оценке автопилота; land = (cmd, ex, ey, epsi, valid, px, py, pyaw) —
+    цель посадки (узла цели нет — nan). Нет данных → nan."""
     nan = float("nan")
     cmd = cmd or (nan, nan, nan, nan, nan)
     guard = cmd[5] if len(cmd) > 5 else 0.0
@@ -184,7 +192,7 @@ def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu,
     tof = (list(tof) if tof else []) + [nan] * n_tof
     imu = imu or (nan,) * 8
     vals = [t, *cmd[:4], *truth[:4], *tof[:n_tof], cmd[4], truth[4], truth[5], *vel, height,
-            *imu, tof_age, guard, yaw_ap]
+            *imu, tof_age, guard, yaw_ap, *(land or (nan,) * 8)]
     return [f"{v:.6f}" for v in vals]
 
 
@@ -260,6 +268,11 @@ class WormRecorder(Node):
         self.create_subscription(Float32MultiArray, "/worm/cmd_applied", self._cmd_cb, 10)
         self.create_subscription(LaserScan, "/worm/tof", self._tof_cb, 10)
         self.create_subscription(Range, "/worm/height", self._height_cb, 10)
+        # цель посадки (серия P): что видел пилот и где точка посадки — в колонки записи
+        self._lt: tuple | None = None
+        self._lstate: tuple | None = None
+        self.create_subscription(Float32MultiArray, "/worm/land_target", self._lt_cb, 10)
+        self.create_subscription(Float32MultiArray, "/worm/land_state", self._lstate_cb, 10)
         self.create_subscription(Imu, "/mavros/imu/data", self._imu_cb, qos_profile_sensor_data)
         # истина конца эпизода (положение, скорости, касания стен и пола) — в meta.json (в ROS не публикуется, цель R3);
         # считается при закрытии записи, пилоту в полёте не даётся
@@ -360,6 +373,19 @@ class WormRecorder(Node):
         self._tof = [float(v) for v in m.ranges[:self.n_tof]]
         self._tof_t = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
 
+    def _lt_cb(self, m: Float32MultiArray) -> None:
+        if len(m.data) >= 4:
+            self._lt = tuple(float(v) for v in m.data[:4])
+
+    def _lstate_cb(self, m: Float32MultiArray) -> None:
+        if len(m.data) >= 4:
+            self._lstate = tuple(float(v) for v in m.data[:4])
+
+    def _land(self) -> tuple | None:
+        if self._lt is None or self._lstate is None:
+            return None
+        return (self._lstate[0], *self._lt, *self._lstate[1:])
+
     def _height_cb(self, m: Range) -> None:
         self._height = float(m.range)
 
@@ -449,6 +475,10 @@ class WormRecorder(Node):
             truth = {"error": str(e)}
         self._meta.update({"rows": self._n, "duration_s": self._n * self.dt, "closed_by": why,
                            "floor_guard_rows": self._guard_rows, "truth": truth})
+        try:                                       # итог посадки по цели (серия P): промах при касании
+            self._meta["landing"] = worm_truth.landing_from_csv(csv_path, truth)
+        except Exception as e:  # noqa: BLE001
+            self._meta["landing"] = {"error": str(e)}
         if self.record_layers:                     # сообщений на поток и меток времени назад за эпизод
             self._meta["layer_stats"] = {"s1": self.s1.take_stats(), "s2": self.s2.take_stats()}
         self._meta_path.write_text(json.dumps(self._meta, ensure_ascii=False, indent=2) + "\n")
@@ -462,7 +492,7 @@ class WormRecorder(Node):
             truth, vel = self._truth, self._vel
         age = float("nan") if self._tof_t is None else now - self._tof_t
         row = make_row(now - self._t0, self._cmd, truth, vel, self._tof, age,
-                       self._height, self._imu, n_tof=self.n_tof, yaw_ap=self._yaw_ap)
+                       self._height, self._imu, n_tof=self.n_tof, yaw_ap=self._yaw_ap, land=self._land())
         if self.record_layers:
             row += [f"{v:.6f}" for v in self.s1.row(now) + self.s2.row(now)]
         self._w.writerow(row)
