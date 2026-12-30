@@ -751,6 +751,12 @@ def _drift(meta):
     return d if len(d.get("t", [])) else None
 
 
+def _g3(d) -> str:
+    """Подпись варианта расчёта: ключ drift.tilt_predict из колонки drift_ep (нет колонки — расчёт до Г3)."""
+    v = d.get("tilt_predict")
+    return "Г3 выкл" if v is None or not v[0] else "Г3 вкл"
+
+
 def t_5_1(c, meta, cfg, spec):
     """Увод против истины: медиана ошибки положения (место → дрон, оси корпуса)."""
     d = _drift(meta)
@@ -760,7 +766,7 @@ def t_5_1(c, meta, cfg, spec):
     ea = np.degrees(np.abs(wrap(d["drift_dpsi"] - d["true_dpsi"])))
     v = float(np.median(e))
     return {"value": v, "limit": spec["base"], "first_t": _first(d, e > spec["base"]),
-            "cond": f"строк {len(e)}; курс {np.median(ea):.2f}°, скорость "
+            "cond": f"{_g3(d)}; строк {len(e)}; курс {np.median(ea):.2f}°, скорость "
                     f"{np.median(np.hypot(d['drift_vx'] - d['true_vx'], d['drift_vy'] - d['true_vy'])) * 100:.1f} см/с (медианы)",
             "series": {"t": d["t"], "err_pos": e, "err_yaw_deg": ea}}
 
@@ -776,7 +782,7 @@ def t_5_2(c, meta, cfg, spec):
               np.abs(wrap(d["drift_dpsi"] - d["true_dpsi"])) / d["drift_sigma_psi"]]
     out = (z > k).any(1)
     return {"value": float(out.mean()), "limit": spec["base"], "first_t": _first(d, out),
-            "cond": f"строк {len(out)}; |e|/σ медиана {np.median(z):.2f}",
+            "cond": f"{_g3(d)}; строк {len(out)}; |e|/σ медиана {np.median(z):.2f}",
             "series": {"t": d["t"], "z_max": z.max(1)}}
 
 
