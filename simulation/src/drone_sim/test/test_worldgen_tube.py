@@ -109,3 +109,37 @@ def test_ledges_width_count_and_solid_body(width: float) -> None:
         _, w = wg.generate({"kind": "tube", "seed": 1, "params": {"section": section, "size": 2.0,
                                                                     "groove_w": width}})
         assert len(w["solids"]) == n and w["sdf"].count('<model name="wall_9') == n
+
+
+@pytest.mark.parametrize("params", [{"section": "pentagon", "tilt_deg": 10.0, "height": 20.0, "world_yaw": 0.7},
+                                    {"section": "square", "size": 3.0, "taper_top": 0.0, "height": 20.0},
+                                    {"section": "round", "tilt_deg": 5.0, "taper_top": 0.5, "height": 10.0}])
+def test_tilted_and_tapered_walls_match_section_function(params: dict) -> None:
+    """Внутренняя грань каждой наклонной коробки Gazebo лежит на сечении(z) из geometry.yaml."""
+    spec, w = wg.generate({"kind": "tube", "seed": 3, "params": {"world_dx": 0.0, "world_dy": 0.0,
+                                                                 "world_yaw": 0.0, **params}})
+    g = wg.geometry_doc(w, spec)
+    t, h = g["tube"], g["wall_height"]
+    c, d = np.array(t["center"]), np.array(t["axis_per_m"])
+    boxes = re.findall(r'<model name="wall_\d+">.*?<pose>([^<]+)</pose>.*?<size>([^<]+)</size>', w["sdf"], re.S)
+    assert len(boxes) == len(g["segments"])
+    for (pose, size), (x1, y1, x2, y2) in zip(boxes, g["segments"]):
+        x, y, z, r, p, yw = map(float, pose.split())
+        rz = np.array([[math.cos(yw), -math.sin(yw), 0], [math.sin(yw), math.cos(yw), 0], [0, 0, 1]])
+        ry = np.array([[math.cos(p), 0, math.sin(p)], [0, 1, 0], [-math.sin(p), 0, math.cos(p)]])
+        rx = np.array([[1, 0, 0], [0, math.cos(r), -math.sin(r)], [0, math.sin(r), math.cos(r)]])
+        n = (rz @ ry @ rx)[:, 1]                               # нормаль коробки
+        thick = float(size.split()[1])
+        mid = np.array([(x1 + x2) / 2, (y1 + y2) / 2])
+        for zz in (0.0, h / 2, h * 0.9):
+            s = 1 + (t["taper_top"] - 1) * zz / h
+            pt = np.array([*(c + d * zz + s * (mid - c)), zz])      # середина грани на высоте zz
+            assert abs(abs(n @ (pt - [x, y, z])) - thick / 2) < 2e-3
+    x0, y0, x1, y1 = g["bounds"]
+    top = c + d * h
+    assert x0 < top[0] < x1 and y0 < top[1] < y1
+
+
+def test_tilt_refused_for_concave_section() -> None:
+    with pytest.raises(ValueError):
+        wg.generate({"kind": "tube", "seed": 1, "params": {"section": "groove", "tilt_deg": 10.0}})

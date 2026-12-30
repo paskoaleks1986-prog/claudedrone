@@ -107,7 +107,8 @@ DEFAULTS = {
     "shape": {"family": None, "size": room_shapes.SIZE},
     # вертикальная труба (TASK-218): сечение section, size — поперечник (вписанный диаметр; у трапеции и
     # прямоугольника — меньшая сторона), height — высота стен, groove_w — ширина желоба
-    "tube": {"section": None, "groove_w": 0.2, "bend": 0.25, "height": 7.5},
+    "tube": {"section": None, "groove_w": 0.2, "bend": 0.25, "height": 7.5,
+             "tilt_deg": 0.0, "taper_top": 1.0},
 }
 KINDS = tuple(DEFAULTS)
 CLOSED_KINDS = ("corridor", "room", "hall", "shape", "tube")
@@ -116,6 +117,8 @@ TUBE_SECTIONS = ("square", "rect", "trapezoid", "rhombus", "pentagon", "pentagon
                  "groove", "two_grooves", "ledge", "two_ledges", "square_one_round", "square_two_round", "square_bent")
 TUBE_MIN_SIZE, TUBE_MAX_SIZE = 1.5, 3.0       # вариант 1 из «Ждёт утверждения»: 1.2 м — следующим шагом
 TUBE_MAX_HEIGHT = 20.0                        # выше 8 м нижний дальномер высоту не меряет (слово Aleks: 10 и 20 м)
+TUBE_CONVEX = ("square", "rect", "trapezoid", "rhombus", "pentagon", "pentagon_irregular", "round")
+TUBE_MAX_TILT = 20.0                          # градусы от вертикали
 BEND_DEPTHS = (0.1, 0.25, 0.4)                # излом стен внутрь: лёгкий, средний, глубокий
 ROUND_N = 48                                  # круг многоугольником: отклонение от окружности ≤ 3.3 мм
 GROOVE_DEPTH, GROOVE_WIDTHS = 0.5, (0.1, 0.2, 0.3)
@@ -195,6 +198,11 @@ def resolve_spec(spec: dict) -> dict:
             raise ValueError(f"tube: size={params['size']} вне {TUBE_MIN_SIZE}…{TUBE_MAX_SIZE} м")
         if not 1.0 <= float(params["height"]) <= TUBE_MAX_HEIGHT:
             raise ValueError(f"tube: height={params['height']} вне 1…{TUBE_MAX_HEIGHT} м")
+        tilt, taper = float(params["tilt_deg"]), float(params["taper_top"])
+        if not 0.0 <= tilt <= TUBE_MAX_TILT or not 0.0 <= taper <= 1.0:
+            raise ValueError(f"tube: tilt_deg 0…{TUBE_MAX_TILT}, taper_top 0…1; дано {tilt}, {taper}")
+        if (tilt or taper != 1.0) and params["section"] not in TUBE_CONVEX:
+            raise ValueError(f"tube: наклон и сужение — только у выпуклых сечений {TUBE_CONVEX}")
         if params["section"] == "two_ledges" and "size" not in given:     # по seed — не уже, чем влезает дрон
             params["size"] = max(float(params["size"]), 2 * (SPAWN_CLEAR + LEDGE_OUT))
         if params["section"] == "two_ledges" and float(params["size"]) / 2 - LEDGE_OUT < SPAWN_CLEAR - 1e-9:
@@ -1220,7 +1228,15 @@ def _finalize(world: dict, spec: dict) -> dict:
     sdf = legacy._HEADER.format(name=name)
     fx, fy, fsx, fsy = world["floor"]
     sdf += _FLOOR_YAW.format(cx=fx, cy=fy, sx=round(fsx, 4), sy=round(fsy, 4), yaw=th)
-    for i, (cx, cy, ln, yaw, col) in enumerate(world["boxes"]):
+    if world.get("tube3d"):
+        t = world["tube3d"]
+        if not identity:
+            t["center"] = list(_xf(t["center"], th, dx, dy))
+            ax, ay = t["axis_per_m"]
+            t["axis_per_m"] = [round(ax * math.cos(th) - ay * math.sin(th), 6),
+                               round(ax * math.sin(th) + ay * math.cos(th), 6)]
+        sdf += _tilted_walls(world, th)
+    for i, (cx, cy, ln, yaw, col) in enumerate([] if world.get("tube3d") else world["boxes"]):
         h = world.get("wall_height")
         sdf += (legacy._wall_box(f"wall_{i:03d}", cx, cy, ln, yaw, col) if h is None else
                 legacy._WALL.format(name=f"wall_{i:03d}", cx=cx, cy=cy, cz=h / 2, yaw=yaw, lx=ln, ly=WALL_T,
@@ -1234,7 +1250,9 @@ def _finalize(world: dict, spec: dict) -> dict:
     if world.get("lid"):                          # прозрачная крышка на верхней кромке стен
         b = world["occ"]["origin"]
         ny, nx = world["occ"]["shape"]
-        sdf += _LID.format(cx=b[0] + nx * RES / 2, cy=b[1] + ny * RES / 2, cz=world["wall_height"] + 0.025,
+        top = world.get("tube3d", {}).get("axis_per_m", (0.0, 0.0))     # крышка — над верхним сечением
+        sdf += _LID.format(cx=b[0] + nx * RES / 2 + top[0] * world["wall_height"],
+                           cy=b[1] + ny * RES / 2 + top[1] * world["wall_height"], cz=world["wall_height"] + 0.025,
                            sx=nx * RES, sy=ny * RES)
     sdf += legacy._FOOTER.format(sx=a["spawn"][0], sy=a["spawn"][1], syaw=a["spawn"][2])
     world["sdf"] = sdf
@@ -1324,6 +1342,40 @@ def _solid_ledges(wld: dict, poly: list, size: float, width: float, color: tuple
                       uy * math.pi / 2, color) for _, uy in tips]
 
 
+def _tilted_walls(world: dict, th: float) -> str:
+    """Стенки наклонной / сужающейся трубы: по одной наклонной коробке на грань. Сечение выпуклое, поэтому
+    выступ коробки за ребро грани остаётся снаружи трубы."""
+    t, h = world["tube3d"], world["wall_height"]
+    c = np.array(t["center"])
+    axis = np.array(t["axis_per_m"])
+    segs = [o for o in world["surfaces"] if o["type"] == "segment"]
+    out = ""
+    for i, (o, box) in enumerate(zip(segs, world["boxes"])):
+        a, b = np.array(o["p1"], float), np.array(o["p2"], float)
+        mid = (a + b) / 2
+        top = c + axis * h + t["taper_top"] * (mid - c)
+        u = np.array([*(top - mid), h])
+        ex = np.array([*(b - a), 0.0]) / np.linalg.norm(b - a)
+        along = float(u @ ex)
+        ez = u - along * ex
+        length = float(np.linalg.norm(ez))
+        ez /= length
+        ey = np.cross(ez, ex)
+        if ey[:2] @ (mid - c) < 0:                              # ex → обратно, чтобы ey смотрел наружу
+            ex, ey = -ex, -ey
+        centre = np.array([*mid, 0.0]) + u / 2 + ey * WALL_HALF
+        rpy = (math.atan2(ey[2], ez[2]), -math.asin(max(-1.0, min(1.0, ex[2]))), math.atan2(ex[1], ex[0]))
+        col = box[4]
+        block = legacy._WALL.format(name=f"wall_{i:03d}", cx=centre[0], cy=centre[1], cz=centre[2], yaw=0.0,
+                                    lx=np.linalg.norm(b - a) + 2 * abs(along) + WALL_T, ly=WALL_T, lz=length,
+                                    r=col[0], g=col[1], b=col[2])
+        pose = f"<pose>{centre[0]:.4f} {centre[1]:.4f} {centre[2]:.4f} "
+        start = block.index(pose)
+        end = block.index("</pose>", start)
+        out += block[:start] + pose + f"{rpy[0]:.5f} {rpy[1]:.5f} {rpy[2]:.5f}" + block[end:]
+    return out
+
+
 def build_tube(spec: dict) -> dict:
     """Вертикальная труба постоянного сечения (TASK-218): замкнутый контур, стены высотой height.
     Старт — на оси; у нароста сдвинут от него, чтобы зазор центра был не меньше SPAWN_CLEAR."""
@@ -1340,6 +1392,10 @@ def build_tube(spec: dict) -> dict:
                                               f"высота {p['height']} м; geometry = видимые ПОВЕРХНОСТИ")
     wld["wall_height"] = float(p["height"])
     wld["lid"] = True
+    tilt, taper = float(p["tilt_deg"]), float(p["taper_top"])
+    if tilt or taper != 1.0:                      # сечение как функция высоты (ось наклонена в сторону +x)
+        wld["tube3d"] = {"center": [0.0, 0.0], "axis_per_m": [round(math.tan(math.radians(tilt)), 6), 0.0],
+                         "taper_top": taper}
     if p["section"] in ("ledge", "two_ledges"):
         _solid_ledges(wld, poly, size, float(p["groove_w"]), (0.9, 0.55, 0.15))
     if p["section"] in ("groove", "two_grooves"):            # стенки желоба подкрашены
@@ -1384,7 +1440,7 @@ def geometry_doc(world: dict, spec: dict) -> dict:
     """Геометрия для учебной среды: список отрезков и окружностей видимых поверхностей."""
     a = world["arena"]
     occ = world["occ"]
-    return {
+    doc = {
         "format": FORMAT, "name": world["name"], "kind": spec["kind"], "seed": spec["seed"],
         "closed": bool(world["closed"]),
         "segments": [[*s["p1"], *s["p2"]] for s in world["surfaces"] if s["type"] == "segment"],
@@ -1449,6 +1505,14 @@ def geometry_doc(world: dict, spec: dict) -> dict:
                       f"{SPAWN_NEAR} — стена в дальности ToF со спавна",
         },
     }
+    t = world.get("tube3d")
+    if t:                                         # сечение — функция высоты; границы — с учётом сноса оси
+        doc["tube"] = {**t, "height": world["wall_height"]}
+        dx, dy = (v * world["wall_height"] for v in t["axis_per_m"])
+        x0, y0, x1, y1 = doc["bounds"]
+        doc["bounds"] = [round(x0 + min(dx, 0), 4), round(y0 + min(dy, 0), 4),
+                         round(x1 + max(dx, 0), 4), round(y1 + max(dy, 0), 4)]
+    return doc
 
 
 def truth_doc(world: dict, spec: dict) -> dict:

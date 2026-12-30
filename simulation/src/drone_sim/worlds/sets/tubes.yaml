@@ -97,3 +97,7 @@ worlds:
   - {kind: tube, seed: 1916, name: tube_square_bent10_h20, params: {section: square_bent, size: 2.0, height: 20.0, bend: 0.1, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1917, name: tube_square_bent25_h20, params: {section: square_bent, size: 2.0, height: 20.0, bend: 0.25, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1918, name: tube_square_bent40_h20, params: {section: square_bent, size: 2.0, height: 20.0, bend: 0.4, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  # наклонный пятиугольник (наклон 10° — допущение) и квадрат, сужающийся от 3 м до нуля (слово Aleks 19:16, 19:45)
+  - {kind: tube, seed: 1940, name: tube_pentagon_tilt10_h10, params: {section: pentagon, size: 2.0, height: 10.0, tilt_deg: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1941, name: tube_pentagon_tilt10_h20, params: {section: pentagon, size: 2.0, height: 20.0, tilt_deg: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1942, name: tube_square_taper_h20, params: {section: square, size: 3.0, height: 20.0, taper_top: 0.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
