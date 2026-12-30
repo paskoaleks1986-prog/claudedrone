@@ -214,7 +214,8 @@ def landing_result(cols: dict, touch_rows: list[int]) -> dict | None:
 class LandAlign:
     """ПРОВЕРОЧНОЕ управление посадкой по цели (не пилот и не образец для него): сводит ошибку land_target
     к нулю наклоном и рысканием. Чистая логика без ROS — одна для скрипта серии стенда и проверки в среде.
-    Вход — то, что видит пилот: (ex, ey, epsi, valid). Скорость сближения — сглаженная разность отсчётов;
+    Вход — то, что видит пилот: (ex, ey, epsi, valid). Скорость сближения — сглаженная разность отсчётов
+    (vel_tau 0.1 с: при 0.4 с контур на стенде качался ±0.3 м, промах 24–36 см против 4 см; TASK-220);
     постоянный снос (ошибка оценки наклона автопилота, ~0.1 м/с²) снимает накопитель.
     Выход — (roll, pitch, yaw_rate) в знаках worm_cmd_node: pitch + → ускорение вперёд, roll + → вправо,
     yaw_rate + → против часовой. Нет отсчёта (valid = 0) — нули."""
@@ -222,7 +223,7 @@ class LandAlign:
     G = 9.81
 
     def __init__(self, *, kp: float = 1.0, kd: float = 1.8, tilt_max: float = math.radians(5.0),
-                 k_yaw: float = 1.0, yaw_rate_max: float = 0.6, vel_tau: float = 0.4,
+                 k_yaw: float = 1.0, yaw_rate_max: float = 0.6, vel_tau: float = 0.1,
                  ki: float = 0.5, i_max: float = 0.6) -> None:
         self.kp, self.kd, self.tilt_max, self.ki, self.i_max = kp, kd, tilt_max, ki, i_max
         self.k_yaw, self.yaw_rate_max, self.vel_tau = k_yaw, yaw_rate_max, vel_tau
