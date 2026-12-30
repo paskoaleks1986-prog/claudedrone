@@ -1,5 +1,5 @@
 set: tubes
-# миры-трубы: сечения и высоты по слову Aleks 2026-12-30 19:16 (TASK-218), поперечник 2 м
+# миры-трубы: сечения и высоты по слову Aleks 2026-12-30 (19:16, 19:32), поперечник 2 м
 worlds:
   - {kind: tube, seed: 1900, name: tube_square_h3, params: {section: square, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1901, name: tube_rect_h3, params: {section: rect, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
@@ -8,7 +8,12 @@ worlds:
   - {kind: tube, seed: 1904, name: tube_pentagon_h3, params: {section: pentagon, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1905, name: tube_pentagon_irregular_h3, params: {section: pentagon_irregular, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1906, name: tube_round_h3, params: {section: round, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
-  - {kind: tube, seed: 1907, name: tube_ledge_h3, params: {section: ledge, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1930, name: tube_ledge_w10_h3, params: {section: ledge, groove_w: 0.1, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1931, name: tube_ledge_w20_h3, params: {section: ledge, groove_w: 0.2, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1932, name: tube_ledge_w30_h3, params: {section: ledge, groove_w: 0.3, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1933, name: tube_two_ledges_w10_h3, params: {section: two_ledges, groove_w: 0.1, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1934, name: tube_two_ledges_w20_h3, params: {section: two_ledges, groove_w: 0.2, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1935, name: tube_two_ledges_w30_h3, params: {section: two_ledges, groove_w: 0.3, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1908, name: tube_square_one_round_h3, params: {section: square_one_round, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1909, name: tube_square_two_round_h3, params: {section: square_two_round, size: 2.0, height: 3.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1910, name: tube_groove_w10_h3, params: {section: groove, size: 2.0, height: 3.0, groove_w: 0.1, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
@@ -27,7 +32,12 @@ worlds:
   - {kind: tube, seed: 1904, name: tube_pentagon_h7p5, params: {section: pentagon, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1905, name: tube_pentagon_irregular_h7p5, params: {section: pentagon_irregular, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1906, name: tube_round_h7p5, params: {section: round, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
-  - {kind: tube, seed: 1907, name: tube_ledge_h7p5, params: {section: ledge, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1930, name: tube_ledge_w10_h7p5, params: {section: ledge, groove_w: 0.1, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1931, name: tube_ledge_w20_h7p5, params: {section: ledge, groove_w: 0.2, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1932, name: tube_ledge_w30_h7p5, params: {section: ledge, groove_w: 0.3, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1933, name: tube_two_ledges_w10_h7p5, params: {section: two_ledges, groove_w: 0.1, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1934, name: tube_two_ledges_w20_h7p5, params: {section: two_ledges, groove_w: 0.2, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1935, name: tube_two_ledges_w30_h7p5, params: {section: two_ledges, groove_w: 0.3, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1908, name: tube_square_one_round_h7p5, params: {section: square_one_round, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1909, name: tube_square_two_round_h7p5, params: {section: square_two_round, size: 2.0, height: 7.5, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1910, name: tube_groove_w10_h7p5, params: {section: groove, size: 2.0, height: 7.5, groove_w: 0.1, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
@@ -46,7 +56,12 @@ worlds:
   - {kind: tube, seed: 1904, name: tube_pentagon_h10, params: {section: pentagon, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1905, name: tube_pentagon_irregular_h10, params: {section: pentagon_irregular, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1906, name: tube_round_h10, params: {section: round, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
-  - {kind: tube, seed: 1907, name: tube_ledge_h10, params: {section: ledge, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1930, name: tube_ledge_w10_h10, params: {section: ledge, groove_w: 0.1, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1931, name: tube_ledge_w20_h10, params: {section: ledge, groove_w: 0.2, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1932, name: tube_ledge_w30_h10, params: {section: ledge, groove_w: 0.3, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1933, name: tube_two_ledges_w10_h10, params: {section: two_ledges, groove_w: 0.1, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1934, name: tube_two_ledges_w20_h10, params: {section: two_ledges, groove_w: 0.2, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1935, name: tube_two_ledges_w30_h10, params: {section: two_ledges, groove_w: 0.3, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1908, name: tube_square_one_round_h10, params: {section: square_one_round, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1909, name: tube_square_two_round_h10, params: {section: square_two_round, size: 2.0, height: 10.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1910, name: tube_groove_w10_h10, params: {section: groove, size: 2.0, height: 10.0, groove_w: 0.1, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
@@ -65,7 +80,12 @@ worlds:
   - {kind: tube, seed: 1904, name: tube_pentagon_h20, params: {section: pentagon, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1905, name: tube_pentagon_irregular_h20, params: {section: pentagon_irregular, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1906, name: tube_round_h20, params: {section: round, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
-  - {kind: tube, seed: 1907, name: tube_ledge_h20, params: {section: ledge, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1930, name: tube_ledge_w10_h20, params: {section: ledge, groove_w: 0.1, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1931, name: tube_ledge_w20_h20, params: {section: ledge, groove_w: 0.2, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1932, name: tube_ledge_w30_h20, params: {section: ledge, groove_w: 0.3, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1933, name: tube_two_ledges_w10_h20, params: {section: two_ledges, groove_w: 0.1, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1934, name: tube_two_ledges_w20_h20, params: {section: two_ledges, groove_w: 0.2, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
+  - {kind: tube, seed: 1935, name: tube_two_ledges_w30_h20, params: {section: two_ledges, groove_w: 0.3, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1908, name: tube_square_one_round_h20, params: {section: square_one_round, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1909, name: tube_square_two_round_h20, params: {section: square_two_round, size: 2.0, height: 20.0, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}
   - {kind: tube, seed: 1910, name: tube_groove_w10_h20, params: {section: groove, size: 2.0, height: 20.0, groove_w: 0.1, world_yaw: 0.0, world_dx: 0.0, world_dy: 0.0}}

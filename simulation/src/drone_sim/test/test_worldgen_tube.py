@@ -38,7 +38,11 @@ def _box_faces(sdf: str) -> np.ndarray:
 @pytest.mark.parametrize("section", wg.TUBE_SECTIONS)
 @pytest.mark.parametrize("size", [1.5, 2.2, 3.0])
 def test_gazebo_walls_match_surfaces(section: str, size: float) -> None:
-    for gw in (wg.GROOVE_WIDTHS if "groove" in section else (0.2,)):
+    if section == "two_ledges" and size / 2 - wg.LEDGE_OUT < wg.SPAWN_CLEAR:
+        with pytest.raises(ValueError):
+            wg.generate({"kind": "tube", "seed": 3, "params": {"section": section, "size": size}})
+        return
+    for gw in (wg.GROOVE_WIDTHS if "groove" in section or "ledge" in section else (0.2,)):
         spec, w = wg.generate({"kind": "tube", "seed": 3, "params": {
             "section": section, "size": size, "groove_w": gw, "bend": 0.1, "world_yaw": 0.0, "world_dx": 0.0,
             "world_dy": 0.0}})
@@ -91,6 +95,17 @@ def test_semicircle_and_bent_squares() -> None:
 
 
 def test_grooves_and_ledge_are_tinted_only_there() -> None:
-    for section, walls in (("groove", 3), ("two_grooves", 6), ("ledge", 3), ("round", 0)):
+    for section, walls in (("groove", 3), ("two_grooves", 6), ("ledge", 0), ("two_ledges", 0), ("round", 0)):
         _, w = wg.generate({"kind": "tube", "seed": 1, "params": {"section": section, "size": 2.0}})
         assert sum(b[4] != (0.78, 0.78, 0.82) for b in w["boxes"]) == walls, section
+
+
+@pytest.mark.parametrize("width", wg.GROOVE_WIDTHS)
+def test_ledges_width_count_and_solid_body(width: float) -> None:
+    for section, n in (("ledge", 1), ("two_ledges", 2)):
+        p = np.array(wg.tube_polygon(section, 2.0, groove_w=width))
+        tips = p[np.hypot(*p.T) < 0.9]
+        assert len(tips) == 2 * n and np.ptp(tips[:, 0]) == pytest.approx(width, abs=1e-3)
+        _, w = wg.generate({"kind": "tube", "seed": 1, "params": {"section": section, "size": 2.0,
+                                                                    "groove_w": width}})
+        assert len(w["solids"]) == n and w["sdf"].count('<model name="wall_9') == n
