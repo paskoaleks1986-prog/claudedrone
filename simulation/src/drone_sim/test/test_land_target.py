@@ -32,7 +32,7 @@ def test_config_numbers_are_the_ones_from_the_task() -> None:
     with pytest.raises(ValueError):
         L.LandTargetConfig.load({"source": "lidar"})
     with pytest.raises(ValueError):
-        L.LandTarget(1, L.LandTargetConfig.load({"source": "carto"}), 0.01)     # картографа нет — не подделываем
+        _lt().set_external(np.zeros((1, 4)), np.zeros((1, 3)))                  # truth чужих значений не берёт
 
 
 def test_error_is_vector_from_drone_to_point_in_body_axes() -> None:
@@ -154,7 +154,7 @@ def test_land_target_node_gives_pilot_only_the_error_and_only_on_command() -> No
     """Истина выходит наружу двумя топиками: ошибка до цели (пилоту) и точка посадки (рекордеру)."""
     text = (SRC / "worm_land_target_node.py").read_text()
     pubs = [ln for ln in text.splitlines() if "create_publisher(" in ln]
-    assert len(pubs) == 2 and any('"/worm/land_target"' in ln for ln in pubs) \
+    assert len(pubs) == 3 and any('"/worm/land_sigma"' in ln for ln in pubs) and any('"/worm/land_target"' in ln for ln in pubs) \
         and any('"/worm/land_state"' in ln for ln in pubs), pubs
     assert "self.lt.cmd[0] = False" in text                  # сброс эпизода снимает команду посадки
     # пилотные узлы стенда точку посадки в мире не читают
@@ -172,3 +172,36 @@ def test_plan_segment_carries_land_command() -> None:
         assert not flags[0] and flags[-1] and not ep["assist"]
         assert ep["segments"][-1]["thrust"] == 0.0
     assert we.SEG_DEFAULTS["land"] is False
+
+
+def test_carto_values_pass_only_on_command_and_while_fresh() -> None:
+    lt = _lt(source="carto", carto_timeout_s=0.3)
+    lt.reset(np.ones(1, bool), np.zeros((1, 3)))
+    pos, yaw, big = np.zeros((1, 2)), np.zeros(1), [10.0, 10.0, math.pi]
+    lt.update(pos, yaw, 0.01)
+    assert not lt.value.any() and np.allclose(lt.sigma, big)               # картограф молчит
+    lt.set_external(np.array([[0.4, -0.1, 0.2, 1.0]]), np.array([[0.05, 0.3, 0.02]]))
+    lt.update(pos, yaw, 0.01)
+    assert not lt.value.any() and np.allclose(lt.sigma, big)               # команды посадки нет
+    lt.cmd[0] = True
+    lt.update(pos, yaw, 0.01)
+    assert np.allclose(lt.value, [[0.4, -0.1, 0.2, 1.0]]) and np.allclose(lt.sigma, [[0.05, 0.3, 0.02]])
+    for _ in range(40):
+        lt.update(pos, yaw, 0.01)
+    assert not lt.value.any() and np.allclose(lt.sigma, big)               # отсчёт устарел
+    lt.set_external(np.array([[0.4, -0.1, 0.2, 0.0]]), np.zeros((1, 3)))   # картограф сам говорит «нет»
+    lt.update(pos, yaw, 0.01)
+    assert not lt.value.any() and np.allclose(lt.sigma, big)
+    lt.set_external(np.array([[np.nan, 0.0, 0.0, 1.0]]), np.zeros((1, 3)))  # не число — не цель
+    lt.update(pos, yaw, 0.01)
+    assert not lt.value.any()
+
+
+def test_truth_sigma_is_configured_noise_and_big_without_target() -> None:
+    lt = _lt(delay_s=0.0)
+    lt.reset(np.ones(1, bool), np.zeros((1, 3)))
+    lt.update(np.zeros((1, 2)), np.zeros(1), 0.01)
+    assert np.allclose(lt.sigma, [10.0, 10.0, math.pi])
+    lt.cmd[0] = True
+    lt.update(np.zeros((1, 2)), np.zeros(1), 0.01)
+    assert np.allclose(lt.sigma, [0.02, 0.02, math.radians(1.0)])

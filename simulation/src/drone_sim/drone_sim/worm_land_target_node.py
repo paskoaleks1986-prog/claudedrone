@@ -17,11 +17,15 @@
         epsi   — wrap(курс посадки − курс дрона), рад; valid — 1, если отсчёт есть.
         Без команды посадки и до первого отсчёта — четыре нуля. Шум, частота отсчётов и задержка —
         config/land_target.yaml (тот же код, что в быстрой среде: drone_sim/land_target.py).
+  /worm/land_sigma     std_msgs/Float32MultiArray [sx, sy, spsi] — σ по трём осям (м, м, рад); цели нет — большая
   /worm/land_state     std_msgs/Float32MultiArray [cmd, px, py, pyaw] — ТОЛЬКО для рекордера (колонки
         land_cmd, land_px, land_py, land_pyaw): точка посадки в мире. Пилоту этот топик не давать (цель R3).
 
 Истина вне посадки пилоту по-прежнему недоступна: /worm/land_target — нули, пока нет команды.
-source: carto в конфигурации — узел цель не выдаёт (её должен давать картограф) и говорит об этом в логе.
+source: carto в конфигурации (или параметр узла source) — цель берётся у картографа:
+  /worm/carto_target   std_msgs/Float32MultiArray [ex, ey, epsi, valid, sx, sy, spsi]
+и проходит те же правила (команда посадки, устаревание carto_timeout_s). Точка посадки по истине при этом
+по-прежнему пишется в /worm/land_state — только для записи и оценки картографа, пилоту она не идёт.
 """
 from __future__ import annotations
 
@@ -54,8 +58,9 @@ class WormLandTarget(Node):
         self.model = str(p("gz_model_name", "iris_claudedrone").value)
         self.pub_dt = float(p("publish_dt", 0.05).value)
         seed = int(p("seed", 0).value)
-        self.cfg = LandTargetConfig.load()
-        self.lt = LandTarget(1, self.cfg, STEP, seed or None) if self.cfg.source == "truth" else None
+        source = str(p("source", "").value)
+        self.cfg = LandTargetConfig.load({"source": source} if source else None)
+        self.lt = LandTarget(1, self.cfg, STEP, seed or None)
         self._lock = threading.Lock()
         self._truth: tuple[float, float, float] | None = None
         self._last: float | None = None
@@ -71,6 +76,9 @@ class WormLandTarget(Node):
 
         self.pub = self.create_publisher(Float32MultiArray, "/worm/land_target", 10)
         self.state_pub = self.create_publisher(Float32MultiArray, "/worm/land_state", 10)
+        self.sigma_pub = self.create_publisher(Float32MultiArray, "/worm/land_sigma", 10)
+        if self.cfg.source == "carto":
+            self.create_subscription(Float32MultiArray, "/worm/carto_target", self._carto_cb, 10)
         self.create_subscription(Bool, "/worm/land_cmd", self._cmd_cb, 10)
         self.create_subscription(Pose2D, "/worm/land_point", self._point_cb, 10)
         self.create_subscription(Bool, "/worm/episode_ready", self._ready_cb, 10)
@@ -78,15 +86,16 @@ class WormLandTarget(Node):
         self.create_subscription(Pose2D, "/worm/episode_reset_ground", self._reset_cb, 10)
         self.create_timer(STEP, self._tick)
         c = self.cfg
-        if self.lt is None:
-            self.get_logger().warn("land_target.source=carto: заменитель цель НЕ выдаёт — её должен давать картограф")
+        if c.source == "carto":
+            self.get_logger().info(f"worm_land_target_node: source=carto, цель из /worm/carto_target, устаревание "
+                                   f"{c.carto_timeout_s} с; выдаётся только при /worm/land_cmd")
         else:
             self.get_logger().info(
                 f"worm_land_target_node: source=truth, σ {c.sigma_m} м / {c.sigma_deg}°, {c.rate_hz} Гц, "
                 f"задержка {c.delay_s} с; истина Gazebo {gz_topic}; выдаётся только при /worm/land_cmd")
-            if c.point != "start":
-                self.get_logger().warn(f"land_target.point={c.point}: на стенде точка — поза старта либо "
-                                       "/worm/land_point (случайную точку выбирает скрипт серии)")
+        if c.point != "start":
+            self.get_logger().warn(f"land_target.point={c.point}: на стенде точка — поза старта либо "
+                                   "/worm/land_point (случайную точку выбирает скрипт серии)")
 
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
@@ -101,32 +110,31 @@ class WormLandTarget(Node):
             return
 
     def _cmd_cb(self, m: Bool) -> None:
-        if self.lt is not None:
-            self.lt.cmd[0] = bool(m.data)
+        self.lt.cmd[0] = bool(m.data)
 
     def _point_cb(self, m: Pose2D) -> None:
-        if self.lt is not None:
-            self.lt.point[0] = (m.x, m.y, m.theta)
-            self._have_point = True
-            self.get_logger().info(f"точка посадки задана: x {m.x:.2f}, y {m.y:.2f}, курс {m.theta:.2f} рад")
+        self.lt.point[0] = (m.x, m.y, m.theta)
+        self._have_point = True
+        self.get_logger().info(f"точка посадки задана: x {m.x:.2f}, y {m.y:.2f}, курс {m.theta:.2f} рад")
 
     def _reset_cb(self, _m: Pose2D) -> None:
-        if self.lt is not None:
-            self.lt.cmd[0] = False
-            self._have_point = False
+        self.lt.cmd[0] = False
+        self._have_point = False
 
     def _ready_cb(self, m: Bool) -> None:
         with self._lock:
             truth = self._truth
-        if m.data and self.lt is not None and truth is not None:
+        if m.data and truth is not None:
             self.lt.reset(np.ones(1, bool), np.array([truth]))
             self._have_point = True
             self.get_logger().info(f"точка посадки эпизода — поза старта: x {truth[0]:.2f}, y {truth[1]:.2f}, "
                                    f"курс {truth[2]:.2f} рад")
 
+    def _carto_cb(self, m: Float32MultiArray) -> None:
+        if len(m.data) >= 7:
+            self.lt.set_external(np.array([m.data[:4]]), np.array([m.data[4:7]]))
+
     def _tick(self) -> None:
-        if self.lt is None:
-            return
         now = self._now()
         with self._lock:
             truth = self._truth
@@ -139,7 +147,7 @@ class WormLandTarget(Node):
         self._last += n * STEP
         if now - self._last > 0.2:                                 # пауза симуляции: не догонять
             self._last = now
-        if not self._have_point:
+        if not self._have_point and self.cfg.source == "truth":
             self.lt.cmd[0] = False
         pos, yaw = np.array([truth[:2]]), np.array([truth[2]])
         for _ in range(n):
@@ -148,6 +156,7 @@ class WormLandTarget(Node):
         if self._since_pub >= self.pub_dt - 1e-9:
             self._since_pub = 0.0
             self.pub.publish(Float32MultiArray(data=[float(v) for v in self.lt.value[0]]))
+            self.sigma_pub.publish(Float32MultiArray(data=[float(v) for v in self.lt.sigma[0]]))
             pt = self.lt.point[0]
             self.state_pub.publish(Float32MultiArray(
                 data=[float(self.lt.cmd[0]), float(pt[0]), float(pt[1]), float(pt[2])]))
