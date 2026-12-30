@@ -115,10 +115,11 @@ CLOSED_KINDS = ("corridor", "room", "hall", "shape", "tube")
 # сечения труб — по списку Aleks 2026-12-30 (19:05)
 TUBE_SECTIONS = ("square", "rect", "trapezoid", "rhombus", "pentagon", "pentagon_irregular", "round",
                  "groove", "two_grooves", "ledge", "two_ledges", "square_one_round", "square_two_round", "square_bent")
-TUBE_MIN_SIZE, TUBE_MAX_SIZE = 1.5, 3.0       # вариант 1 из «Ждёт утверждения»: 1.2 м — следующим шагом
+TUBE_MIN_SIZE, TUBE_MAX_SIZE = 1.2, 3.0       # диапазон Aleks 2026-12-30 (17:11)
+TUBE_CLEAR = DRONE_R + 0.02                   # в трубе дрон обязан хотя бы помещаться (в 1.2 м — впритык)
 TUBE_MAX_HEIGHT = 20.0                        # выше 8 м нижний дальномер высоту не меряет (слово Aleks: 10 и 20 м)
 TUBE_CONVEX = ("square", "rect", "trapezoid", "rhombus", "pentagon", "pentagon_irregular", "round")
-TUBE_MAX_TILT = 20.0                          # градусы от вертикали
+TUBE_MAX_TILT = 45.0                          # градусы от вертикали
 BEND_DEPTHS = (0.1, 0.25, 0.4)                # излом стен внутрь: лёгкий, средний, глубокий
 ROUND_N = 48                                  # круг многоугольником: отклонение от окружности ≤ 3.3 мм
 GROOVE_DEPTH, GROOVE_WIDTHS = 0.5, (0.1, 0.2, 0.3)
@@ -205,14 +206,14 @@ def resolve_spec(spec: dict) -> dict:
             raise ValueError(f"tube: наклон и сужение — только у выпуклых сечений {TUBE_CONVEX}")
         if params["section"] == "two_ledges" and "size" not in given:     # по seed — не уже, чем влезает дрон
             params["size"] = max(float(params["size"]), 2 * (SPAWN_CLEAR + LEDGE_OUT))
-        if params["section"] == "two_ledges" and float(params["size"]) / 2 - LEDGE_OUT < SPAWN_CLEAR - 1e-9:
+        if params["section"] == "two_ledges" and float(params["size"]) / 2 - LEDGE_OUT < TUBE_CLEAR - 1e-9:
             raise ValueError(f"tube: two_ledges при size={params['size']} — между наростами нет места дрону")
         if params["section"] in ("groove", "two_grooves", "ledge", "two_ledges"):    # ширина желоба / нароста
             if "groove_w" not in given and seed is not None:
                 params["groove_w"] = GROOVE_WIDTHS[(int(seed) // len(TUBE_SECTIONS)) % len(GROOVE_WIDTHS)]
         if params["section"] == "square_bent" and "bend" not in given:      # по seed — мельче в узкой трубе
             params["bend"] = round(min(float(params["bend"]), float(params["size"]) / 2 - SPAWN_CLEAR), 3)
-        if params["section"] == "square_bent" and not 0 < float(params["bend"]) <= float(params["size"]) / 2 - SPAWN_CLEAR:
+        if params["section"] == "square_bent" and not 0 < float(params["bend"]) <= float(params["size"]) / 2 - TUBE_CLEAR:
             raise ValueError(f"tube: bend={params['bend']} — у оси не остаётся места дрону")
     name = spec.get("name") or (f"{kind}_s{seed}" if seed is not None else kind)
     if kind == "tube" and not spec.get("name"):
@@ -1384,7 +1385,8 @@ def build_tube(spec: dict) -> dict:
     poly = tube_polygon(p["section"], size, float(p["groove_w"]), 0 if spec["seed"] is None else spec["seed"],
                         float(p["bend"]))
     tip = math.sqrt((size / 2) ** 2 - (float(p["groove_w"]) / 2) ** 2) - LEDGE_OUT     # от оси до конца нароста
-    shift = max(0.0, SPAWN_CLEAR + 0.01 - tip) if p["section"] == "ledge" else 0.0
+    room = max(0.0, (size / 2 - tip) / 2)                    # середина просвета напротив нароста
+    shift = min(room, max(0.0, SPAWN_CLEAR + 0.01 - tip)) if p["section"] == "ledge" else 0.0
     spawn = (0.0, round(-shift, 3))
     wld = _assemble(spec, stage="tube", faces=_polygon_faces(poly), bounds=_bounds(poly), inside_pt=spawn,
                     closed=True, spawn=spawn, goal=(0.0, round(-shift + 0.1, 3)), poly_n=len(poly),

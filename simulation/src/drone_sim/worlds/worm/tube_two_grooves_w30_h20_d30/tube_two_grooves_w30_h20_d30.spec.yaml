@@ -1,0 +1,21 @@
+format: worldgen_v1
+name: tube_two_grooves_w30_h20_d30
+kind: tube
+seed: 4092
+params:
+  section: two_grooves
+  groove_w: 0.3
+  bend: 0.25
+  height: 20.0
+  tilt_deg: 0.0
+  taper_top: 1.0
+  relief_depth: 0.0
+  relief_width: 0.6
+  relief_step: 1.5
+  spawn_dist: null
+  spawn_at: null
+  size: 3.0
+  world_yaw: 0.0
+  world_dx: 0.0
+  world_dy: 0.0
+  follow_side: left

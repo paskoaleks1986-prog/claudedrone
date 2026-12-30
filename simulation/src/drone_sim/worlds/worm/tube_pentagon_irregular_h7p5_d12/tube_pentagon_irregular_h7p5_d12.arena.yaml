@@ -1,0 +1,88 @@
+name: tube_pentagon_irregular_h7p5_d12
+stage: tube
+spawn:
+- 0.0
+- -0.0
+- 2.0829
+spawn_note: зазор центра от препятствий ≥ 0.6 м, нос на цель
+finish:
+  type: point
+  x: 0.0
+  y: 0.1
+  radius: 0.5
+  desc: долетел до точки цели
+followable:
+- type: segment
+  p1:
+  - 0.4993
+  - -0.62
+  p2:
+  - -0.3342
+  - -0.7893
+- type: segment
+  p1:
+  - -0.3342
+  - -0.7893
+  p2:
+  - -0.9042
+  - 0.2248
+- type: segment
+  p1:
+  - -0.9042
+  - 0.2248
+  p2:
+  - 0.0021
+  - 0.8259
+- type: segment
+  p1:
+  - 0.0021
+  - 0.8259
+  p2:
+  - 0.9374
+  - 0.1813
+- type: segment
+  p1:
+  - 0.9374
+  - 0.1813
+  p2:
+  - 0.4993
+  - -0.62
+obstacles:
+- type: segment
+  p1:
+  - 0.4993
+  - -0.62
+  p2:
+  - -0.3342
+  - -0.7893
+- type: segment
+  p1:
+  - -0.3342
+  - -0.7893
+  p2:
+  - -0.9042
+  - 0.2248
+- type: segment
+  p1:
+  - -0.9042
+  - 0.2248
+  p2:
+  - 0.0021
+  - 0.8259
+- type: segment
+  p1:
+  - 0.0021
+  - 0.8259
+  p2:
+  - 0.9374
+  - 0.1813
+- type: segment
+  p1:
+  - 0.9374
+  - 0.1813
+  p2:
+  - 0.4993
+  - -0.62
+r_usable: 1.2
+note: 'worldgen tube pentagon_irregular: поперечник 1.2 м, высота 7.5 м; geometry
+  = видимые ПОВЕРХНОСТИ'
