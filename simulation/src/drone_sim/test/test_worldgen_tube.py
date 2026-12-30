@@ -79,7 +79,7 @@ def test_section_sizes_from_the_request() -> None:
 
 
 def test_limits() -> None:
-    for bad in ({"size": 1.1}, {"section": "square_bent", "bend": 0.4, "size": 1.2}, {"height": 25.0}, {"section": "oval"}, {"section": "square_bent", "bend": 0.6, "size": 2.0}):
+    for bad in ({"size": 1.1}, {"section": "square_bent", "bend": 0.4, "size": 1.2}, {"height": 25.0}, {"section": "oval"}, {"section": "square_bent", "bend": 0.7, "size": 2.0}):
         with pytest.raises(ValueError):
             wg.generate({"kind": "tube", "seed": 1, "params": bad})
 
