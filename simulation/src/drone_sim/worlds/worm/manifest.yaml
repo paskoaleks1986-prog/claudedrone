@@ -210,6 +210,18 @@ worlds:
     set: tubes
     group: null
     dir: tube_pentagon_irregular_h7p5
+  tube_pentagon_tilt10_h10:
+    kind: tube
+    seed: 1940
+    set: tubes
+    group: null
+    dir: tube_pentagon_tilt10_h10
+  tube_pentagon_tilt10_h20:
+    kind: tube
+    seed: 1941
+    set: tubes
+    group: null
+    dir: tube_pentagon_tilt10_h20
   tube_rect_h10:
     kind: tube
     seed: 1901
@@ -402,6 +414,12 @@ worlds:
     set: tubes
     group: null
     dir: tube_square_one_round_h7p5
+  tube_square_taper_h20:
+    kind: tube
+    seed: 1942
+    set: tubes
+    group: null
+    dir: tube_square_taper_h20
   tube_square_two_round_h10:
     kind: tube
     seed: 1909
