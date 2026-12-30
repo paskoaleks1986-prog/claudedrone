@@ -165,3 +165,62 @@ class HeightEstimator:
     def sources(self) -> np.ndarray:
         """(N, 2): виден пол, видна крышка (принят замер не позже fresh_s назад)."""
         return np.stack([self.floor_age <= self.c.fresh_s + 1e-9, self.lid_age <= self.c.fresh_s + 1e-9], axis=1)
+
+
+def pressure_height(pa: float) -> float:
+    """Барометрическая высота по давлению (стандартная атмосфера), м — нужна только разность."""
+    return 44330.0 * (1.0 - (pa / 101325.0) ** 0.1903)
+
+
+class StandAlt:
+    """Обвязка фильтра для стенда (один дрон): замеры приходят по одному, со временем симуляции.
+    Барометр обнуляется по первому замеру нижнего дальномера: до этого оценки нет."""
+
+    def __init__(self, cfg: AltConfig) -> None:
+        self.c, self.e = cfg, HeightEstimator(cfg, 1)
+        self.roll = self.pitch = 0.0
+        self.reset()
+
+    def reset(self) -> None:
+        self.ref = None          # барометрическая высота, отвечающая z = 0
+        self.t = None
+        self._pa = None
+        self.e.reset(np.ones(1, bool))
+
+    @property
+    def ready(self) -> bool:
+        return self.ref is not None
+
+    def _advance(self, t: float) -> None:
+        if self.t is not None and t > self.t:
+            self.e.predict(t - self.t)
+        self.t = t if self.t is None else max(self.t, t)
+
+    def _one(self, fn, t: float, dist: float) -> None:
+        self._advance(t)
+        fn(np.ones(1, bool), np.array([dist if np.isfinite(dist) else np.nan]),
+           np.array([self.roll]), np.array([self.pitch]))
+
+    def pressure(self, t: float, pa: float) -> None:
+        self._pa = pressure_height(pa)
+        if self.ready:
+            self._advance(t)
+            self.e.baro(np.ones(1, bool), np.array([self._pa - self.ref]))
+
+    def down(self, t: float, dist: float) -> None:
+        if not self.ready:
+            if self._pa is None or not np.isfinite(dist):
+                return
+            z0 = dist * np.cos(self.roll) * np.cos(self.pitch) - self.c.mount_down + self.c.floor_top
+            self.e.reset(np.ones(1, bool), z0)
+            self.ref, self.t = self._pa - z0, t
+        self._one(self.e.down, t, dist)
+
+    def up(self, t: float, dist: float) -> None:
+        if self.ready:
+            self._one(self.e.up, t, dist)
+
+    def state(self) -> list[float]:
+        """[z, vz, σz, виден пол, видна крышка]."""
+        src = self.e.sources()[0]
+        return [float(self.e.z[0]), float(self.e.vz[0]), float(self.e.sigma_z[0]), float(src[0]), float(src[1])]

@@ -135,6 +135,13 @@ def generate_launch_description():
         Node(package='drone_sim', executable='height_worm_node',
              name='height_worm_node', output='screen', condition=IfCondition(worm),
              parameters=[sim_time, {'seed': ParameterValue(tof_seed, value_type=int)}]),
+        # высота в трубах (TASK-223): дальномер вверх есть в модели только при WORM_ALT=1
+        *([Node(package='ros_gz_bridge', executable='parameter_bridge', name='tf_up_bridge',
+                condition=IfCondition(worm), parameters=[sim_time],
+                arguments=['/drone/tf_luna_up@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan']),
+           Node(package='drone_sim', executable='worm_alt_node', name='worm_alt_node',
+                output='screen', condition=IfCondition(worm), parameters=[sim_time])]
+          if os.environ.get('WORM_ALT') == '1' else []),
         # кольцо V5 (/krot/tof_ring*, шесть лучей через 60°) в профиле worm НЕ запускается: у модели
         # worm восемь датчиков через 45°, каналы ch0…5 были бы подписаны чужими углами
         Node(package='drone_sim', executable='tof_ring_node',

@@ -115,6 +115,27 @@ def rewrite_down(sdf: str, down: dict) -> str:
     return out
 
 
+def add_up(sdf: str, up: dict, link_z: float = 0.1) -> str:
+    """Дальномер вверх tf_luna_up (TASK-223): копия нижнего, повёрнутая вверх. link_z — высота
+    sensors_link над началом модели."""
+    found = _DOWN.findall(sdf)
+    if len(found) != 1:
+        raise ValueError(f"ожидался один датчик tf_luna_down, найдено: {len(found)}")
+    m = _DOWN.search(sdf)
+    body = m.group(2)
+    for pat, rep in [(r"<pose>[^<]*</pose>", f"<pose>0 0 {float(up['mount_z_m']) - link_z:g} 0 -1.5708 0</pose>"),
+                     (r"<topic>[^<]*</topic>", "<topic>/drone/tf_luna_up</topic>"),
+                     (r"<update_rate>[^<]*</update_rate>", f"<update_rate>{float(up['rate_hz']):g}</update_rate>"),
+                     (r"<min>[^<]*</min>", f"<min>{float(up['range_min_m']):g}</min>"),
+                     (r"<max>[^<]*</max>", f"<max>{float(up['range_max_m']):g}</max>"),
+                     (r"<stddev>[^<]*</stddev>", f"<stddev>{float(up['noise']['sigma_m']):g}</stddev>")]:
+        body, n = re.subn(pat, rep, body, count=1)
+        if n != 1:
+            raise ValueError(f"tf_luna_up: в блоке нижнего датчика нет {pat}")
+    block = f'\n      <sensor name="tf_luna_up" type="gpu_lidar">{body}</sensor>'
+    return sdf[:m.end()] + block + sdf[m.end():]
+
+
 def model_mass(sdf: str, included: list[Path]) -> float:
     """Масса модели, кг: сумма <mass> в самой модели и во включённых в неё моделях."""
     texts = [sdf] + [Path(f).read_text() for f in included]
@@ -158,6 +179,7 @@ def main() -> int:
     ap.add_argument("--dynamics", default=str(SIM_ROOT.parent / "docs" / "worm" / "stand_dynamics.yaml"))
     ap.add_argument("--drag-per-s", type=float, default=None,
                     help="k_d/m, 1/с; по умолчанию drag.linear_per_s из --dynamics; 0 — без сопротивления")
+    ap.add_argument("--up", action="store_true", help="добавить дальномер вверх (WORM_ALT=1, TASK-223)")
     a = ap.parse_args()
     doc = yaml.safe_load(Path(a.tof_model).read_text())
     tof = doc["tof"]
@@ -170,7 +192,10 @@ def main() -> int:
     if "angles_deg" in tof:                      # раскладка worm (8 лучей); без ключа — шесть базовых
         geom = yaml.safe_load(Path(a.geometry).read_text())["geometry"]
         ring = relayout(ring, [float(x) for x in tof["angles_deg"]], float(geom["sensor_ring_r"]))
-    Path(a.out).write_text(add_drag(rewrite_down(ring, doc["down"]), k, mass))
+    body = rewrite_down(ring, doc["down"])
+    if a.up:
+        body = add_up(body, doc["up"])
+    Path(a.out).write_text(add_drag(body, k, mass))
     print(f"[gen_worm_model] {a.out}: {len(tof.get("angles_deg", range(N_SENSORS)))} датчиков × {tof['rays']} лучей, конус "
           f"{tof['fov_deg']}°, {tof['rate_hz']} Гц, дальность {tof['range_min_m']}–{tof['range_max_m']} м; "
           f"нижний дальномер {doc['down']['rate_hz']} Гц, {doc['down']['range_min_m']}–"

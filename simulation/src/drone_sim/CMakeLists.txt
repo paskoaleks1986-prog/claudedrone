@@ -118,6 +118,12 @@ install(PROGRAMS
   RENAME height_worm_node
   DESTINATION lib/${PROJECT_NAME}
 )
+# высота в трубах: дальномер вверх + барометр (TASK-223, только при WORM_ALT=1)
+install(PROGRAMS
+  drone_sim/worm_alt_node.py
+  RENAME worm_alt_node
+  DESTINATION lib/${PROJECT_NAME}
+)
 
 # ── профиль worm без GPS: команды наклона, сброс эпизода, рекордер (WORM1 B2-1) ──
 install(PROGRAMS

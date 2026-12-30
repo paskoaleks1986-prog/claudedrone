@@ -84,3 +84,24 @@ def test_spoiled_input_outliers_dropouts_and_baro_offset() -> None:
         return down, up, baro + 1.0 * (t > 5.0)                           # барометр скакнул на 1 м
     z, est, _, _ = fly(np.inf, 3.0, spoil=spoil)
     assert np.percentile(np.abs(est - z[:, None])[100:], 99) < 0.15       # пока виден пол, высота держится
+
+
+def test_stand_wrapper_zeroes_baro_on_first_floor_reading() -> None:
+    a = A.StandAlt(CFG)
+    pa = 101000.0
+    a.down(0.0, 1.0)                      # давления ещё нет — оценки нет
+    assert not a.ready
+    a.pressure(0.0, pa)
+    for k in range(1, 200):
+        t = k * 0.02
+        a.down(t, 1.0 + CFG.mount_down - CFG.floor_top)
+        a.pressure(t, pa)
+    z, _, sig, floor, lid = a.state()
+    assert a.ready and abs(z - 1.0) < 0.02 and sig < 0.05 and floor == 1.0 and lid == 0.0
+    for k in range(200, 700):             # дальномеры молчат, давление упало на метр подъёма
+        a.pressure(k * 0.02, pa - 12.0)
+        a.down(k * 0.02, float("inf"))
+    z, _, sig2, floor, _ = a.state()
+    assert floor == 0.0 and sig2 > 3 * sig and 1.6 < z < 2.4
+    a.reset()
+    assert not a.ready
