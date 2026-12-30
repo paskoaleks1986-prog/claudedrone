@@ -202,6 +202,8 @@ def resolve_spec(spec: dict) -> dict:
         if params["section"] in ("groove", "two_grooves", "ledge", "two_ledges"):    # ширина желоба / нароста
             if "groove_w" not in given and seed is not None:
                 params["groove_w"] = GROOVE_WIDTHS[(int(seed) // len(TUBE_SECTIONS)) % len(GROOVE_WIDTHS)]
+        if params["section"] == "square_bent" and "bend" not in given:      # по seed — мельче в узкой трубе
+            params["bend"] = round(min(float(params["bend"]), float(params["size"]) / 2 - SPAWN_CLEAR), 3)
         if params["section"] == "square_bent" and not 0 < float(params["bend"]) <= float(params["size"]) / 2 - SPAWN_CLEAR:
             raise ValueError(f"tube: bend={params['bend']} — у оси не остаётся места дрону")
     name = spec.get("name") or (f"{kind}_s{seed}" if seed is not None else kind)
