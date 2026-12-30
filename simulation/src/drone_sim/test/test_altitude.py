@@ -132,3 +132,25 @@ def test_sudden_wall_under_the_beam_is_not_a_baro_step() -> None:
     after = t > 13.0
     assert np.percentile(np.abs(est - z[:, None])[after], 99) < 0.4
     assert not src[t > 14.5, :, 0].any()
+
+
+def test_fall_with_no_rangefinder_does_not_move_baro_bias() -> None:
+    """Падение на бок (живая запись 30.12: оценка осталась на −2.8 м): дальномеры не в счёт, высоту даёт
+    только барометр, и невязка не должна уходить в его смещение."""
+    for fall_s in (0.6, 1.0, 1.5):
+        a = A.StandAlt(CFG)
+        p = lambda h: 101325.0 * (1.0 - h / 44330.0) ** (1.0 / 0.1903)
+        t = 0.0
+        while t < 12.0:                                              # взлёт и висение на 6 м
+            z = min(6.0, t)
+            a.pressure(t, p(z))
+            a.down(t, z + a.c.mount_down - a.c.floor_top)
+            t += 0.1
+        a.roll = np.pi / 2
+        t0 = t
+        while t < t0 + 20.0:
+            z = max(0.2, 6.0 - 5.8 * (t - t0) / fall_s)
+            a.pressure(t, p(z))
+            a.down(t, 0.48)
+            t += 0.1 if t - t0 < fall_s else 0.2
+        assert abs(a.state()[0] - 0.2) < 0.3, (fall_s, a.state())
