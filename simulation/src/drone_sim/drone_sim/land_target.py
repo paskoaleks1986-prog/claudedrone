@@ -22,7 +22,14 @@
   * точку посадки переписали → очередь очищается.
 
 Источник — source: truth | carto. truth — истина симулятора с шумом (σ по месту на каждую ось и по курсу,
-независимо на каждый отсчёт). carto не реализован: картографа нет.
+независимо на каждый отсчёт). carto — значения и σ отдаёт картограф: set_external(); здесь они только
+проходят через те же правила: без команды посадки — нули, старше carto_timeout_s или valid = 0 — нули.
+Своих шума и задержки заменитель к картографу НЕ добавляет.
+
+σ по трём осям (м, м, рад) — ОТДЕЛЬНОЕ поле sigma, не часть land_target (там 4 числа, на них учится пилот;
+TASK-218). Где цели нет (valid = 0), σ большая: sigma_unknown_m / sigma_unknown_deg (правило протокола
+«пилот ↔ картограф»: valid = 0 и большая σ, а не уверенное неверное число). У truth σ — заданный шум
+отсчёта; ошибку от задержки он не включает.
 Числа по умолчанию — config/land_target.yaml, не в коде.
 """
 from __future__ import annotations
@@ -63,6 +70,9 @@ class LandTargetConfig:
     point_radius_m: float   # random: точка в круге этого радиуса от старта, в прямой видимости
     point_clearance_m: float  # random: не ближе к поверхности, м
     point_yaw_deg: float    # random: курс посадки = курс старта ± столько, °
+    sigma_unknown_m: float    # σ по месту, когда цели нет (valid = 0)
+    sigma_unknown_deg: float  # σ по курсу, когда цели нет, °
+    carto_timeout_s: float    # carto: значение старше этого — valid = 0
 
     @classmethod
     def load(cls, over: dict | None = None, path: Path | None = None) -> "LandTargetConfig":
@@ -82,8 +92,8 @@ class LandTargetConfig:
             raise ValueError(f"land_target.source={c.source!r} — допустимо {', '.join(SOURCES)}")
         if c.point not in POINTS:
             raise ValueError(f"land_target.point={c.point!r} — допустимо {', '.join(POINTS)}")
-        if c.rate_hz <= 0 or c.delay_s < 0 or c.sigma_m < 0 or c.sigma_deg < 0:
-            raise ValueError("land_target: rate_hz > 0, delay_s ≥ 0, sigma ≥ 0")
+        if c.rate_hz <= 0 or c.delay_s < 0 or c.sigma_m < 0 or c.sigma_deg < 0 or c.carto_timeout_s <= 0:
+            raise ValueError("land_target: rate_hz > 0, delay_s ≥ 0, sigma ≥ 0, carto_timeout_s > 0")
         return c
 
 
@@ -91,8 +101,6 @@ class LandTarget:
     """Заменитель картографа для N сред (на стенде N = 1). update() зовётся с постоянным шагом sim_dt."""
 
     def __init__(self, n: int, cfg: LandTargetConfig, sim_dt: float, seed: int | None = None) -> None:
-        if cfg.source != "truth":
-            raise ValueError("land_target.source=carto: картографа нет — заменитель работает только с truth")
         self.n, self.cfg, self.sim_dt = n, cfg, sim_dt
         self.rng = np.random.default_rng(seed)
         self.period = 1.0 / cfg.rate_hz
@@ -107,18 +115,38 @@ class LandTarget:
         self.point = np.zeros((n, 3))                     # точка посадки x, y, курс — можно переписать
         self.cmd = np.zeros(n, bool)                      # команда посадки — выставляет вызывающий
         self.value = np.zeros((n, 4))                     # то, что видит пилот
+        self._unknown = np.array([cfg.sigma_unknown_m, cfg.sigma_unknown_m, np.radians(cfg.sigma_unknown_deg)])
+        self.sigma = np.tile(self._unknown, (n, 1))       # σ по ex, ey, epsi — отдельное поле
+        self._ext = np.zeros((n, 4))                      # carto: последнее, что отдал картограф
+        self._ext_sigma = np.tile(self._unknown, (n, 1))
+        self._ext_age = np.full(n, np.inf)
 
     def _clear(self, mask: np.ndarray) -> None:
         self._ring[:, mask] = 0.0
         self._held[mask] = 0.0
         self._since[mask] = np.inf
         self.value[mask] = 0.0
+        self.sigma[mask] = self._unknown
+
+    def set_external(self, value: np.ndarray, sigma: np.ndarray, mask: np.ndarray | None = None) -> None:
+        """source: carto — картограф отдаёт value (N, 4) ex, ey, epsi, valid и sigma (N, 3) м, м, рад.
+        mask — для каких сред это новый отсчёт (None — для всех). Не-числа в строке → valid = 0."""
+        if self.cfg.source != "carto":
+            raise ValueError("set_external: только при land_target.source=carto")
+        m = np.ones(self.n, bool) if mask is None else np.asarray(mask, bool)
+        v = np.asarray(value, float).reshape(self.n, 4)
+        sg = np.asarray(sigma, float).reshape(self.n, 3)
+        good = np.isfinite(v).all(axis=1) & np.isfinite(sg).all(axis=1) & (sg >= 0).all(axis=1)
+        self._ext[m] = np.where(good[:, None], v, 0.0)[m]
+        self._ext_sigma[m] = np.where(good[:, None], sg, self._unknown)[m]
+        self._ext_age[m] = 0.0
 
     def reset(self, mask: np.ndarray, point: np.ndarray) -> None:
         """Новый эпизод: точка посадки point (N, 3) для сред mask, команда снята, очередь пуста."""
         self.point[mask] = point[mask]
         self._point[mask] = point[mask]
         self.cmd[mask] = False
+        self._ext_age[mask] = np.inf                      # отсчёт картографа прошлого эпизода не годится
         self._clear(mask)
 
     def error_true(self, pos: np.ndarray, yaw: np.ndarray) -> np.ndarray:
@@ -127,6 +155,12 @@ class LandTarget:
     def update(self, pos: np.ndarray, yaw: np.ndarray, dt: float) -> None:
         """Шаг времени dt (шаг симуляции): отсчёты по расписанию, задержка, выдача."""
         cmd = np.asarray(self.cmd, bool)
+        if self.cfg.source == "carto":
+            valid = cmd & (self._ext_age <= self.cfg.carto_timeout_s + 1e-9) & (self._ext[:, 3] > 0.5)
+            self.value = np.where(valid[:, None], np.c_[self._ext[:, :3], np.ones(self.n)], 0.0)
+            self.sigma = np.where(valid[:, None], self._ext_sigma, self._unknown)
+            self._ext_age += dt
+            return
         moved = (self.point != self._point).any(axis=1)
         off = ~cmd | moved
         if off.any():
@@ -147,6 +181,8 @@ class LandTarget:
         self._ring[self._ri] = self._held
         out = self._ring[(self._ri - self.lag) % self._D]
         self.value = np.where(cmd[:, None], out, 0.0)
+        noise = np.array([self.cfg.sigma_m, self.cfg.sigma_m, np.radians(self.cfg.sigma_deg)])
+        self.sigma = np.where(self.value[:, 3:4] > 0.5, noise, self._unknown)
 
 
 def landing_result(cols: dict, touch_rows: list[int]) -> dict | None:
