@@ -105,3 +105,12 @@ def test_stand_wrapper_zeroes_baro_on_first_floor_reading() -> None:
     assert floor == 0.0 and sig2 > 3 * sig and 1.6 < z < 2.4
     a.reset()
     assert not a.ready
+
+
+def test_wall_under_the_beam_in_tilted_tube_does_not_hold_height() -> None:
+    """Наклонная труба: луч вниз упёрся в стенку и при подъёме показывает одно и то же."""
+    def spoil(t, down, up, baro):
+        return (np.minimum(down, 3.0) if t > 2.0 else down), up, baro      # стенка в 3 м под дроном
+    z, est, sig, src = fly(np.inf, 7.0, spoil=spoil)
+    assert np.percentile(np.abs(est - z[:, None])[-50:], 95) < 0.6          # держится на барометре
+    assert not src[-50:, :, 0].any() and np.median(sig[-1]) > 0.05          # и знает, что пола не видит
