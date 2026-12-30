@@ -1,0 +1,19 @@
+format: worldgen_v1
+name: tube_trapezoid_h20
+kind: tube
+seed: 1902
+params:
+  section: trapezoid
+  groove_w: 0.2
+  bend: 0.25
+  height: 20.0
+  relief_depth: 0.0
+  relief_width: 0.6
+  relief_step: 1.5
+  spawn_dist: null
+  spawn_at: null
+  size: 2.0
+  world_yaw: 0.0
+  world_dx: 0.0
+  world_dy: 0.0
+  follow_side: right

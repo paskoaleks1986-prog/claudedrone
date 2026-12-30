@@ -18,3 +18,579 @@ worlds:
     set: ''
     group: null
     dir: sine_s1003
+  tube_groove_w10_h10:
+    kind: tube
+    seed: 1910
+    set: tubes
+    group: null
+    dir: tube_groove_w10_h10
+  tube_groove_w10_h20:
+    kind: tube
+    seed: 1910
+    set: tubes
+    group: null
+    dir: tube_groove_w10_h20
+  tube_groove_w10_h3:
+    kind: tube
+    seed: 1910
+    set: tubes
+    group: null
+    dir: tube_groove_w10_h3
+  tube_groove_w10_h7p5:
+    kind: tube
+    seed: 1910
+    set: tubes
+    group: null
+    dir: tube_groove_w10_h7p5
+  tube_groove_w20_h10:
+    kind: tube
+    seed: 1911
+    set: tubes
+    group: null
+    dir: tube_groove_w20_h10
+  tube_groove_w20_h20:
+    kind: tube
+    seed: 1911
+    set: tubes
+    group: null
+    dir: tube_groove_w20_h20
+  tube_groove_w20_h3:
+    kind: tube
+    seed: 1911
+    set: tubes
+    group: null
+    dir: tube_groove_w20_h3
+  tube_groove_w20_h7p5:
+    kind: tube
+    seed: 1911
+    set: tubes
+    group: null
+    dir: tube_groove_w20_h7p5
+  tube_groove_w30_h10:
+    kind: tube
+    seed: 1912
+    set: tubes
+    group: null
+    dir: tube_groove_w30_h10
+  tube_groove_w30_h20:
+    kind: tube
+    seed: 1912
+    set: tubes
+    group: null
+    dir: tube_groove_w30_h20
+  tube_groove_w30_h3:
+    kind: tube
+    seed: 1912
+    set: tubes
+    group: null
+    dir: tube_groove_w30_h3
+  tube_groove_w30_h7p5:
+    kind: tube
+    seed: 1912
+    set: tubes
+    group: null
+    dir: tube_groove_w30_h7p5
+  tube_ledge_w10_h10:
+    kind: tube
+    seed: 1930
+    set: tubes
+    group: null
+    dir: tube_ledge_w10_h10
+  tube_ledge_w10_h20:
+    kind: tube
+    seed: 1930
+    set: tubes
+    group: null
+    dir: tube_ledge_w10_h20
+  tube_ledge_w10_h3:
+    kind: tube
+    seed: 1930
+    set: tubes
+    group: null
+    dir: tube_ledge_w10_h3
+  tube_ledge_w10_h7p5:
+    kind: tube
+    seed: 1930
+    set: tubes
+    group: null
+    dir: tube_ledge_w10_h7p5
+  tube_ledge_w20_h10:
+    kind: tube
+    seed: 1931
+    set: tubes
+    group: null
+    dir: tube_ledge_w20_h10
+  tube_ledge_w20_h20:
+    kind: tube
+    seed: 1931
+    set: tubes
+    group: null
+    dir: tube_ledge_w20_h20
+  tube_ledge_w20_h3:
+    kind: tube
+    seed: 1931
+    set: tubes
+    group: null
+    dir: tube_ledge_w20_h3
+  tube_ledge_w20_h7p5:
+    kind: tube
+    seed: 1931
+    set: tubes
+    group: null
+    dir: tube_ledge_w20_h7p5
+  tube_ledge_w30_h10:
+    kind: tube
+    seed: 1932
+    set: tubes
+    group: null
+    dir: tube_ledge_w30_h10
+  tube_ledge_w30_h20:
+    kind: tube
+    seed: 1932
+    set: tubes
+    group: null
+    dir: tube_ledge_w30_h20
+  tube_ledge_w30_h3:
+    kind: tube
+    seed: 1932
+    set: tubes
+    group: null
+    dir: tube_ledge_w30_h3
+  tube_ledge_w30_h7p5:
+    kind: tube
+    seed: 1932
+    set: tubes
+    group: null
+    dir: tube_ledge_w30_h7p5
+  tube_pentagon_h10:
+    kind: tube
+    seed: 1904
+    set: tubes
+    group: null
+    dir: tube_pentagon_h10
+  tube_pentagon_h20:
+    kind: tube
+    seed: 1904
+    set: tubes
+    group: null
+    dir: tube_pentagon_h20
+  tube_pentagon_h3:
+    kind: tube
+    seed: 1904
+    set: tubes
+    group: null
+    dir: tube_pentagon_h3
+  tube_pentagon_h7p5:
+    kind: tube
+    seed: 1904
+    set: tubes
+    group: null
+    dir: tube_pentagon_h7p5
+  tube_pentagon_irregular_h10:
+    kind: tube
+    seed: 1905
+    set: tubes
+    group: null
+    dir: tube_pentagon_irregular_h10
+  tube_pentagon_irregular_h20:
+    kind: tube
+    seed: 1905
+    set: tubes
+    group: null
+    dir: tube_pentagon_irregular_h20
+  tube_pentagon_irregular_h3:
+    kind: tube
+    seed: 1905
+    set: tubes
+    group: null
+    dir: tube_pentagon_irregular_h3
+  tube_pentagon_irregular_h7p5:
+    kind: tube
+    seed: 1905
+    set: tubes
+    group: null
+    dir: tube_pentagon_irregular_h7p5
+  tube_rect_h10:
+    kind: tube
+    seed: 1901
+    set: tubes
+    group: null
+    dir: tube_rect_h10
+  tube_rect_h20:
+    kind: tube
+    seed: 1901
+    set: tubes
+    group: null
+    dir: tube_rect_h20
+  tube_rect_h3:
+    kind: tube
+    seed: 1901
+    set: tubes
+    group: null
+    dir: tube_rect_h3
+  tube_rect_h7p5:
+    kind: tube
+    seed: 1901
+    set: tubes
+    group: null
+    dir: tube_rect_h7p5
+  tube_rhombus_h10:
+    kind: tube
+    seed: 1903
+    set: tubes
+    group: null
+    dir: tube_rhombus_h10
+  tube_rhombus_h20:
+    kind: tube
+    seed: 1903
+    set: tubes
+    group: null
+    dir: tube_rhombus_h20
+  tube_rhombus_h3:
+    kind: tube
+    seed: 1903
+    set: tubes
+    group: null
+    dir: tube_rhombus_h3
+  tube_rhombus_h7p5:
+    kind: tube
+    seed: 1903
+    set: tubes
+    group: null
+    dir: tube_rhombus_h7p5
+  tube_round_h10:
+    kind: tube
+    seed: 1906
+    set: tubes
+    group: null
+    dir: tube_round_h10
+  tube_round_h20:
+    kind: tube
+    seed: 1906
+    set: tubes
+    group: null
+    dir: tube_round_h20
+  tube_round_h3:
+    kind: tube
+    seed: 1906
+    set: tubes
+    group: null
+    dir: tube_round_h3
+  tube_round_h7p5:
+    kind: tube
+    seed: 1906
+    set: tubes
+    group: null
+    dir: tube_round_h7p5
+  tube_square_bent10_h10:
+    kind: tube
+    seed: 1916
+    set: tubes
+    group: null
+    dir: tube_square_bent10_h10
+  tube_square_bent10_h20:
+    kind: tube
+    seed: 1916
+    set: tubes
+    group: null
+    dir: tube_square_bent10_h20
+  tube_square_bent10_h3:
+    kind: tube
+    seed: 1916
+    set: tubes
+    group: null
+    dir: tube_square_bent10_h3
+  tube_square_bent10_h7p5:
+    kind: tube
+    seed: 1916
+    set: tubes
+    group: null
+    dir: tube_square_bent10_h7p5
+  tube_square_bent25_h10:
+    kind: tube
+    seed: 1917
+    set: tubes
+    group: null
+    dir: tube_square_bent25_h10
+  tube_square_bent25_h20:
+    kind: tube
+    seed: 1917
+    set: tubes
+    group: null
+    dir: tube_square_bent25_h20
+  tube_square_bent25_h3:
+    kind: tube
+    seed: 1917
+    set: tubes
+    group: null
+    dir: tube_square_bent25_h3
+  tube_square_bent25_h7p5:
+    kind: tube
+    seed: 1917
+    set: tubes
+    group: null
+    dir: tube_square_bent25_h7p5
+  tube_square_bent40_h10:
+    kind: tube
+    seed: 1918
+    set: tubes
+    group: null
+    dir: tube_square_bent40_h10
+  tube_square_bent40_h20:
+    kind: tube
+    seed: 1918
+    set: tubes
+    group: null
+    dir: tube_square_bent40_h20
+  tube_square_bent40_h3:
+    kind: tube
+    seed: 1918
+    set: tubes
+    group: null
+    dir: tube_square_bent40_h3
+  tube_square_bent40_h7p5:
+    kind: tube
+    seed: 1918
+    set: tubes
+    group: null
+    dir: tube_square_bent40_h7p5
+  tube_square_h10:
+    kind: tube
+    seed: 1900
+    set: tubes
+    group: null
+    dir: tube_square_h10
+  tube_square_h20:
+    kind: tube
+    seed: 1900
+    set: tubes
+    group: null
+    dir: tube_square_h20
+  tube_square_h3:
+    kind: tube
+    seed: 1900
+    set: tubes
+    group: null
+    dir: tube_square_h3
+  tube_square_h7p5:
+    kind: tube
+    seed: 1900
+    set: tubes
+    group: null
+    dir: tube_square_h7p5
+  tube_square_one_round_h10:
+    kind: tube
+    seed: 1908
+    set: tubes
+    group: null
+    dir: tube_square_one_round_h10
+  tube_square_one_round_h20:
+    kind: tube
+    seed: 1908
+    set: tubes
+    group: null
+    dir: tube_square_one_round_h20
+  tube_square_one_round_h3:
+    kind: tube
+    seed: 1908
+    set: tubes
+    group: null
+    dir: tube_square_one_round_h3
+  tube_square_one_round_h7p5:
+    kind: tube
+    seed: 1908
+    set: tubes
+    group: null
+    dir: tube_square_one_round_h7p5
+  tube_square_two_round_h10:
+    kind: tube
+    seed: 1909
+    set: tubes
+    group: null
+    dir: tube_square_two_round_h10
+  tube_square_two_round_h20:
+    kind: tube
+    seed: 1909
+    set: tubes
+    group: null
+    dir: tube_square_two_round_h20
+  tube_square_two_round_h3:
+    kind: tube
+    seed: 1909
+    set: tubes
+    group: null
+    dir: tube_square_two_round_h3
+  tube_square_two_round_h7p5:
+    kind: tube
+    seed: 1909
+    set: tubes
+    group: null
+    dir: tube_square_two_round_h7p5
+  tube_trapezoid_h10:
+    kind: tube
+    seed: 1902
+    set: tubes
+    group: null
+    dir: tube_trapezoid_h10
+  tube_trapezoid_h20:
+    kind: tube
+    seed: 1902
+    set: tubes
+    group: null
+    dir: tube_trapezoid_h20
+  tube_trapezoid_h3:
+    kind: tube
+    seed: 1902
+    set: tubes
+    group: null
+    dir: tube_trapezoid_h3
+  tube_trapezoid_h7p5:
+    kind: tube
+    seed: 1902
+    set: tubes
+    group: null
+    dir: tube_trapezoid_h7p5
+  tube_two_grooves_w10_h10:
+    kind: tube
+    seed: 1913
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w10_h10
+  tube_two_grooves_w10_h20:
+    kind: tube
+    seed: 1913
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w10_h20
+  tube_two_grooves_w10_h3:
+    kind: tube
+    seed: 1913
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w10_h3
+  tube_two_grooves_w10_h7p5:
+    kind: tube
+    seed: 1913
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w10_h7p5
+  tube_two_grooves_w20_h10:
+    kind: tube
+    seed: 1914
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w20_h10
+  tube_two_grooves_w20_h20:
+    kind: tube
+    seed: 1914
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w20_h20
+  tube_two_grooves_w20_h3:
+    kind: tube
+    seed: 1914
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w20_h3
+  tube_two_grooves_w20_h7p5:
+    kind: tube
+    seed: 1914
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w20_h7p5
+  tube_two_grooves_w30_h10:
+    kind: tube
+    seed: 1915
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w30_h10
+  tube_two_grooves_w30_h20:
+    kind: tube
+    seed: 1915
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w30_h20
+  tube_two_grooves_w30_h3:
+    kind: tube
+    seed: 1915
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w30_h3
+  tube_two_grooves_w30_h7p5:
+    kind: tube
+    seed: 1915
+    set: tubes
+    group: null
+    dir: tube_two_grooves_w30_h7p5
+  tube_two_ledges_w10_h10:
+    kind: tube
+    seed: 1933
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w10_h10
+  tube_two_ledges_w10_h20:
+    kind: tube
+    seed: 1933
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w10_h20
+  tube_two_ledges_w10_h3:
+    kind: tube
+    seed: 1933
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w10_h3
+  tube_two_ledges_w10_h7p5:
+    kind: tube
+    seed: 1933
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w10_h7p5
+  tube_two_ledges_w20_h10:
+    kind: tube
+    seed: 1934
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w20_h10
+  tube_two_ledges_w20_h20:
+    kind: tube
+    seed: 1934
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w20_h20
+  tube_two_ledges_w20_h3:
+    kind: tube
+    seed: 1934
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w20_h3
+  tube_two_ledges_w20_h7p5:
+    kind: tube
+    seed: 1934
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w20_h7p5
+  tube_two_ledges_w30_h10:
+    kind: tube
+    seed: 1935
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w30_h10
+  tube_two_ledges_w30_h20:
+    kind: tube
+    seed: 1935
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w30_h20
+  tube_two_ledges_w30_h3:
+    kind: tube
+    seed: 1935
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w30_h3
+  tube_two_ledges_w30_h7p5:
+    kind: tube
+    seed: 1935
+    set: tubes
+    group: null
+    dir: tube_two_ledges_w30_h7p5
