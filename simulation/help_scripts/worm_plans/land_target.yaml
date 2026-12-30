@@ -1,11 +1,12 @@
 # План проверки цели посадки на стенде (серия P, P-S1, TASK-213): три посадки «домой» проверочным
 # управлением. Точка посадки эпизода — поза в момент «готов». Дрон отлетает, по команде посадки
 # (land: true) скрипт выравнивается по /worm/land_target и садится. Итог — meta.json, раздел landing.
-#   worm_loop.sh -- --plan help_scripts/worm_plans/land_target.yaml --out <отчёт.yaml>
+#   WORM_LOOP_LAUNCH_ARGS="--headless -w hall_s17" worm_loop.sh -- --plan help_scripts/worm_plans/land_target.yaml --out <отчёт.yaml>
+# Мир hall_s17, точка старта (1.49, 1.11): до стен 1.23 м (в начале координат — 0.36 м, отлетать некуда).
 # assist выключен: на отрезках посадки удержание по истине не добавляется — точку держит только цель.
 episodes:
   - name: land_fwd            # отлёт вперёд ~0.3 м
-    spawn: [0, 0, 0]
+    spawn: [1.49, 1.11, 0]
     hold_alt: 1.0
     tof_guard_m: 0.45
     segments:
@@ -16,7 +17,7 @@ episodes:
       - {t: 6, land: true, alt: 0.0, tag: descend}
       - {t: 2, land: true, thrust: 0.0, hold: false, tag: down}
   - name: land_side_yaw       # отлёт вбок и разворот ~17°
-    spawn: [0, 0, 0]
+    spawn: [1.49, 1.11, 0]
     hold_alt: 1.0
     tof_guard_m: 0.45
     segments:
@@ -28,7 +29,7 @@ episodes:
       - {t: 6, land: true, alt: 0.0, tag: descend}
       - {t: 2, land: true, thrust: 0.0, hold: false, tag: down}
   - name: land_hover          # без отлёта: сколько набегает сноса за 6 с и снимает ли его цель
-    spawn: [0, 0, 0]
+    spawn: [1.49, 1.11, 0]
     hold_alt: 1.0
     tof_guard_m: 0.45
     segments:
