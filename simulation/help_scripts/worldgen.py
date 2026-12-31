@@ -75,7 +75,13 @@ FINISH_BACKOFF = 0.5    # открытая стена: финиш за 0.5 м д
 TRAIN_SEEDS, EVAL_SEEDS = (1000, 2000), (9000, 10000)
 # общие необязательные параметры любого вида (не выбираются по seed)
 COMMON = {"relief_depth": 0.0, "relief_width": 0.6, "relief_step": 1.5,
-          "spawn_dist": None, "spawn_at": None}
+          "spawn_dist": None, "spawn_at": None,
+          # ступень пола (TASK-218, постановка M3): плита высотой floor_step на части пола — от линии
+          # x = floor_step_x (в кадре вида, до поворота мира) до края пола по +x; None — четверть пола
+          "floor_step": 0.0, "floor_step_x": None}
+FLOOR_TOP = 0.025         # верх плиты пола (плита 0.05 м с центром в z = 0)
+FLOOR_STEP_MAX = 1.0      # выше — это уже стена, а не ступень
+FLOOR_STEP_SPAWN = 0.6    # спавн — на нижнем уровне и не ближе этого к кромке ступени
 RELIEF_KINDS = ("straight", "corner", "room", "hall")
 RELIEF_END_MARGIN = 2.0   # без рельефа ближе этого к концам грани: там спавн (0.5 м от конца
                           # + 1.5 м чистой зоны, просьба rl-lab) и зона зависания в углу
@@ -163,6 +169,8 @@ def resolve_spec(spec: dict) -> dict:
     params.update(given)
     if float(params["relief_depth"]) > 0 and kind not in RELIEF_KINDS:
         raise ValueError(f"relief_depth: рельеф есть только у видов {RELIEF_KINDS}, не у {kind}")
+    if not 0.0 <= float(params["floor_step"]) <= FLOOR_STEP_MAX:
+        raise ValueError(f"floor_step={params['floor_step']}: допустимо 0…{FLOOR_STEP_MAX} м")
     if params["spawn_at"] not in (None, "corner"):
         raise ValueError(f"spawn_at={params['spawn_at']!r}: допустимо только corner")
     if params["spawn_at"] == "corner" and kind not in CORNER_SPAWN_KINDS:
@@ -917,6 +925,18 @@ _FLOOR_YAW = """    <model name="floor">
 """
 
 
+_FLOOR_STEP = """    <model name="floor_step">
+      <static>true</static>
+      <pose>{cx:.4f} {cy:.4f} {cz:.4f} 0 0 {yaw:.5f}</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>{sx} {sy} {sz}</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>{sx} {sy} {sz}</size></box></geometry>
+          <material><ambient>0.62 0.66 0.74 1</ambient><diffuse>0.62 0.66 0.74 1</diffuse></material></visual>
+      </link>
+    </model>
+"""
+
+
 def _xf(pt, th: float, dx: float, dy: float) -> tuple[float, float]:
     c, s_ = math.cos(th), math.sin(th)
     return (round(pt[0] * c - pt[1] * s_ + dx, 4), round(pt[0] * s_ + pt[1] * c + dy, 4))
@@ -1168,6 +1188,18 @@ def _finalize(world: dict, spec: dict) -> dict:
     if p.get("follow_side") and _follow(world)["side"] != p["follow_side"]:
         _reverse_follow(world)
     _apply_spawn_params(world, spec)
+    step = None
+    if float(p.get("floor_step") or 0.0) > 0:      # ступень пола: плита от кромки до края пола по +x
+        fx, fy, fsx, fsy = world["floor"]
+        x1 = fx + fsx / 2
+        x0 = float(p["floor_step_x"]) if p.get("floor_step_x") is not None else fx + fsx / 4
+        if not fx - fsx / 2 < x0 < x1:
+            raise ValueError(f"floor_step_x={x0}: кромка вне пола ({fx - fsx / 2:.2f}…{x1:.2f})")
+        if a["spawn"][0] > x0 - FLOOR_STEP_SPAWN:
+            raise ValueError(f"floor_step: спавн x={a['spawn'][0]:.2f} — нужен на нижнем уровне, не ближе "
+                             f"{FLOOR_STEP_SPAWN} м к кромке x={x0:.2f}")
+        p["floor_step_x"] = round(x0, 4)
+        step = {"c": ((x0 + x1) / 2, fy), "sx": x1 - x0, "sy": fsy, "h": float(p["floor_step"])}
     t = world.setdefault("truth", _Truth())
     canon_spawn = tuple(a["spawn"][:2])
     if not any(pl["type"] == "start" for pl in t.places):
@@ -1224,11 +1256,24 @@ def _finalize(world: dict, spec: dict) -> dict:
         a["finish"] = {"type": "follow_s", "s": fl["finish_s"],
                        "desc": "прошёл длину стены (путь вдоль цепочки follow)"}
     if legacy_kind and identity and not world["reversed"]:
+        if step:
+            raise ValueError("floor_step: у канонических арен V5 SDF не пересобирается — задай поворот или другой вид")
         return world                              # канон V5: SDF из формул V5, бит-в-бит
     name = world["name"]
     sdf = legacy._HEADER.format(name=name)
     fx, fy, fsx, fsy = world["floor"]
     sdf += _FLOOR_YAW.format(cx=fx, cy=fy, sx=round(fsx, 4), sy=round(fsy, 4), yaw=th)
+    if step:
+        cx, cy = _xf(step["c"], th, dx, dy)
+        hx, hy, c, s_ = step["sx"] / 2, step["sy"] / 2, math.cos(th), math.sin(th)
+        world["floor_step"] = {
+            "height_m": step["h"], "base_z_m": FLOOR_TOP, "top_z_m": round(FLOOR_TOP + step["h"], 4),
+            "polygon": [[round(cx + ux * hx * c - uy * hy * s_, 4), round(cy + ux * hx * s_ + uy * hy * c, 4)]
+                        for ux, uy in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
+            # кромка — первая и последняя вершины polygon (сторона, обращённая к нижнему уровню)
+            "edge": [[round(cx - hx * c - uy * hy * s_, 4), round(cy - hx * s_ + uy * hy * c, 4)] for uy in (-1, 1)]}
+        sdf += _FLOOR_STEP.format(cx=cx, cy=cy, cz=FLOOR_TOP + step["h"] / 2, yaw=th,
+                                  sx=round(step["sx"], 4), sy=round(step["sy"], 4), sz=step["h"])
     if world.get("tube3d"):
         t = world["tube3d"]
         if not identity:
@@ -1472,6 +1517,8 @@ def geometry_doc(world: dict, spec: dict) -> dict:
                                  for e in world.get("relief", [])]}
                    if float(spec["params"]["relief_depth"]) > 0 else None),
         "spawn_corner": world.get("spawn_corner"),
+        # ступень пола: уровни по z мира и контур плиты (ключа нет — пол плоский, верх на z = 0.025)
+        **({"floor_step": world["floor_step"]} if world.get("floor_step") else {}),
         # комнаты kind=shape: семейство, габарит и точки старта (отбор — room_shapes.pick_starts)
         **({"shape": {k: world["shape"][k] for k in ("family", "size_m", "extent_m", "area_m2", "shape",
                                                       "train", "vertical_only", "symmetry_deg")},

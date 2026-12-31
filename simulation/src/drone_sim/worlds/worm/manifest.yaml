@@ -1,5 +1,11 @@
 format: worldgen_v1
 worlds:
+  hall_floor_step_h03:
+    kind: hall
+    seed: 7
+    set: ''
+    group: null
+    dir: hall_floor_step_h03
   hall_s17:
     kind: hall
     seed: 17
