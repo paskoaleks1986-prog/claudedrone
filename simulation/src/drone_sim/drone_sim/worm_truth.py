@@ -26,6 +26,24 @@ def load_surfaces(geometry_yaml: Path) -> tuple[np.ndarray, np.ndarray]:
     return segs, circ
 
 
+def load_floor_step(geometry_yaml: Path) -> dict | None:
+    """Ступень пола мира (ключ floor_step в geometry.yaml) или None — пол плоский."""
+    return yaml.safe_load(Path(geometry_yaml).read_text()).get("floor_step")
+
+
+def floor_offset(x, y, step: dict | None) -> np.ndarray:
+    """Насколько местный пол выше стартового под точками (x, y), м: высота ступени внутри её контура, иначе 0."""
+    x, y = np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float))
+    if not step:
+        return np.zeros(len(x))
+    poly = np.asarray(step["polygon"], float)
+    inside, c = np.ones(len(x), bool), poly.mean(0)
+    for a, b in zip(poly, np.roll(poly, -1, axis=0)):           # выпуклый контур: точка с той же стороны рёбер, что центр
+        side = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+        inside &= ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) * side >= 0
+    return np.where(inside, float(step["height_m"]), 0.0)
+
+
 def wall_clearance(xy: np.ndarray, segs: np.ndarray, circ: np.ndarray) -> np.ndarray:
     """Расстояние от центра дрона до ближайшей поверхности, (N,). Нет поверхностей — inf."""
     xy = np.asarray(xy, float).reshape(-1, 2)
@@ -41,7 +59,8 @@ def wall_clearance(xy: np.ndarray, segs: np.ndarray, circ: np.ndarray) -> np.nda
 
 
 def episode_truth(cols: dict, drone_radius: float, z_ground: float,
-                  segs: np.ndarray | None = None, circ: np.ndarray | None = None) -> dict:
+                  segs: np.ndarray | None = None, circ: np.ndarray | None = None,
+                  floor_step: dict | None = None) -> dict:
     """cols: колонки записи (x, y, z, yaw, roll_gt, pitch_gt, vx_gt, vy_gt, vz_gt) → словарь для meta.
     Нет геометрии мира (segs None) — поля стен равны None: «не знаю», а не «не касался»."""
     def col(name):
@@ -75,10 +94,14 @@ def episode_truth(cols: dict, drone_radius: float, z_ground: float,
                    wall_contact=bool(len(hit)), wall_contact_row=int(idx[hit[0]]) if len(hit) else None)
     out["drone_radius_m"] = round(float(drone_radius), 3)
     # пол: касание — переход «в воздухе → на полу»
-    air = z > z_ground + AIR_MARGIN
+    zf = z - floor_offset(np.where(ok, x, 0.0), np.where(ok, y, 0.0), floor_step)    # над местным полом
+    air = zf > z_ground + AIR_MARGIN
     air[~ok] = False
     was_air = bool(air.any())
-    out["on_floor_at_end"] = bool(z[last] <= z_ground + AIR_MARGIN)
+    out["on_floor_at_end"] = bool(zf[last] <= z_ground + AIR_MARGIN)
+    if floor_step:
+        out["floor_step_m"] = float(floor_step["height_m"])
+        out["end_on_step"] = bool(floor_offset(x[last], y[last], floor_step)[0] > 0)
     touch = [i for i in range(1, len(z)) if ok[i] and ok[i - 1] and air[i - 1] and not air[i]]
     vz = col("vz_gt")
     hits = []
@@ -111,7 +134,8 @@ def find_geometry(world: str, roots=None) -> Path | None:
     return None
 
 
-def truth_from_csv(csv_path: Path, drone_radius: float, z_ground: float, segs=None, circ=None) -> dict:
+def truth_from_csv(csv_path: Path, drone_radius: float, z_ground: float, segs=None, circ=None,
+                   floor_step: dict | None = None) -> dict:
     """Запись эпизода ep_NNN.csv → истина конца эпизода (episode_truth)."""
     import csv
     with Path(csv_path).open() as f:
@@ -121,7 +145,7 @@ def truth_from_csv(csv_path: Path, drone_radius: float, z_ground: float, segs=No
     want = ("x", "y", "z", "yaw", "roll_gt", "pitch_gt", "vx_gt", "vy_gt", "vz_gt")
     cols = {k: [float(r[k]) if r.get(k) not in (None, "") else float("nan") for r in rows]
             for k in want if k in rows[0]}
-    return episode_truth(cols, drone_radius, z_ground, segs, circ)
+    return episode_truth(cols, drone_radius, z_ground, segs, circ, floor_step)
 
 
 def landing_from_csv(csv_path: Path, truth: dict) -> dict | None:

@@ -59,7 +59,8 @@ def script_len() -> float:
 
 
 SEG_DEFAULTS = {"t": 1.0, "roll": 0.0, "pitch": 0.0, "yaw_rate": 0.0, "dthrust": 0.0,
-                "thrust": None, "hold": True, "alt": None, "tag": "", "external": False, "land": False}
+                "thrust": None, "hold": True, "alt": None, "tag": "", "external": False, "land": False,
+                "at": None}
 
 
 def load_plan(path: Path) -> list[dict]:
@@ -79,6 +80,7 @@ def load_plan(path: Path) -> list[dict]:
     assist: true у эпизода — помощь замерам: на отрезках БЕЗ своей команды наклона скрипт добавляет
     наклон удержания точки по ИСТИНЕ от узла сброса (/worm/measure_assist_cmd). Без неё дрон без
     GPS уплывает ~0.1 м/с² и за 10 с уходит в стену. В отчёте эпизод помечается assist: true.
+    at: [x, y] у отрезка (только с assist) — перенести точку удержания: дрон ведётся к ней по истине.
     from_ground: true у эпизода — сброс «с пола» (/worm/episode_reset_ground): узел сброса только
     армит, взлетает скрипт своей тягой (контур высоты начинает от пола).
     external: true у отрезка — управляет ВНЕШНИЙ пилот (свой процесс, пишет в /worm/cmd_attitude):
@@ -355,6 +357,7 @@ def main(argv: list[str]) -> int:
     node.create_subscription(Range, "/worm/height", on_height, 10)
     reset_pub = node.create_publisher(Pose2D, "/worm/episode_reset", 10)
     assist_pub = node.create_publisher(Bool, "/worm/measure_assist", 10)
+    assist_at_pub = node.create_publisher(Pose2D, "/worm/measure_assist_at", 10)
     st["assist"], st["assist_wall"] = (0.0, 0.0), 0.0
 
     def on_assist(m):
@@ -520,6 +523,8 @@ def main(argv: list[str]) -> int:
                     info["land_first_valid_s"] = round(t, 2)
             else:
                 align.reset()
+            if item["assist"] and sg["at"] is not None:       # точка удержания помощи переносится
+                assist_at_pub.publish(Pose2D(x=float(sg["at"][0]), y=float(sg["at"][1])))
             if (item["assist"] and not sg["roll"] and not sg["pitch"]
                     and time.monotonic() - st["assist_wall"] < 0.5):
                 ar, ap_ = st["assist"]

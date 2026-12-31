@@ -1,0 +1,81 @@
+format: worldgen_truth_v1
+name: hall_floor_step_h03
+kind: hall
+seed: 7
+semantics: cartograf/docs/SEMANTICS.md v0.2 (черновик)
+counts:
+  corner: 4
+  hall: 1
+  start: 1
+places:
+- id: N001
+  type: hall
+  x: 3.0
+  y: 2.0
+  w: 6.0
+  h: 4.0
+- id: N002
+  type: corner
+  x: 0.0
+  y: 0.0
+  shape: concave
+  angle_deg: 90.0
+- id: N003
+  type: corner
+  x: 6.0
+  y: 0.0
+  shape: concave
+  angle_deg: 90.0
+- id: N004
+  type: corner
+  x: 6.0
+  y: 4.0
+  shape: concave
+  angle_deg: 90.0
+- id: N005
+  type: corner
+  x: 0.0
+  y: 4.0
+  shape: concave
+  angle_deg: 90.0
+- id: N006
+  type: start
+  x: 0.85
+  y: 3.25
+edges:
+- a: N002
+  b: N003
+  kind: wall_follow
+  length_m: 6.0
+  path_m: 6.0
+- a: N003
+  b: N004
+  kind: wall_follow
+  length_m: 4.0
+  path_m: 4.0
+- a: N004
+  b: N005
+  kind: wall_follow
+  length_m: 6.0
+  path_m: 6.0
+- a: N005
+  b: N002
+  kind: wall_follow
+  length_m: 4.0
+  path_m: 4.0
+- a: N006
+  b: N005
+  kind: crossing
+  length_m: 1.134
+conventions:
+  frame: мир Gazebo, метры — тот же кадр, что в .geometry.yaml (после поворота мира)
+  corner.shape: concave — внутренний угол (вершина дальше от дрона, как угол комнаты);
+    convex — внешний (вершина выступает к дрону, стену огибают)
+  edge.kind: wall_follow — вдоль стены между приметами; crossing — по прямой через
+    свободное место; opening — через проём (проём ↔ помещение)
+  edge.length_m: длина по прямой между местами
+  edge.path_m: 'только у wall_follow: путь ВДОЛЬ стены между местами (на волнистой
+    стене длиннее length_m); рельеф стены в путь не входит'
+  wall_end: конец открытой стены без продолжения (SEMANTICS 0.2)
+  not_modelled: junction и anomaly в нынешних видах миров не возникают; рельеф стены
+    (выступы и ниши) в граф не входит

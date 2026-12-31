@@ -1,0 +1,42 @@
+# TASK-218 (постановка M3, DESKTOP-1 #1373): пролёт над ступенью пола. Мир hall_floor_step_h03 — зал 6 × 4 м,
+# ступень 0.3 м на x > 3.5. Запуск с WORM_ALT=1 (оценка высоты и луч вверх). Старт на нижнем уровне.
+# Дрон ведёт помощь замерам по истине (assist + at): без неё его сносит ~0.1 м/с² и до ступени он не долетает
+# (проверено двумя заходами 31.12). Дрон отстаёт от точки at примерно на 0.6 м.
+# Над кромкой контур высоты ВЫКЛЮЧЕН (hold: false, тяга заморожена на 3 с) — иначе он держал бы отсчёт нижнего
+# дальномера и поднял дрон на высоту ступени; в остальное время контур включён.
+# Заморозка обязана начаться ДО кромки: в заходе 20261231-111440 она началась на 0.15 с позже, контур успел
+# ответить на скачок дальномера, заморозилась тяга 0.40 вместо 0.32 — дрон ушёл на 8.6 м и упал.
+episodes:
+- name: floor_step_over            # на ступень, висение, обратно, посадка на нижний уровень
+  spawn: [2.0, 2.0, 3.1416]
+  hold_alt: 1.0
+  assist: true
+  segments:
+  - {t: 3, tag: hover_low}
+  - {t: 1.5, at: [2.6, 2.0], tag: go_up}
+  - {t: 1.5, at: [3.1, 2.0], tag: go_up}
+  - {t: 1.5, at: [3.6, 2.0], hold: false, tag: over_edge_up}
+  - {t: 1.5, at: [4.1, 2.0], hold: false, tag: over_edge_up}
+  - {t: 1.5, at: [4.6, 2.0], tag: go_up}
+  - {t: 6, at: [4.7, 2.0], tag: hover_high}
+  - {t: 1.5, at: [4.1, 2.0], tag: go_back}
+  - {t: 1.5, at: [3.6, 2.0], tag: go_back}
+  - {t: 1.5, at: [3.1, 2.0], hold: false, tag: over_edge_back}
+  - {t: 1.5, at: [2.6, 2.0], hold: false, tag: over_edge_back}
+  - {t: 6, at: [2.0, 2.0], tag: hover_low2}
+  - {t: 6, alt: 0.0, tag: descend}
+  - {t: 2, thrust: 0.0, hold: false, tag: on_floor}
+- name: floor_step_land_up         # на ступень и посадка на верхний уровень
+  spawn: [2.0, 2.0, 3.1416]
+  hold_alt: 1.0
+  assist: true
+  segments:
+  - {t: 3, tag: hover_low}
+  - {t: 1.5, at: [2.6, 2.0], tag: go_up}
+  - {t: 1.5, at: [3.1, 2.0], tag: go_up}
+  - {t: 1.5, at: [3.6, 2.0], hold: false, tag: over_edge_up}
+  - {t: 1.5, at: [4.1, 2.0], hold: false, tag: over_edge_up}
+  - {t: 1.5, at: [4.6, 2.0], tag: go_up}
+  - {t: 5, at: [4.7, 2.0], tag: hover_high}
+  - {t: 6, alt: 0.0, tag: descend}
+  - {t: 2, thrust: 0.0, hold: false, tag: on_step}

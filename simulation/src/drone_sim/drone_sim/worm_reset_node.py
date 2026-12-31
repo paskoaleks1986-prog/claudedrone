@@ -381,6 +381,8 @@ class WormResetNode(Node):
         self.assist_pub = self.create_publisher(Float32MultiArray, "/worm/measure_assist_cmd", 10)
         self.create_subscription(Bool, "/worm/measure_assist",
                                  lambda m: setattr(self, "assist", bool(m.data)), 10)
+        # перенос точки удержания помощи (ключ at в плане замеров): дрон ведётся к новой точке по истине
+        self.create_subscription(Pose2D, "/worm/measure_assist_at", self._assist_at_cb, 10)
         self.noise_pub = self.create_publisher(Empty, "/krot/noise_reset", 10)
         self.mode_srv = self.create_client(SetMode, "/mavros/set_mode")
         self.arm_srv = self.create_client(CommandBool, "/mavros/cmd/arming")
@@ -487,6 +489,10 @@ class WormResetNode(Node):
             text += f";estimate_at_ready={self._est_text}"
         text += self._yaw_note
         self.info_pub.publish(String(data=text))
+
+    def _assist_at_cb(self, m: Pose2D) -> None:
+        if self.assist and self.ph is not None:
+            self.ph.x, self.ph.y = float(m.x), float(m.y)
 
     def _reset_ground_cb(self, m: Pose2D) -> None:
         """Сброс «с пола»: перенос → арм → «готов» НА ПОЛУ. Взлетает пилот своей тягой."""

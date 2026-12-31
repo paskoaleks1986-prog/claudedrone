@@ -61,3 +61,14 @@ def test_truth_from_csv_and_geometry_lookup(tmp_path: Path) -> None:
     segs, circ = wt.load_surfaces(g)
     assert segs.shape == (1, 4) and circ.shape == (1, 3)
     assert wt.find_geometry("нет_такого", roots=[tmp_path]) is None and wt.find_geometry("") is None
+
+
+def test_floor_step_landing_on_upper_level() -> None:
+    step = {"height_m": 0.3, "polygon": [[1.0, -2.0], [3.0, -2.0], [3.0, 2.0], [1.0, 2.0]]}
+    assert list(wt.floor_offset([0.0, 2.0, 0.99, 1.01], [0.0, 0.0, 0.0, 1.9], step)) == [0.0, 0.3, 0.0, 0.3]
+    assert list(wt.floor_offset([2.0], [0.0], None)) == [0.0]
+    xs, z = [0.0, 0.0, 1.0, 2.0, 2.0, 2.0], [0.22, 1.0, 1.0, 1.0, 0.7, 0.52]
+    flat = wt.episode_truth(_flight(xs, z), 0.319, 0.22)
+    up = wt.episode_truth(_flight(xs, z), 0.319, 0.22, floor_step=step)
+    assert not flat["on_floor_at_end"] and not flat["floor_touches"]        # без ступени 0.52 м — ещё в воздухе
+    assert up["on_floor_at_end"] and up["end_on_step"] and len(up["floor_touches"]) == 1 and up["floor_step_m"] == 0.3

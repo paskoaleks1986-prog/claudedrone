@@ -628,3 +628,23 @@ def test_closed_rooms_have_no_wall_ends() -> None:
     for kind in wg.CLOSED_KINDS:
         _, t, _ = _truth(kind, 1001)
         assert "wall_end" not in t["counts"]
+
+
+def test_floor_step_plate_and_geometry() -> None:
+    """Ступень пола (TASK-218): плита в SDF, контур в геометрии, без ключа мир прежний."""
+    base = {"kind": "hall", "seed": 7, "name": "h", "params": {"w": 6.0, "h": 4.0, "columns": 0}}
+    stepped = {**base, "params": {**base["params"], "floor_step": 0.3, "floor_step_x": 3.5}}
+    s0, w0 = wg.generate(base)
+    s1, w1 = wg.generate(stepped)
+    g0, g1 = wg.geometry_doc(w0, s0), wg.geometry_doc(w1, s1)
+    assert "floor_step" not in g0 and '<model name="floor_step">' not in w0["sdf"]
+    fs = g1.pop("floor_step")
+    assert g0 == g1 and '<model name="floor_step">' in w1["sdf"]            # стены, спавн, границы — те же
+    assert fs["height_m"] == 0.3 and abs(fs["top_z_m"] - 0.325) < 1e-9
+    th, dx, dy = (s1["params"][k] for k in ("world_yaw", "world_dx", "world_dy"))
+    edge = [wg._xf((3.5, y), th, dx, dy) for y in (-1.0, 5.0)]             # кромка едет вместе с миром
+    assert np.allclose(fs["edge"], edge, atol=1e-3) and np.allclose([fs["polygon"][0], fs["polygon"][3]], edge, atol=1e-3)
+    with pytest.raises(ValueError):                                         # спавн должен быть на нижнем уровне
+        wg.generate({**base, "params": {**base["params"], "floor_step": 0.3, "floor_step_x": 0.9}})
+    with pytest.raises(ValueError):
+        wg.generate({**base, "params": {**base["params"], "floor_step": 2.0}})

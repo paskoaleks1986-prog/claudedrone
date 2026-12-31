@@ -313,6 +313,7 @@ class WormRecorder(Node):
         self.drone_radius = float(DroneGeometry.load().prop_tip)
         gpath = worm_truth.find_geometry(self.world)
         self._surfaces = worm_truth.load_surfaces(gpath) if gpath else None
+        self._floor_step = worm_truth.load_floor_step(gpath) if gpath else None      # ступень пола мира
         self.get_logger().info(f"геометрия мира для касаний стен: {gpath or 'нет (поля стен будут null)'}")
         self.create_subscription(Bool, "/worm/episode_ready", self._ready_cb, 10)
         self.create_subscription(Pose2D, "/worm/episode_reset", self._reset_cb, 10)
@@ -435,6 +436,7 @@ class WormRecorder(Node):
         gap = None
         if self._surfaces:
             gap = np.array([float(worm_truth.wall_clearance([x, y], *self._surfaces)[0]) - self.drone_radius])
+        z = z - float(worm_truth.floor_offset(x, y, self._floor_step)[0])           # над местным полом
         return float(self.fs_true.update(self.dt, np.array([z - self.z_rest]), np.array([tilt]),
                                          np.array([tilt]), f, a, gap)[0])
 
@@ -550,7 +552,8 @@ class WormRecorder(Node):
         from drone_sim import worm_truth
         try:
             segs, circ = self._surfaces if self._surfaces else (None, None)
-            truth = worm_truth.truth_from_csv(csv_path, self.drone_radius, self.z_rest, segs, circ)
+            truth = worm_truth.truth_from_csv(csv_path, self.drone_radius, self.z_rest, segs, circ,
+                                              self._floor_step)
         except Exception as e:  # noqa: BLE001 — запись важнее итога: файл уже закрыт
             truth = {"error": str(e)}
         self._meta.update({"rows": self._n, "duration_s": self._n * self.dt, "closed_by": why,

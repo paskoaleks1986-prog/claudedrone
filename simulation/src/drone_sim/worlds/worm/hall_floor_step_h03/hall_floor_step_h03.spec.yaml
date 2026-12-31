@@ -1,0 +1,21 @@
+format: worldgen_v1
+name: hall_floor_step_h03
+kind: hall
+seed: 7
+params:
+  column_r: null
+  relief_depth: 0.0
+  relief_width: 0.6
+  relief_step: 1.5
+  spawn_dist: null
+  spawn_at: null
+  floor_step: 0.3
+  floor_step_x: 3.5
+  w: 6.0
+  h: 4.0
+  columns: 0
+  world_yaw: 0.0
+  world_dx: 0.0
+  world_dy: 0.0
+  follow_side: right
+  column_list: []
