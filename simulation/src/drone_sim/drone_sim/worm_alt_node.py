@@ -20,7 +20,7 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import FluidPressure, Imu, LaserScan, Range
 from std_msgs.msg import Empty, Float32MultiArray
 
-from drone_sim.altitude import AltConfig, StandAlt
+from drone_sim.altitude import AltConfig, StandAlt, vertical_accel
 from drone_sim.tof_model import _DEFAULT_YAML
 
 
@@ -61,6 +61,8 @@ class WormAltNode(Node):
         q = m.orientation
         self.alt.roll = math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y))
         self.alt.pitch = math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x))))
+        a = m.linear_acceleration
+        self.alt.accel(self._now(), vertical_accel((q.w, q.x, q.y, q.z), (a.x, a.y, a.z)))
 
     def _tick(self) -> None:
         if self.alt.ready:

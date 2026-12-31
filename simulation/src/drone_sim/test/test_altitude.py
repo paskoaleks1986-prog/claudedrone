@@ -1,4 +1,5 @@
 """TASK-223: оценка высоты по нижнему и верхнему дальномерам и барометру."""
+import dataclasses
 from pathlib import Path
 
 import numpy as np
@@ -134,23 +135,30 @@ def test_sudden_wall_under_the_beam_is_not_a_baro_step() -> None:
     assert not src[t > 14.5, :, 0].any()
 
 
-def test_fall_with_no_rangefinder_does_not_move_baro_bias() -> None:
-    """Падение на бок (живая запись 30.12: оценка осталась на −2.8 м): дальномеры не в счёт, высоту даёт
-    только барометр, и невязка не должна уходить в его смещение."""
-    for fall_s in (0.6, 1.0, 1.5):
-        a = A.StandAlt(CFG)
-        p = lambda h: 101325.0 * (1.0 - h / 44330.0) ** (1.0 / 0.1903)
-        t = 0.0
-        while t < 12.0:                                              # взлёт и висение на 6 м
-            z = min(6.0, t)
-            a.pressure(t, p(z))
-            a.down(t, z + a.c.mount_down - a.c.floor_top)
-            t += 0.1
-        a.roll = np.pi / 2
-        t0 = t
-        while t < t0 + 20.0:
-            z = max(0.2, 6.0 - 5.8 * (t - t0) / fall_s)
-            a.pressure(t, p(z))
-            a.down(t, 0.48)
-            t += 0.1 if t - t0 < fall_s else 0.2
-        assert abs(a.state()[0] - 0.2) < 0.3, (fall_s, a.state())
+@pytest.mark.parametrize("after", ["const", "none", "noise"])
+@pytest.mark.parametrize("frozen,imu,tol", [(True, True, 0.3), (False, True, 0.5), (True, False, 0.3)])
+def test_fall_does_not_leave_height_wrong(after: str, frozen: bool, imu: bool, tol: float) -> None:
+    """Падение с 6 м и удар (живые записи 30–31.12: оценка осталась на −2.8 и 1.0 м). Вниз после падения —
+    постоянное число, «нет отклика» или шум; без поправки Шмидта держится на одном акселерометре."""
+    c = dataclasses.replace(CFG, blind_bias_frozen=frozen)
+    rng = np.random.default_rng(1)
+    p = lambda h: 101325.0 * (1.0 - h / 44330.0) ** (1.0 / 0.1903)
+    a, dt, t = A.StandAlt(c), 0.02, 0.0
+    while t < 12.0:                                              # взлёт и висение на 6 м
+        z = min(6.0, t)
+        a.pressure(t, p(z))
+        a.down(t, z + c.mount_down - c.floor_top)
+        if imu:
+            a.accel(t, 0.0)
+        t += dt
+    a.roll, t0, z, vz = np.pi / 2, t, 6.0, 0.0
+    while t < t0 + 20.0:
+        az = -A.G if z > 0.2 else (-vz / dt if vz < 0 else 0.0)  # свободное падение, затем удар
+        vz = 0.0 if z <= 0.2 else vz - A.G * dt
+        z = max(0.2, z + vz * dt)
+        if imu:
+            a.accel(t, az + rng.normal(0.0, 0.3))
+        a.pressure(t, p(z + rng.normal(0.0, 0.05)))
+        a.down(t, {"const": 0.48, "none": np.nan, "noise": rng.uniform(0.2, 4.0)}[after])
+        t += dt
+    assert abs(a.state()[0] - 0.2) < tol, a.state()
