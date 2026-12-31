@@ -523,7 +523,7 @@ def test_record_v1_columns_follow_beam_count_and_carry_autopilot_yaw() -> None:
     assert f8[i + 1:i + 12] == ["land_cmd", "lt_ex", "lt_ey", "lt_epsi", "lt_valid", "land_px",
                                 "land_py", "land_pyaw", "lt_sx", "lt_sy", "lt_spsi"]
     assert f8[i + 12:] == ["state_true", "state_est", "alt_z", "alt_vz", "alt_sigma", "alt_floor", "alt_lid",
-                           "alt_valid", "up_range"]                                  # TASK-224
+                           "alt_valid", "up_range", "alt_floor_step", "alt_floor_step_sigma"]   # TASK-224
     assert "tof_age" in f8 and len(set(f8)) == len(f8)
     assert rn.fields(6)[:15] == rn.BASE_FIELDS                 # шесть лучей — те же первые колонки, что в v0
     row = rn.make_row(0.05, (0.0, 0.0, 0.0, 0.3, 1.0), (1.0, 2.0, 1.0, 0.5, 0.0, 0.0), (0.0, 0.0, 0.0),
@@ -716,3 +716,15 @@ def test_layer_tap_uses_cone_model() -> None:
     tap = rn.LayerTap(1, "min", offs)
     tap.set_tof(0, 1.0, [1.0, 1.1, 1.2, 1.3, float("inf")])
     assert tap.tof[0] == 1.0
+
+
+def test_record_row_carries_floor_step_event_once() -> None:
+    """Событие «перепад пола» (/worm/alt, поля 7–8) — в колонках alt_floor_step*, без события nan."""
+    args = ((1.0, 2.0, 1.0, 0.5, 0.0, 0.0), (0.0, 0.0, 0.0), [1.0] * 8, 0.01, 1.0, None)
+    f8 = rn.fields(8)
+    ev = dict(zip(f8, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.3, 1.0), *args, n_tof=8, floor_step=[0.29, 0.02])))
+    no = dict(zip(f8, rn.make_row(0.05, (0.0, 0.0, 0.0, 0.3, 1.0), *args, n_tof=8)))
+    assert (float(ev["alt_floor_step"]), float(ev["alt_floor_step_sigma"])) == (0.29, 0.02)
+    assert no["alt_floor_step"] == "nan" and no["alt_floor_step_sigma"] == "nan"
+    src = Path(rn.__file__).read_text()
+    assert "self._step_event" in src and src.count("self._floor_step = ") == 1     # имя ступени мира не занято событием

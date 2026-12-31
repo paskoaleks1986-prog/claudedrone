@@ -162,3 +162,55 @@ def test_fall_does_not_leave_height_wrong(after: str, frozen: bool, imu: bool, t
         a.down(t, {"const": 0.48, "none": np.nan, "noise": rng.uniform(0.2, 4.0)}[after])
         t += dt
     assert abs(a.state()[0] - 0.2) < tol, a.state()
+
+
+
+def _over_step(cfg, floor_at, z_at, t_end: float = 12.0, seed: int = 3):
+    """Полёт над полом переменного уровня: floor_at(t), z_at(t) — высота над уровнем старта →
+    (t, оценка z, события Δ, их σ); события — nan, где не было."""
+    s, e = A.Sensors(cfg, N, seed=seed), A.HeightEstimator(cfg, N)
+    every, zero = np.ones(N, bool), np.zeros(N)
+    s.reset(every)
+    e.reset(every, z_at(0.0))
+    rng = np.random.default_rng(seed + 1)
+    out = []
+    for k in range(int(t_end / DT)):
+        t = k * DT
+        z = z_at(t)
+        az = (z_at(t + DT) - 2 * z + z_at(t - DT)) / DT ** 2 + cfg.accel_sigma * rng.standard_normal(N)
+        _, _, baro, db = s.sample(np.full(N, z), zero, zero, np.full(N, np.inf), DT)
+        down = z - floor_at(t) + cfg.mount_down - cfg.floor_top + cfg.down_sigma * rng.standard_normal(N)
+        e.predict(DT, az)
+        e.down(every, down, zero, zero)
+        e.baro(db, baro)
+        out.append((t, e.z.copy(), *e.pop_floor_step()))
+    return [np.array(v) for v in zip(*out)]
+
+
+def test_floor_step_gives_one_event_each_way_and_leaves_height_alone() -> None:
+    """Ступень пола 0.3 м под висящим дроном (постановка M3, правка 12:00): событие +0.3 на входе, −0.3 на сходе;
+    сама оценка — от местного пола и с ключом та же, что без него."""
+    assert not CFG.floor_step_event                                # по умолчанию выключено
+    on = dataclasses.replace(CFG, floor_step_event=True)
+    step = lambda t: 0.3 if 3.0 <= t < 8.0 else 0.0                # noqa: E731
+    t, est, ev, sig = _over_step(on, step, lambda t: 1.0)
+    for i in range(N):
+        k = np.flatnonzero(np.isfinite(ev[:, i]))
+        assert len(k) == 2, (i, t[k], ev[k, i])
+        assert abs(ev[k[0], i] - 0.3) < 0.05 and abs(ev[k[1], i] + 0.3) < 0.05
+        assert 0.0 < t[k[0]] - 3.0 <= 0.2 and 0.0 < t[k[1]] - 8.0 <= 0.2      # за 0.2 с после кромки
+        assert 0.0 < sig[k[0], i] < 0.05
+    assert np.abs(est[(t > 5.0) & (t < 8.0)] - 0.7).max() < 0.08   # высота — от местного пола
+    t0, est0, ev0, _ = _over_step(CFG, step, lambda t: 1.0)
+    assert np.isnan(ev0).all() and np.array_equal(est0, est)       # ключ на оценку не влияет
+
+
+def test_floor_step_event_ignores_climb_small_step_slope_and_wall() -> None:
+    on = dataclasses.replace(CFG, floor_step_event=True)
+    climb = lambda t: 1.0 + 0.5 * float(np.clip(t - 3.0, 0.0, 4.0))            # noqa: E731  подъём 0.5 м/с
+    assert np.isnan(_over_step(on, lambda t: 0.0, climb)[2]).all()
+    assert np.isnan(_over_step(on, lambda t: 0.05 if t >= 3.0 else 0.0, lambda t: 1.0)[2]).all()   # 5 см — меньше порога
+    slope = lambda t: 0.1 * float(np.clip(t - 3.0, 0.0, 3.0))                  # noqa: E731
+    assert np.isnan(_over_step(on, slope, lambda t: 1.0)[2]).all()             # уклон 0.1 м/с — оговорка паспорта
+    wall = lambda t: 2.5 if 3.0 <= t < 5.0 else 0.0                            # noqa: E731  луч ушёл в стену
+    assert np.isnan(_over_step(on, wall, lambda t: 4.0)[2]).all()              # больше 1 м — не пол

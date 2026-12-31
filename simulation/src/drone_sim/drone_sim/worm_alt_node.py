@@ -6,13 +6,17 @@
        /mavros/imu/static_pressure sensor_msgs/FluidPressure барометр автопилота
        /mavros/imu/data           sensor_msgs/Imu          крен и тангаж
        /krot/noise_reset          std_msgs/Empty           новый эпизод: всё заново
-ВЫХОД: /worm/alt                  std_msgs/Float32MultiArray [z, vz, σz, виден пол, видна крышка, state_est, верить],
+ВЫХОД: /worm/alt                  std_msgs/Float32MultiArray [z, vz, σz, виден пол, видна крышка, state_est, верить,
+                                  перепад пола Δ, его σ] (два последних — событие: число в ОДНОМ сообщении, иначе nan;
+                                  ключ alt_est.floor_step_event),
                                   30 Гц; пока не обнулён барометр — ничего.
 Математика — drone_sim/altitude.py, числа — разделы up/baro/alt_est config/tof_model.yaml.
 """
 from __future__ import annotations
 
+import dataclasses
 import math
+import os
 
 import numpy as np
 
@@ -34,7 +38,10 @@ def _sec(stamp) -> float:
 class WormAltNode(Node):
     def __init__(self) -> None:
         super().__init__("worm_alt_node")
-        self.alt = StandAlt(AltConfig.load(_DEFAULT_YAML))
+        cfg = AltConfig.load(_DEFAULT_YAML)
+        if os.environ.get("WORM_ALT_FLOOR_STEP") == "1":       # событие «перепад пола» без правки yaml
+            cfg = dataclasses.replace(cfg, floor_step_event=True)
+        self.alt = StandAlt(cfg)
         q = qos_profile_sensor_data
         self.create_subscription(Range, "/worm/height", self._down, q)
         self.create_subscription(LaserScan, "/drone/tf_luna_up", self._up, q)
@@ -104,7 +111,8 @@ class WormAltNode(Node):
             self._f_max = 0.0
             if not self.fs.trusted[0]:
                 out[2] = max(out[2], self.fs_cfg.untrusted_sigma_m)
-            self.pub.publish(Float32MultiArray(data=[*out, float(state[0]), float(self.fs.trusted[0])]))
+            self.pub.publish(Float32MultiArray(data=[*out, float(state[0]), float(self.fs.trusted[0]),
+                                                     *self.alt.floor_step()]))
 
 
 def main() -> None:

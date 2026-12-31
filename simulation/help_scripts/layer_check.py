@@ -840,7 +840,8 @@ def golden_est(c, fs, cfg):
 
 def golden(index: Path) -> list[str]:
     """index.yaml эталонов → список расхождений (пусто — зелёный). У записи: file, est_has, est_not,
-    true_has (имена flight_state.STATES), alt_p95_max (м)."""
+    true_has (имена flight_state.STATES), alt_p95_max (м), floor_steps (события «перепад пола» по порядку, м; у записи
+    с колонкой alt_floor_step без этого поля событий быть не должно)."""
     fs = _flight_state()
     cfg = fs.StateConfig.load(SIM / "config" / "tof_model.yaml")
     bad = []
@@ -859,6 +860,11 @@ def golden(index: Path) -> list[str]:
         for n in r.get("true_has", []):
             if n not in true:
                 bad.append(f"{r['file']}: в истине нет «{n}»")
+        if "alt_floor_step" in c:                # события «перепад пола»: ровно перечисленные в floor_steps, м
+            got = [float(v) for v in c["alt_floor_step"] if np.isfinite(v)]
+            want = [float(v) for v in r.get("floor_steps", [])]
+            if len(got) != len(want) or any(abs(g - w) > r.get("floor_step_tol", 0.06) for g, w in zip(got, want)):
+                bad.append(f"{r['file']}: перепады пола {[round(g, 3) for g in got]}, ожидались {want}")
         e = np.abs(c["alt_z"] - c["z"])
         p95 = float(np.percentile(e[np.isfinite(e)], 95))
         if p95 > r.get("alt_p95_max", np.inf):
