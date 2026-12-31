@@ -222,3 +222,20 @@ alt_est:
   agree_max_m: 0.5           # [SIM] дальномер разошёлся с барометром — смотрит в стенку, не берём
   agree_fast_s: 1.0          # [SIM] сглаживание расхождения
   agree_slow_s: 30.0         # [SIM] опора: уплывание барометра
+
+# ── журнал состояний полёта (TASK-224 шаг 2): drone_sim/flight_state.py, быстрая среда под ключом ──
+flight_state:
+  ground_z_m: 0.08             # [SIM] высота над уровнем покоя не больше — стоит
+  takeoff_z_m: 0.5             # [SIM]
+  contact_gap_m: 0.02          # [SIM] касание стены по кончикам винтов (только истина)
+  impact_mps2: 30.0            # [SIM] как alt_est.impact_mps2; сверить с записями ударов
+  impact_hold_s: 0.2           # [SIM]
+  fall_acc_mps2: 3.0           # [SIM] опоры нет: модуль удельной силы
+  fall_s: 0.1                  # [SIM]
+  side_err_deg: 30.0           # [SIM] правило ArduPilot: проверка аварии: наклон разошёлся с заданным > 30°
+  side_acc_mps2: 3.0           # [SIM] правило ArduPilot: и ускорение < 3 м/с²
+  side_s: 2.0                  # [SIM] правило ArduPilot: в течение 2 с
+  side_tilt_deg: 60.0          # [SIM] истина «на боку»
+  trust_after_s: 1.0           # [SIM]
+  untrusted_sigma_m: 2.0       # [SIM]
+  truth_dv_mps: 0.6            # [SIM] истина: скачок скорости за 0.05 с (свободное падение даёт 0.49)

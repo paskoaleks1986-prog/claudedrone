@@ -786,7 +786,35 @@ def t_5_2(c, meta, cfg, spec):
             "series": {"t": d["t"], "z_max": z.max(1)}}
 
 
-TESTS = {"1.1": t_1_1, "1.2": t_1_2, "1.3": t_1_3, "1.5": t_1_5, "2.1": t_2_1, "2.1i": t_2_1i,
+def t_5_5(c, meta, cfg, spec):
+    """Состояние по борту совпадает с истинным: доля несовпавших строк. Касание стены борт не видит —
+    для сверки оно считается полётом. Запись без колонок состояний — проверки нет."""
+    from importlib.util import module_from_spec, spec_from_file_location
+    sp = spec_from_file_location("flight_state", SIM / "src" / "drone_sim" / "drone_sim" / "flight_state.py")
+    fs = sys.modules.get("flight_state") or module_from_spec(sp)
+    if "flight_state" not in sys.modules:
+        sys.modules["flight_state"] = fs
+        sp.loader.exec_module(fs)
+    true, est = c.get("state_true"), c.get("state_est")
+    if true is None or est is None:
+        return None
+    ok = np.isfinite(true) & np.isfinite(est)
+    if ok.sum() < cfg["rest"]["min_rows"]:
+        return None
+    t_, e_ = np.where(true[ok] == fs.WALL, fs.FLIGHT, true[ok]), est[ok]
+    bad = t_ != e_
+    delays = []
+    for code, name in ((fs.FALL, "падение"), (fs.ON_SIDE, "на боку")):
+        if (t_ == code).any():
+            start = c["t"][ok][np.argmax(t_ == code)]
+            seen = (e_ == code) & (c["t"][ok] >= start - 0.2)
+            delays.append(f"{name}: " + (f"{c['t'][ok][np.argmax(seen)] - start:+.2f} с" if seen.any() else "не замечено"))
+    return {"value": float(bad.mean()), "limit": spec["base"], "first_t": _first({"t": c["t"][ok]}, bad),
+            "cond": f"строк {int(ok.sum())}; " + ("; ".join(delays) or "падения и «на боку» не было"),
+            "series": {"t": c["t"][ok], "bad": bad.astype(float)}}
+
+
+TESTS = {"5.5": t_5_5, "1.1": t_1_1, "1.2": t_1_2, "1.3": t_1_3, "1.5": t_1_5, "2.1": t_2_1, "2.1i": t_2_1i,
          "2.1r": t_2_1r, "2.2": t_2_2, "2.3": t_2_3, "2.6": t_2_6, "2.4": t_2_4, "2.5": t_2_5, "4.1": t_4_1, "4.3": t_4_3,
          "4.4": t_4_4, "1.4": t_1_4, "1.6": t_1_6, "4.2": t_4_2, "4.5": t_4_5, "0.1": t_0_1, "0.2": t_0_2, "3.1": t_3_1, "3.2": t_3_2, "3.3": t_3_3, "3.4": t_3_4, "5.1": t_5_1, "5.2": t_5_2}
 

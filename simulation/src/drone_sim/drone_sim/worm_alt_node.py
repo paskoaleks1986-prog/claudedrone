@@ -6,13 +6,15 @@
        /mavros/imu/static_pressure sensor_msgs/FluidPressure барометр автопилота
        /mavros/imu/data           sensor_msgs/Imu          крен и тангаж
        /krot/noise_reset          std_msgs/Empty           новый эпизод: всё заново
-ВЫХОД: /worm/alt                  std_msgs/Float32MultiArray [z, vz, σz, виден пол, видна крышка],
+ВЫХОД: /worm/alt                  std_msgs/Float32MultiArray [z, vz, σz, виден пол, видна крышка, state_est, верить],
                                   30 Гц; пока не обнулён барометр — ничего.
 Математика — drone_sim/altitude.py, числа — разделы up/baro/alt_est config/tof_model.yaml.
 """
 from __future__ import annotations
 
 import math
+
+import numpy as np
 
 import rclpy
 from rclpy.node import Node
@@ -21,6 +23,7 @@ from sensor_msgs.msg import FluidPressure, Imu, LaserScan, Range
 from std_msgs.msg import Empty, Float32MultiArray
 
 from drone_sim.altitude import AltConfig, StandAlt, vertical_accel
+from drone_sim.flight_state import FlightState, StateConfig
 from drone_sim.tof_model import _DEFAULT_YAML
 
 
@@ -38,9 +41,14 @@ class WormAltNode(Node):
         self.create_subscription(FluidPressure, "/mavros/imu/static_pressure", self._pressure, q)
         self.create_subscription(Imu, "/mavros/imu/data", self._imu, q)
         self.create_subscription(Empty, "/krot/noise_reset", lambda _m: self.alt.reset(), 10)
+        cfg = StateConfig.load(_DEFAULT_YAML)
+        self.fs, self.fs_cfg = FlightState(cfg, 1), cfg          # состояние по борту (TASK-224)
+        self._z_rest, self._f_max, self._a, self._cmd, self._tick_t = None, 0.0, 0.0, (0.0, 0.0), None
+        self.create_subscription(Float32MultiArray, "/worm/cmd_applied", self._cmd_cb, 10)
+        self.create_subscription(Empty, "/krot/noise_reset", lambda _m: self._reset_state(), 10)
         self.pub = self.create_publisher(Float32MultiArray, "/worm/alt", 10)
         self.create_timer(1.0 / 30.0, self._tick)
-        self.get_logger().info("worm_alt_node: /worm/alt = [z, vz, sigma_z, floor, lid]")
+        self.get_logger().info("worm_alt_node: /worm/alt = [z, vz, sigma_z, floor, lid, state, valid]")
 
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
@@ -62,12 +70,41 @@ class WormAltNode(Node):
         self.alt.roll = math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y))
         self.alt.pitch = math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x))))
         a = m.linear_acceleration
-        self.alt.accel(self._now(), vertical_accel((q.w, q.x, q.y, q.z), (a.x, a.y, a.z)))
+        az = vertical_accel((q.w, q.x, q.y, q.z), (a.x, a.y, a.z))
+        self.alt.accel(self._now(), az)
+        f = math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
+        self._f_max = max(self._f_max, f) if self._f_max >= 0 else f       # всплеск между тактами не терять
+        g = 9.80665
+        up = (2 * (q.x * q.z - q.w * q.y), 2 * (q.y * q.z + q.w * q.x), 1 - 2 * (q.x * q.x + q.y * q.y))
+        self._a = math.sqrt(sum((v - g * u) ** 2 for v, u in zip((a.x, a.y, a.z), up)))
+
+    def _cmd_cb(self, m: Float32MultiArray) -> None:
+        if len(m.data) >= 2:
+            self._cmd = (float(m.data[0]), float(m.data[1]))
+
+    def _reset_state(self) -> None:
+        self.fs.reset(np.ones(1, bool))
+        self._z_rest, self._tick_t = None, None
 
     def _tick(self) -> None:
         if self.alt.ready:
-            self.alt._advance(self._now())
-            self.pub.publish(Float32MultiArray(data=self.alt.state()))
+            now = self._now()
+            self.alt._advance(now)
+            out = self.alt.state()
+            if self._z_rest is None:
+                self._z_rest = out[0]
+            dt = 0.0 if self._tick_t is None else max(now - self._tick_t, 0.0)
+            self._tick_t = now
+            roll, pitch = self.alt.roll, self.alt.pitch
+            tilt = math.acos(max(-1.0, min(1.0, math.cos(roll) * math.cos(pitch))))
+            err = math.hypot(roll - self._cmd[0], pitch - self._cmd[1])
+            f = self._f_max if self._f_max > 0 else 9.80665
+            state = self.fs.update(dt, np.array([out[0] - self._z_rest]), np.array([tilt]), np.array([err]),
+                                   np.array([f]), np.array([self._a]))
+            self._f_max = 0.0
+            if not self.fs.trusted[0]:
+                out[2] = max(out[2], self.fs_cfg.untrusted_sigma_m)
+            self.pub.publish(Float32MultiArray(data=[*out, float(state[0]), float(self.fs.trusted[0])]))
 
 
 def main() -> None:
