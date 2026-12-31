@@ -1,0 +1,74 @@
+# TASK-224: чистое управляемое снижение (проверка ложного «падения»). Мир tube_square_h10, точку держит assist.
+episodes:
+- name: descent_v1
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 4.0
+  assist: true
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.5
+    dthrust: -0.04
+    hold: false
+    tag: down
+  - t: 0.6
+    hold: false
+    tag: sink
+  - t: 0.5
+    dthrust: 0.04
+    hold: false
+    tag: brake
+  - t: 4
+    alt: 2.0
+    tag: hover
+- name: descent_v2
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 4.0
+  assist: true
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.5
+    dthrust: -0.08
+    hold: false
+    tag: down
+  - t: 0.6
+    hold: false
+    tag: sink
+  - t: 0.5
+    dthrust: 0.08
+    hold: false
+    tag: brake
+  - t: 4
+    alt: 2.0
+    tag: hover
+- name: descent_v3
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 4.0
+  assist: true
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.5
+    dthrust: -0.12
+    hold: false
+    tag: down
+  - t: 0.6
+    hold: false
+    tag: sink
+  - t: 0.5
+    dthrust: 0.12
+    hold: false
+    tag: brake
+  - t: 4
+    alt: 2.0
+    tag: hover
