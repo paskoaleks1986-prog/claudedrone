@@ -142,6 +142,10 @@ def generate_launch_description():
            Node(package='drone_sim', executable='worm_alt_node', name='worm_alt_node',
                 output='screen', condition=IfCondition(worm), parameters=[sim_time])]
           if os.environ.get('WORM_ALT') == '1' else []),
+        # лидар 360° на серве (TASK-206): модель с ним — только при WORM_LIDAR=1
+        *([Node(package='drone_sim', executable='worm_lidar_node', name='worm_lidar_node',
+                output='screen', condition=IfCondition(worm), parameters=[sim_time])]
+          if os.environ.get('WORM_LIDAR') == '1' else []),
         # кольцо V5 (/krot/tof_ring*, шесть лучей через 60°) в профиле worm НЕ запускается: у модели
         # worm восемь датчиков через 45°, каналы ch0…5 были бы подписаны чужими углами
         Node(package='drone_sim', executable='tof_ring_node',

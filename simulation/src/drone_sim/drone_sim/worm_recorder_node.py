@@ -58,7 +58,7 @@ from rclpy.qos import qos_profile_sensor_data
 
 from geometry_msgs.msg import Pose2D
 from sensor_msgs.msg import Imu, LaserScan, Range
-from std_msgs.msg import Bool, Empty, Float32MultiArray, String
+from std_msgs.msg import Bool, Empty, Float32MultiArray, Float64MultiArray, String
 
 from drone_sim import worm_truth
 from drone_sim.flight_state import FlightState, StateConfig, specific_force
@@ -301,6 +301,8 @@ class WormRecorder(Node):
         cfg = StateConfig.load(_DEFAULT_YAML)
         self.fs_true, self.fs_cfg = FlightState(cfg, 1, truth=True), cfg
         self.create_subscription(Float32MultiArray, "/worm/alt", lambda m: setattr(self, "_alt", list(m.data)), 10)
+        self._lidar: list = []                     # отсчёты лидара эпизода (WORM_LIDAR=1): ep_NNN.lidar.csv
+        self.create_subscription(Float64MultiArray, "/worm/lidar", self._lidar_cb, 100)
         self.create_subscription(LaserScan, "/drone/tf_luna_up",
                                  lambda m: setattr(self, "_up", float(m.ranges[0]) if m.ranges else float("nan")),
                                  qos_profile_sensor_data)
@@ -436,6 +438,30 @@ class WormRecorder(Node):
         return float(self.fs_true.update(self.dt, np.array([z - self.z_rest]), np.array([tilt]),
                                          np.array([tilt]), f, a, gap)[0])
 
+    def _lidar_cb(self, m: Float64MultiArray) -> None:
+        if self._w is None or len(m.data) < 4:
+            return
+        roll = pitch = float("nan")
+        if self._imu is not None:
+            roll, pitch = self._imu[0], self._imu[1]
+        self._lidar.append((*m.data[:4], roll, pitch))
+
+    def _write_lidar(self, csv_path: Path) -> None:
+        """ep_NNN.lidar.csv (flight-record п.17): t — те же часы, что в основной записи."""
+        if not self._lidar:
+            return
+        path = csv_path.with_suffix(".lidar.csv")
+        with path.open("w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["t", "angle", "range", "hit", "roll", "pitch"])
+            for t, angle, rng, hit, roll, pitch in self._lidar:
+                if t >= self._t0:
+                    w.writerow([f"{t - self._t0:.4f}", f"{angle:.5f}", f"{rng:.3f}", int(hit), f"{roll:.5f}", f"{pitch:.5f}"])
+        import yaml
+        c = yaml.safe_load(_DEFAULT_YAML.read_text())["lidar_stand"]
+        self._meta["lidar"] = {"offset_m": 0.025, "height_m": 0.151, "range_max_m": 8.0,
+                               "speed_deg_s": c["speed_deg_s"], "rate_hz": c["rate_hz"], "source": "stand"}
+
     def _height_cb(self, m: Range) -> None:
         self._height = float(m.range)
 
@@ -480,6 +506,7 @@ class WormRecorder(Node):
         self._t0, self._n, self._guard_rows = self._now(), 0, 0
         self.fs_true.reset(np.ones(1, bool))
         self._prev_vel, self._alt = None, None
+        self._lidar = []
         self.s1.take_stats()                       # счётчики потоков — с начала эпизода
         self.s2.take_stats()
         self._meta_path = base.with_suffix(".meta.json")
@@ -519,6 +546,7 @@ class WormRecorder(Node):
         csv_path = Path(self._f.name)
         self._f.close()
         self._f = self._w = None
+        self._write_lidar(csv_path)
         from drone_sim import worm_truth
         try:
             segs, circ = self._surfaces if self._surfaces else (None, None)

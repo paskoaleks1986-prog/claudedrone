@@ -136,6 +136,25 @@ def add_up(sdf: str, up: dict, link_z: float = 0.1) -> str:
     return sdf[:m.end()] + block + sdf[m.end():]
 
 
+def add_lidar(sdf: str, cfg: dict) -> str:
+    """SG90 с TF-Luna → лидар 360° (TASK-206): ход 0…2π, частота луча, контроллер задаёт СКОРОСТЬ (следит
+    за треугольником без отставания инерционного ПИД). Только в копии модели стенда; model.sdf не меняется."""
+    speed = math.radians(float(cfg["speed_deg_s"]))
+
+    def sub(s: str, pattern: str, repl: str) -> str:
+        out, n = re.subn(pattern, repl, s, count=1, flags=re.S)
+        if n != 1:
+            raise ValueError(f"add_lidar: в модели не найдено {pattern!r}")
+        return out
+
+    sdf = sub(sdf, r'(<sensor name="tf_luna_sweep".*?<update_rate>)[^<]*', rf"\g<1>{float(cfg['rate_hz']):g}")
+    sdf = sub(sdf, r'(<joint name="sg90_joint".*?<upper>)[^<]*', r"\g<1>6.28319")
+    sdf = sub(sdf, r'(<joint name="sg90_joint".*?<velocity>)[^<]*', rf"\g<1>{2 * speed:.3f}")
+    return sub(sdf, r'(<joint_name>sg90_joint</joint_name>.*?)<cmd_max>[^<]*</cmd_max>\s*<cmd_min>[^<]*</cmd_min>',
+               rf"\g<1><use_velocity_commands>true</use_velocity_commands>\n      <cmd_max>{1.5 * speed:.3f}</cmd_max>"
+               rf"\n      <cmd_min>{-1.5 * speed:.3f}</cmd_min>")
+
+
 def model_mass(sdf: str, included: list[Path]) -> float:
     """Масса модели, кг: сумма <mass> в самой модели и во включённых в неё моделях."""
     texts = [sdf] + [Path(f).read_text() for f in included]
@@ -180,6 +199,7 @@ def main() -> int:
     ap.add_argument("--drag-per-s", type=float, default=None,
                     help="k_d/m, 1/с; по умолчанию drag.linear_per_s из --dynamics; 0 — без сопротивления")
     ap.add_argument("--up", action="store_true", help="добавить дальномер вверх (WORM_ALT=1, TASK-223)")
+    ap.add_argument("--lidar", action="store_true", help="лидар 360° вместо SG90 0…180° (WORM_LIDAR=1, TASK-206)")
     a = ap.parse_args()
     doc = yaml.safe_load(Path(a.tof_model).read_text())
     tof = doc["tof"]
@@ -195,6 +215,8 @@ def main() -> int:
     body = rewrite_down(ring, doc["down"])
     if a.up:
         body = add_up(body, doc["up"])
+    if a.lidar:
+        body = add_lidar(body, doc["lidar_stand"])
     Path(a.out).write_text(add_drag(body, k, mass))
     print(f"[gen_worm_model] {a.out}: {len(tof.get("angles_deg", range(N_SENSORS)))} датчиков × {tof['rays']} лучей, конус "
           f"{tof['fov_deg']}°, {tof['rate_hz']} Гц, дальность {tof['range_min_m']}–{tof['range_max_m']} м; "
