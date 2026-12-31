@@ -29,7 +29,8 @@ class StateConfig:
     side_err_deg: float      # наклон разошёлся с заданным больше
     side_acc_mps2: float     # и ускорение (без g) меньше
     side_s: float            # …дольше — на боку (борт)
-    side_tilt_deg: float     # истина: наклон больше — на боку
+    side_tilt_deg: float     # наклон больше — на боку (истина сразу, борт — дольше side_tilt_s)
+    side_tilt_s: float
     trust_after_s: float     # после удара, падения, «на боку» не верить ещё столько
     untrusted_sigma_m: float # σ высоты, пока не верим
     truth_dv_mps: float      # истина: скачок скорости за шаг записи больше — удар
@@ -46,12 +47,13 @@ class FlightState:
         self.state = np.zeros(n, int)
         self._flew, self._up = np.zeros(n, bool), np.zeros(n, bool)   # отрывался; набрал высоту взлёта
         self._fall_t, self._side_t = np.zeros(n), np.zeros(n)
+        self._tip_t = np.zeros(n)
         self._impact_left, self._distrust = np.zeros(n), np.zeros(n)
 
     def reset(self, mask: np.ndarray) -> None:
         self.state[mask] = GROUND
         self._flew[mask], self._up[mask] = False, False
-        for a in (self._fall_t, self._side_t, self._impact_left, self._distrust):
+        for a in (self._fall_t, self._side_t, self._tip_t, self._impact_left, self._distrust):
             a[mask] = 0.0
 
     def update(self, dt: float, z: np.ndarray, tilt: np.ndarray, tilt_err: np.ndarray, f_norm: np.ndarray,
@@ -73,6 +75,10 @@ class FlightState:
             self._side_t = np.where(off, self._side_t + dt, 0.0)
             # уже признанный «на боку» остаётся им, пока наклон не вернулся
             side = (self._side_t >= c.side_s - 1e-9) | ((self.state == ON_SIDE) & off)
+            # опрокидывание с работающими моторами: ускорение не мало, а наклон такой не задают никогда
+            # (эталон 2026-12-31_fast_descent: крен 90°, 1.5 с падения — правило ArduPilot молчало)
+            self._tip_t = np.where(np.nan_to_num(tilt) > np.radians(c.side_tilt_deg), self._tip_t + dt, 0.0)
+            side |= self._tip_t >= c.side_tilt_s - 1e-9
         s = np.where(on_ground, np.where(self._flew, LANDED, GROUND), np.where(self._up, FLIGHT, TAKEOFF))
         if gap is not None:
             s = np.where(np.nan_to_num(gap, nan=np.inf) <= c.contact_gap_m, WALL, s)

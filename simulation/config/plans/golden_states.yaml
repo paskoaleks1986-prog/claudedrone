@@ -1,0 +1,169 @@
+# TASK-224 шаг 3: заданные удары, быстрое снижение, падение. Мир: tube_square_h10 (стены ±1.0 м; винты 0.319 м —
+# дрон ставить не дальше 0.6 м от центра). Угол удара берётся из записи по истине.
+episodes:
+- name: wall_v02_a
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    pitch: 2
+    tag: push
+  - t: 6
+    tag: coast
+- name: wall_v05_a
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 3
+    tag: push
+  - t: 6
+    tag: coast
+- name: wall_v10_a
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 6
+    tag: push
+  - t: 6
+    tag: coast
+- name: wall_v02_b
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.785
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    pitch: 2
+    tag: push
+  - t: 6
+    tag: coast
+- name: wall_v05_b
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.785
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 3
+    tag: push
+  - t: 6
+    tag: coast
+- name: wall_v10_b
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.785
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 6
+    tag: push
+  - t: 6
+    tag: coast
+- name: wall_v02_c
+  spawn:
+  - 0.0
+  - 0.0
+  - 1.2
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    pitch: 2
+    tag: push
+  - t: 6
+    tag: coast
+- name: wall_v05_c
+  spawn:
+  - 0.0
+  - 0.0
+  - 1.2
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 3
+    tag: push
+  - t: 6
+    tag: coast
+- name: wall_v10_c
+  spawn:
+  - 0.0
+  - 0.0
+  - 1.2
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 6
+    tag: push
+  - t: 6
+    tag: coast
+- name: fast_descent
+  spawn:
+  - 0
+  - 0
+  - 0
+  hold_alt: 4.0
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    dthrust: -0.08
+    hold: false
+    tag: down
+  - t: 1.0
+    hold: false
+    tag: sink
+  - t: 0.6
+    dthrust: 0.08
+    hold: false
+    tag: brake
+  - t: 3
+    alt: 4.0
+    tag: hover
+- name: fall_h4
+  spawn:
+  - 0
+  - 0
+  - 0
+  hold_alt: 4.0
+  segments:
+  - t: 2
+    tag: hover
+  - t: 2.5
+    thrust: 0.0
+    hold: false
+    tag: fall
+  - t: 3
+    thrust: 0.0
+    hold: false
+    tag: floor

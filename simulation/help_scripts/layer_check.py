@@ -786,15 +786,20 @@ def t_5_2(c, meta, cfg, spec):
             "series": {"t": d["t"], "z_max": z.max(1)}}
 
 
+def _flight_state():
+    """drone_sim/flight_state.py по пути (без установки пакета) — один код со стендом."""
+    if "flight_state" not in sys.modules:
+        from importlib.util import module_from_spec, spec_from_file_location
+        sp = spec_from_file_location("flight_state", SIM / "src" / "drone_sim" / "drone_sim" / "flight_state.py")
+        sys.modules["flight_state"] = module_from_spec(sp)
+        sp.loader.exec_module(sys.modules["flight_state"])
+    return sys.modules["flight_state"]
+
+
 def t_5_5(c, meta, cfg, spec):
     """Состояние по борту совпадает с истинным: доля несовпавших строк. Касание стены борт не видит —
     для сверки оно считается полётом. Запись без колонок состояний — проверки нет."""
-    from importlib.util import module_from_spec, spec_from_file_location
-    sp = spec_from_file_location("flight_state", SIM / "src" / "drone_sim" / "drone_sim" / "flight_state.py")
-    fs = sys.modules.get("flight_state") or module_from_spec(sp)
-    if "flight_state" not in sys.modules:
-        sys.modules["flight_state"] = fs
-        sp.loader.exec_module(fs)
+    fs = _flight_state()
     true, est = c.get("state_true"), c.get("state_est")
     if true is None or est is None:
         return None
@@ -812,6 +817,53 @@ def t_5_5(c, meta, cfg, spec):
     return {"value": float(bad.mean()), "limit": spec["base"], "first_t": _first({"t": c["t"][ok]}, bad),
             "cond": f"строк {int(ok.sum())}; " + ("; ".join(delays) or "падения и «на боку» не было"),
             "series": {"t": c["t"][ok], "bad": bad.astype(float)}}
+
+
+def golden_est(c, fs, cfg):
+    """Бортовое состояние по записи ТЕКУЩИМ кодом. Всплеск удара короче шага записи (20 Гц), поэтому
+    «удар», увиденный узлом на полной частоте ИДУ, берётся из колонки state_est записи."""
+    g = 9.80665
+    roll, pitch = c["roll_imu"], c["pitch_imu"]
+    acc = np.c_[c["acc_x"], c["acc_y"], c["acc_z"]]
+    up = np.c_[-np.sin(pitch), np.cos(pitch) * np.sin(roll), np.cos(pitch) * np.cos(roll)]
+    f = np.where(c["state_est"] == fs.IMPACT, cfg.impact_mps2 + 1.0, np.linalg.norm(acc, axis=1))
+    a = np.linalg.norm(acc - g * up, axis=1)
+    z = c["alt_z"] - c["alt_z"][0]
+    tilt = np.arccos(np.clip(np.cos(roll) * np.cos(pitch), -1.0, 1.0))
+    err = np.hypot(roll - np.nan_to_num(c["roll_cmd"]), pitch - np.nan_to_num(c["pitch_cmd"]))
+    m, t, out = fs.FlightState(cfg, 1), c["t"], np.zeros(len(c["t"]), int)
+    for i in range(len(t)):
+        dt = float(t[i] - t[i - 1]) if i else 0.0
+        out[i] = m.update(dt, *(np.array([v[i]]) for v in (z, tilt, err, f, a)))[0]
+    return out
+
+
+def golden(index: Path) -> list[str]:
+    """index.yaml эталонов → список расхождений (пусто — зелёный). У записи: file, est_has, est_not,
+    true_has (имена flight_state.STATES), alt_p95_max (м)."""
+    fs = _flight_state()
+    cfg = fs.StateConfig.load(SIM / "config" / "tof_model.yaml")
+    bad = []
+    for r in yaml.safe_load(Path(index).read_text())["records"]:
+        with (Path(index).parent / r["file"]).open() as fh:
+            rows = list(csv.DictReader(fh))
+        c = {k: np.array([float(x[k]) for x in rows]) for k in rows[0]}
+        est = {fs.STATES[i] for i in golden_est(c, fs, cfg)}
+        true = {fs.STATES[int(v)] for v in c["state_true"] if np.isfinite(v)}
+        for n in r.get("est_has", []):
+            if n not in est:
+                bad.append(f"{r['file']}: борт не увидел «{n}»")
+        for n in r.get("est_not", []):
+            if n in est:
+                bad.append(f"{r['file']}: ложное «{n}» на борту")
+        for n in r.get("true_has", []):
+            if n not in true:
+                bad.append(f"{r['file']}: в истине нет «{n}»")
+        e = np.abs(c["alt_z"] - c["z"])
+        p95 = float(np.percentile(e[np.isfinite(e)], 95))
+        if p95 > r.get("alt_p95_max", np.inf):
+            bad.append(f"{r['file']}: ошибка высоты p95 {p95:.2f} м больше {r['alt_p95_max']}")
+    return bad
 
 
 TESTS = {"5.5": t_5_5, "1.1": t_1_1, "1.2": t_1_2, "1.3": t_1_3, "1.5": t_1_5, "2.1": t_2_1, "2.1i": t_2_1i,
@@ -1036,13 +1088,21 @@ def save_run(root: Path, rec_dir: Path, cfg_path: Path, rows, series, summ, cond
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("record")
+    ap.add_argument("record", nargs="?")
+    ap.add_argument("--golden", nargs="?", const="/data/drone_media/sim/worm_records/_golden/index.yaml",
+                    help="проверить эталонные записи (index.yaml) текущим кодом")
     ap.add_argument("--config", default=str(SIM / "config" / "layers.yaml"))
     ap.add_argument("--debug-root", default=str(DEBUG_ROOT))
     ap.add_argument("--no-save", action="store_true", help="не писать папку прогона и историю")
     ap.add_argument("--write-meta", action="store_true",
                     help="вписать итог слоёв в ключ layers.verdict каждого ep_NNN.meta.json")
     a = ap.parse_args()
+    if a.golden:
+        bad = golden(Path(a.golden))
+        print("\n".join(bad) if bad else "эталоны: зелёный")
+        return 1 if bad else 0
+    if not a.record:
+        ap.error("нужна запись или --golden")
     rec_dir, cfg_path, root = Path(a.record), Path(a.config), Path(a.debug_root)
     cfg = yaml.safe_load(cfg_path.read_text())
     rows, series = check_record(rec_dir, cfg, read_history(root / "history.csv"))
