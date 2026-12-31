@@ -235,7 +235,8 @@ flight_state:
   side_err_deg: 30.0           # [SIM] правило ArduPilot: проверка аварии: наклон разошёлся с заданным > 30°
   side_acc_mps2: 3.0           # [SIM] правило ArduPilot: и ускорение < 3 м/с²
   side_s: 2.0                  # [SIM] правило ArduPilot: в течение 2 с
-  side_tilt_deg: 60.0          # [SIM] истина «на боку»
+  side_tilt_deg: 60.0          # [SIM] «на боку»: команды пилота столько не задают
+  side_tilt_s: 0.3             # [SIM] борт: наклон держится столько
   trust_after_s: 1.0           # [SIM]
   untrusted_sigma_m: 2.0       # [SIM]
   truth_dv_mps: 0.6            # [SIM] истина: скачок скорости за 0.05 с (свободное падение даёт 0.49)

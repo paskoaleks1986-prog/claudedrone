@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from drone_sim import flight_state as F
 
@@ -81,3 +82,24 @@ def test_layer_5_5_share_and_fall_delay() -> None:
     r = L.TESTS["5.5"]({"t": t, "state_true": true, "state_est": est}, {}, {"rest": {"min_rows": 10}}, {"base": 0.1})
     assert r["value"] == 0.04 and "падение: +0.20 с" in r["cond"]
     assert L.TESTS["5.5"]({"t": t}, {}, {"rest": {"min_rows": 10}}, {"base": 0.1}) is None
+
+
+def test_tipped_with_motors_running_is_on_side() -> None:
+    """Эталон fast_descent: крен 90° в воздухе с тягой — ускорение не мало, а борт обязан увидеть."""
+    m = F.FlightState(CFG, 1)
+    one = lambda v: np.array([v])                                            # noqa: E731
+    args = (one(2.0), one(1.57), one(1.57), one(10.0), one(9.0))
+    for _ in range(5):
+        s = m.update(0.05, *args)
+    assert s[0] == F.FLIGHT                                                  # 0.25 с — ещё рано
+    assert m.update(0.05, *args)[0] == F.ON_SIDE and not m.trusted[0]
+
+
+def test_golden_records_if_present() -> None:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "help_scripts"))
+    import layer_check as L
+    index = Path("/data/drone_media/sim/worm_records/_golden/index.yaml")
+    if not index.is_file():
+        pytest.skip("эталонов на этой машине нет")
+    assert L.golden(index) == []
