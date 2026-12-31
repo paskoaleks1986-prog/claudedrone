@@ -1,0 +1,33 @@
+# TASK-224: нижний луч в наклонную стену. Мир tube_pentagon_tilt10_h10 (ось уходит к +x на 10°). Курс дрона в
+# этом мире после сброса -144°, поэтому к +x: назад и влево.
+episodes:
+- name: down_to_wall_tilt_1
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 5.0
+  segments:
+  - t: 11
+    tag: climb
+  - t: 1.0
+    pitch: -3.2
+    roll: -2.4
+    tag: push
+  - t: 5
+    tag: over_wall
+- name: down_to_wall_tilt_2
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 5.0
+  segments:
+  - t: 11
+    tag: climb
+  - t: 1.3
+    pitch: -3.2
+    roll: -2.4
+    tag: push
+  - t: 5
+    tag: over_wall

@@ -1,0 +1,36 @@
+# TASK-224: ещё эталоны (DESKTOP-1 #1314). Мир tube_square_h3.
+episodes:
+- name: ceiling_1
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 2.0
+  assist: true
+  segments:
+  - t: 2
+    tag: hover
+  - t: 2.5
+    dthrust: 0.03
+    hold: false
+    tag: up
+  - t: 3
+    hold: false
+    tag: coast
+- name: ceiling_2
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 2.0
+  assist: true
+  segments:
+  - t: 2
+    tag: hover
+  - t: 2.0
+    dthrust: 0.06
+    hold: false
+    tag: up
+  - t: 3
+    hold: false
+    tag: coast

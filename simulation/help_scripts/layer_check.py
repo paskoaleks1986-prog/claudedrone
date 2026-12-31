@@ -828,7 +828,7 @@ def golden_est(c, fs, cfg):
     up = np.c_[-np.sin(pitch), np.cos(pitch) * np.sin(roll), np.cos(pitch) * np.cos(roll)]
     f = np.where(c["state_est"] == fs.IMPACT, cfg.impact_mps2 + 1.0, np.linalg.norm(acc, axis=1))
     a = np.linalg.norm(acc - g * up, axis=1)
-    z = c["alt_z"] - c["alt_z"][0]
+    z = c["alt_z"] - c["alt_z"][np.isfinite(c["alt_z"])][:1].sum()      # первая оценка: дрон на месте старта
     tilt = np.arccos(np.clip(np.cos(roll) * np.cos(pitch), -1.0, 1.0))
     err = np.hypot(roll - np.nan_to_num(c["roll_cmd"]), pitch - np.nan_to_num(c["pitch_cmd"]))
     m, t, out = fs.FlightState(cfg, 1), c["t"], np.zeros(len(c["t"]), int)
