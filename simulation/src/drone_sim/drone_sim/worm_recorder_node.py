@@ -73,7 +73,10 @@ EXTRA_FIELDS = ["cmd_src", "roll_gt", "pitch_gt", "vx_gt", "vy_gt", "vz_gt", "he
                 "lt_sx", "lt_sy", "lt_spsi",
                 # TASK-224: журнал состояний (номера drone_sim/flight_state.STATES) и оценка высоты
                 "state_true", "state_est", "alt_z", "alt_vz", "alt_sigma", "alt_floor", "alt_lid",
-                "alt_valid", "up_range"]
+                "alt_valid", "up_range",
+                # событие «перепад пола»: Δ уровня пола со знаком (+ — выше) и σ, м; одна строка на событие,
+                # в остальных nan (altitude.py, ключ floor_step_event)
+                "alt_floor_step", "alt_floor_step_sigma"]
 
 
 def fields(n_tof: int) -> list[str]:
@@ -200,7 +203,7 @@ def _alt_cols(alt) -> list[float]:
 def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu,
              n_tof: int = 6, yaw_ap: float = float("nan"), land=None,
              land_sigma=None, state_true: float = float("nan"), alt=None,
-             up_range: float = float("nan")) -> list[str]:
+             up_range: float = float("nan"), floor_step=None) -> list[str]:
     """Одна строка записи. cmd = (roll, pitch, yaw_rate, thrust, src[, floor_guard]); truth = (x, y, z, yaw,
     roll, pitch); vel = (vx, vy, vz); tof — n_tof дальностей; imu = (roll, pitch, gx, gy, gz,
     ax, ay, az); yaw_ap — курс по оценке автопилота; land = (cmd, ex, ey, epsi, valid, px, py, pyaw) —
@@ -213,7 +216,7 @@ def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu,
     imu = imu or (nan,) * 8
     vals = [t, *cmd[:4], *truth[:4], *tof[:n_tof], cmd[4], truth[4], truth[5], *vel, height,
             *imu, tof_age, guard, yaw_ap, *(land or (nan,) * 8), *(land_sigma or (nan,) * 3),
-            state_true, *_alt_cols(alt), up_range]
+            state_true, *_alt_cols(alt), up_range, *(floor_step or (nan, nan))]
     return [f"{v:.6f}" for v in vals]
 
 
@@ -300,7 +303,8 @@ class WormRecorder(Node):
         self._alt, self._up, self._prev_vel = None, float("nan"), None
         cfg = StateConfig.load(_DEFAULT_YAML)
         self.fs_true, self.fs_cfg = FlightState(cfg, 1, truth=True), cfg
-        self.create_subscription(Float32MultiArray, "/worm/alt", lambda m: setattr(self, "_alt", list(m.data)), 10)
+        self._step_event: list | None = None       # событие «перепад пола», ещё не записанное строкой
+        self.create_subscription(Float32MultiArray, "/worm/alt", self._alt_cb, 10)
         self._lidar: list = []                     # отсчёты лидара эпизода (WORM_LIDAR=1): ep_NNN.lidar.csv
         self.create_subscription(Float64MultiArray, "/worm/lidar", self._lidar_cb, 100)
         self.create_subscription(LaserScan, "/drone/tf_luna_up",
@@ -422,6 +426,11 @@ class WormRecorder(Node):
         if self._lt is None or self._lstate is None:
             return None
         return (self._lstate[0], *self._lt, *self._lstate[1:])
+
+    def _alt_cb(self, m: Float32MultiArray) -> None:
+        self._alt = list(m.data)
+        if self._w is not None and len(self._alt) >= 9 and math.isfinite(self._alt[7]):   # событие — одним сообщением
+            self._step_event = self._alt[7:9]
 
     def _state_true(self, truth, vel) -> float:
         """Состояние по истине: поза и скорость Gazebo, зазор до стен мира по кончикам винтов."""
@@ -576,7 +585,9 @@ class WormRecorder(Node):
         age = float("nan") if self._tof_t is None else now - self._tof_t
         row = make_row(now - self._t0, self._cmd, truth, vel, self._tof, age,
                        self._height, self._imu, n_tof=self.n_tof, yaw_ap=self._yaw_ap, land=self._land(), land_sigma=self._lsigma,
-                       state_true=self._state_true(truth, vel), alt=self._alt, up_range=self._up)
+                       state_true=self._state_true(truth, vel), alt=self._alt, up_range=self._up,
+                       floor_step=self._step_event)
+        self._step_event = None
         if self.record_layers:
             row += [f"{v:.6f}" for v in self.s1.row(now) + self.s2.row(now)]
         self._w.writerow(row)

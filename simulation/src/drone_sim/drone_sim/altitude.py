@@ -8,6 +8,12 @@
     барометр          m = z + b
 Пока виден пол или крышка, b подправляется; когда не виден ни один — высота держится на барометре и σ растёт.
 Замер, расходящийся с прогнозом больше чем на gate_sigma σ (выступ под лучом, наклонная стена), не берётся.
+
+ПЕРЕПАД ПОЛА (ключ alt_est.floor_step_event, по умолчанию выключен; постановка M3, правка 31.12 12:00). z — высота
+от МЕСТНОГО пола, общий ноль «от старта» не ведётся. Когда нижний дальномер скачком сменил показание, а прогноз
+по акселерометру движения на эту величину не видел (floor_jump_n замеров подряд расходятся с прогнозом в одну
+сторону больше floor_jump_min_m и согласны между собой), оценка отдаёт СОБЫТИЕ: Δ уровня пола со знаком (+ — пол
+стал выше) и σ. На саму оценку событие не влияет. Плавный уклон и ступень меньше порога событием не становятся.
 """
 from __future__ import annotations
 
@@ -71,6 +77,12 @@ class AltConfig:
     agree_max_m: float         # дальномер и барометр разошлись больше этого — дальномер смотрит в стенку
     agree_fast_s: float        # сглаживание расхождения: быстрое
     agree_slow_s: float        # и опорное (уплывание барометра)
+    floor_step_event: bool = False     # отдавать событие «перепад пола»
+    floor_jump_min_m: float = 0.1      # скачок дальномера меньше — не ступень
+    floor_jump_max_m: float = 1.0      # больше — не пол (луч ушёл в стену или с края)
+    floor_jump_n: int = 4              # столько замеров подряд должны показать тот же скачок
+    floor_jump_spread_m: float = 0.06  # …и разойтись между собой не больше этого
+    floor_jump_quiet_s: float = 0.5    # после удара скачок не разбирается
 
     @classmethod
     def load(cls, path: str | Path) -> "AltConfig":
@@ -88,6 +100,10 @@ class AltConfig:
                    lid_prior_sigma=float(est["lid_prior_sigma_m"]),
                    blind_bias_frozen=bool(est["blind_bias_frozen"]),
                    max_tilt_rad=float(np.radians(est["max_tilt_deg"])), hist=int(est["hist"]),
+                   floor_step_event=bool(est.get("floor_step_event", 0)),
+                   **{k: type(getattr(cls, k))(est[k]) for k in ("floor_jump_min_m", "floor_jump_max_m", "floor_jump_n",
+                                                                "floor_jump_spread_m", "floor_jump_quiet_s")
+                      if k in est},
                    **{k: float(est[k]) for k in keys})
 
 
@@ -139,6 +155,10 @@ class HeightEstimator:
         self._cnt, self._ref_age = np.zeros((n, 2)), np.zeros((n, 2))
         self._baro_t = np.zeros(n)
         self.suspect = np.zeros((n, 2), bool)
+        self.step, self.step_sigma = np.full(n, np.nan), np.full(n, np.nan)   # событие «перепад пола», пока не забрано
+        self._jump = np.zeros((n, max(cfg.floor_jump_n, 1)))           # последние расхождения-кандидаты
+        self._jump_n, self._hit_age = np.zeros(n, int), np.full(n, np.inf)
+        self._latched = np.zeros(n, bool)                              # по этому скачку решение уже принято
         self.reset(np.ones(n, bool))
 
     def reset(self, mask: np.ndarray, z0: np.ndarray | float = 0.0) -> None:
@@ -150,6 +170,8 @@ class HeightEstimator:
         self.floor_age[mask], self.lid_age[mask] = np.inf, np.inf
         self._val[mask], self._seen[mask] = np.nan, np.inf
         self._cnt[mask], self._ref_age[mask], self.suspect[mask] = 0.0, 0.0, False
+        self.step[mask], self.step_sigma[mask], self._jump_n[mask], self._hit_age[mask] = np.nan, np.nan, 0, np.inf
+        self._latched[mask] = False
 
     def predict(self, dt: float, az: np.ndarray | None = None) -> None:
         """az (N,) — вертикальное ускорение в мировых осях без g, м/с²; nan или None — акселерометра нет."""
@@ -175,6 +197,7 @@ class HeightEstimator:
         self._seen += dt
         self._ref_age += dt
         self._baro_t += dt
+        self._hit_age = np.where(hit, 0.0, self._hit_age + dt)
 
     def _update(self, mask: np.ndarray, h: np.ndarray, value: np.ndarray, sigma: float,
                 age: np.ndarray | None = None) -> np.ndarray:
@@ -203,9 +226,46 @@ class HeightEstimator:
         c = self.c
         mask = mask & (np.maximum(np.abs(roll), np.abs(pitch)) < c.max_tilt_rad)     # на боку луч не про высоту
         z = dist * np.cos(roll) * np.cos(pitch) - c.mount_down + c.floor_top
+        if c.floor_step_event:
+            self._floor_jump(mask, z)
         self._note(0, mask, z)
         ok = self._update(mask & ~self.suspect[:, 0], np.array([1.0, 0, 0, 0]), z, c.down_sigma, self.floor_age)
         self.floor_age[ok] = 0.0
+        self._latched[ok] = False            # фильтр снова принял дальномер (перешёл на новый пол) — ждём следующий скачок
+
+    def _floor_jump(self, mask: np.ndarray, above_floor: np.ndarray) -> None:
+        """Перепад пола: замеры подряд расходятся с прогнозом на одну и ту же величину → событие (step, step_sigma).
+        Оценку не трогает: фильтр сам перейдёт на новый пол, как и раньше."""
+        c = self.c
+        ok = mask & np.isfinite(above_floor)
+        r = np.where(ok, above_floor, 0.0) - self.x[:, I_Z]
+        s = self.P[:, I_Z, I_Z] + c.down_sigma ** 2
+        big = ok & (np.abs(r) > np.maximum(c.floor_jump_min_m, c.gate_sigma * np.sqrt(s)))
+        self._jump_n[ok & ~big] = 0
+        # источник недавно принимался (иначе расхождение — накопленная ошибка самой оценки), удара не было
+        cand = big & ~self._latched & (self.floor_age <= c.jump_hold_s) & (self._hit_age > c.floor_jump_quiet_s)
+        for i in np.flatnonzero(cand):
+            k = self._jump_n[i]
+            if k and np.sign(r[i]) != np.sign(self._jump[i, 0]):
+                k = 0
+            self._jump[i, min(k, c.floor_jump_n - 1)] = r[i]
+            self._jump_n[i] = k = k + 1
+            if k < c.floor_jump_n:
+                continue
+            got = self._jump[i, :c.floor_jump_n]
+            self._jump_n[i] = 0
+            if got.max() - got.min() > c.floor_jump_spread_m + 2 * np.sqrt(s[i]):
+                continue                                         # замеры не согласны между собой — набирать заново
+            self._latched[i] = True
+            if abs(got.mean()) <= c.floor_jump_max_m:
+                self.step[i] = -got.mean()                       # дальномер стал короче — пол стал выше
+                self.step_sigma[i] = np.sqrt(s[i] + c.down_sigma ** 2 / c.floor_jump_n)
+
+    def pop_floor_step(self) -> tuple[np.ndarray, np.ndarray]:
+        """Событие «перепад пола» с прошлого вызова: (Δ, σ), nan — не было. Забирает."""
+        out = self.step.copy(), self.step_sigma.copy()
+        self.step[:], self.step_sigma[:] = np.nan, np.nan
+        return out
 
     def up(self, mask: np.ndarray, dist: np.ndarray, roll: np.ndarray, pitch: np.ndarray) -> None:
         c = self.c
@@ -374,3 +434,8 @@ class StandAlt:
         """[z, vz, σz, виден пол, видна крышка]."""
         src = self.e.sources()[0]
         return [float(self.e.z[0]), float(self.e.vz[0]), float(self.e.sigma_z[0]), float(src[0]), float(src[1])]
+
+    def floor_step(self) -> list[float]:
+        """Событие «перепад пола» с прошлого вызова: [Δ, σ]; не было или ключ выключен — nan."""
+        d, sg = self.e.pop_floor_step()
+        return [float(d[0]), float(sg[0])]
