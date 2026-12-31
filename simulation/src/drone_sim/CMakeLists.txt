@@ -112,6 +112,13 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# ── лидар 360° на серве, ключ WORM_LIDAR=1 (TASK-206) ──
+install(PROGRAMS
+  drone_sim/worm_lidar_node.py
+  RENAME worm_lidar_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # ── высота по нижнему дальномеру для профиля worm (WORM1 B1-9) ──
 install(PROGRAMS
   drone_sim/height_worm_node.py
