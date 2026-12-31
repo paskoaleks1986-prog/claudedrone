@@ -1,0 +1,187 @@
+# TASK-224: ещё эталоны (DESKTOP-1 #1314). Мир tube_square_h10.
+episodes:
+- name: rep_front_v09_1
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 6
+    tag: push
+  - t: 6
+    tag: coast
+- name: rep_glance_1
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.785
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    pitch: 2
+    tag: push
+  - t: 6
+    tag: coast
+- name: rep_soft_1
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    pitch: 2
+    tag: push
+  - t: 6
+    tag: coast
+- name: rep_front_v09_2
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 6
+    tag: push
+  - t: 6
+    tag: coast
+- name: rep_glance_2
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.785
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    pitch: 2
+    tag: push
+  - t: 6
+    tag: coast
+- name: rep_soft_2
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    pitch: 2
+    tag: push
+  - t: 6
+    tag: coast
+- name: rep_front_v09_3
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 6
+    tag: push
+  - t: 6
+    tag: coast
+- name: rep_glance_3
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.785
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    pitch: 2
+    tag: push
+  - t: 6
+    tag: coast
+- name: rep_soft_3
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 0.6
+    pitch: 2
+    tag: push
+  - t: 6
+    tag: coast
+- name: v05
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.0
+    pitch: 3
+    tag: push
+  - t: 6
+    tag: coast
+- name: v12
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 1.2
+    pitch: 7
+    tag: push
+  - t: 6
+    tag: coast
+- name: push_hold
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 1.5
+  segments:
+  - t: 2
+    tag: hover
+  - t: 3.0
+    pitch: 8
+    tag: push
+  - t: 4
+    tag: coast
+- name: range_loss
+  spawn:
+  - 0.0
+  - 0.0
+  - 0.0
+  hold_alt: 6.5
+  assist: true
+  segments:
+  - t: 2
+    tag: hover
+  - t: 4
+    dthrust: 0.04
+    hold: false
+    tag: climb
+  - t: 3
+    hold: false
+    tag: coast
