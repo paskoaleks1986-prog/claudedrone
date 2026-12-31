@@ -18,12 +18,10 @@ import numpy as np
 import yaml
 
 I_Z, I_VZ, I_B, I_H = range(4)
-MAX_TILT = np.radians(35.0)
-STEP_MAX = 2.0     # больше — не сбой барометра
-HIST = 40          # последних расхождений (2 с при 20 Гц) — по ним отличаем скачок барометра от подъёма
+G = 9.80665
 
 
-def step_size(baro: np.ndarray, level: np.ndarray, noise: float) -> float:
+def step_size(baro: np.ndarray, level: np.ndarray, noise: float, step_max: float) -> float:
     """Величина скачка барометра: расхождение m = барометр − дальномер прыгнуло ступенькой (не плавно
     уползло), а сам дальномер скачка не имел; иначе 0. Подъём и падение из m вычитаются, стенка,
     выскочившая под лучом, — это скачок дальномера."""
@@ -36,7 +34,7 @@ def step_size(baro: np.ndarray, level: np.ndarray, noise: float) -> float:
     best, k = min((float(((m[:k] - m[:k].mean()) ** 2).sum() + ((m[k:] - m[k:].mean()) ** 2).sum()), k)
                   for k in range(3, n - 2))
     size = float(m[k:].mean() - m[:k].mean())
-    ok = (best < 0.7 * line and 3.5 * noise < abs(size) < STEP_MAX
+    ok = (best < 0.7 * line and 3.5 * noise < abs(size) < step_max
           and float(np.abs(np.diff(level)).max()) < 3.5 * noise)
     return size if ok else 0.0
 
@@ -56,7 +54,14 @@ class AltConfig:
     baro_sigma: float
     baro_drift: float          # случайное блуждание смещения, м за √с
     baro_offset_sigma: float   # смещение на старте после обнуления, м
-    accel_sigma: float         # насколько вертикальная скорость может меняться, м/с² (√с)
+    accel_sigma: float         # шум вертикального ускорения в прогнозе, м/с² (√с)
+    no_imu_sigma: float        # без акселерометра: насколько вертикальная скорость может меняться
+    impact_mps2: float         # ускорение больше — удар: интегралу не верить
+    impact_vz_sigma: float     # …и разрешить скорости измениться на столько, м/с
+    blind_bias_frozen: bool    # без дальномеров не поправлять смещение барометра и крышку
+    max_tilt_rad: float        # наклон больше — дальномеры не про высоту
+    step_max_m: float          # скачок барометра больше — не сбой
+    hist: int                  # замеров расхождения, по которым ищется скачок
     lid_prior: float
     lid_prior_sigma: float
     gate_sigma: float
@@ -71,14 +76,19 @@ class AltConfig:
     def load(cls, path: str | Path) -> "AltConfig":
         d = yaml.safe_load(Path(path).read_text())
         dn, up, ba, est = d["down"], d["up"], d["baro"], d["alt_est"]
-        return cls(float(dn["mount_z_m"]), float(dn["floor_top_m"]), float(dn["noise"]["sigma_m"]),
-                   float(up["mount_z_m"]), float(up["rate_hz"]), float(up["range_min_m"]),
-                   float(up["range_max_m"]), float(up["noise"]["sigma_m"]), float(up["noise"]["bias_max_m"]),
-                   float(ba["rate_hz"]), float(ba["sigma_m"]), float(ba["drift_m_per_sqrt_s"]),
-                   float(ba["offset_sigma_m"]), float(est["accel_sigma"]), float(est["lid_prior_m"]),
-                   float(est["lid_prior_sigma_m"]), float(est["gate_sigma"]), float(est["fresh_s"]),
-                   float(est["jump_max_m"]), float(est["jump_hold_s"]),
-                   float(est["agree_max_m"]), float(est["agree_fast_s"]), float(est["agree_slow_s"]))
+        keys = ("accel_sigma", "no_imu_sigma", "impact_mps2", "impact_vz_sigma", "gate_sigma", "fresh_s",
+                "jump_max_m", "jump_hold_s", "agree_max_m", "agree_fast_s", "agree_slow_s", "step_max_m")
+        return cls(mount_down=float(dn["mount_z_m"]), floor_top=float(dn["floor_top_m"]),
+                   down_sigma=float(dn["noise"]["sigma_m"]), mount_up=float(up["mount_z_m"]),
+                   up_rate_hz=float(up["rate_hz"]), up_min=float(up["range_min_m"]),
+                   up_max=float(up["range_max_m"]), up_sigma=float(up["noise"]["sigma_m"]),
+                   up_bias_max=float(up["noise"]["bias_max_m"]), baro_rate_hz=float(ba["rate_hz"]),
+                   baro_sigma=float(ba["sigma_m"]), baro_drift=float(ba["drift_m_per_sqrt_s"]),
+                   baro_offset_sigma=float(ba["offset_sigma_m"]), lid_prior=float(est["lid_prior_m"]),
+                   lid_prior_sigma=float(est["lid_prior_sigma_m"]),
+                   blind_bias_frozen=bool(est["blind_bias_frozen"]),
+                   max_tilt_rad=float(np.radians(est["max_tilt_deg"])), hist=int(est["hist"]),
+                   **{k: float(est[k]) for k in keys})
 
 
 class Sensors:
@@ -121,8 +131,8 @@ class HeightEstimator:
         self.floor_age, self.lid_age = np.full(n, np.inf), np.full(n, np.inf)
         # согласие дальномеров с барометром, столбцы: пол, крышка. m = барометр ∓ показание дальномера
         # должно быть постоянным, пока луч смотрит в одну и ту же горизонтальную поверхность
-        self._val, self._hist = np.full((n, 2), np.nan), np.zeros((n, 2, HIST))
-        self._lvl = np.zeros((n, 2, HIST))
+        self._val, self._hist = np.full((n, 2), np.nan), np.zeros((n, 2, cfg.hist))
+        self._lvl = np.zeros((n, 2, cfg.hist))
         self._since_onset = np.zeros((n, 2), int)
         self._seen = np.full((n, 2), np.inf)          # с от последнего отклика
         self._ref, self._fast = np.zeros((n, 2)), np.zeros((n, 2))
@@ -141,16 +151,25 @@ class HeightEstimator:
         self._val[mask], self._seen[mask] = np.nan, np.inf
         self._cnt[mask], self._ref_age[mask], self.suspect[mask] = 0.0, 0.0, False
 
-    def predict(self, dt: float) -> None:
+    def predict(self, dt: float, az: np.ndarray | None = None) -> None:
+        """az (N,) — вертикальное ускорение в мировых осях без g, м/с²; nan или None — акселерометра нет."""
         F = np.eye(4)
         F[I_Z, I_VZ] = dt
         q = np.zeros((4, 4))
-        a2 = self.c.accel_sigma ** 2
-        q[I_Z, I_Z], q[I_VZ, I_VZ] = a2 * dt ** 3 / 3, a2 * dt
-        q[I_Z, I_VZ] = q[I_VZ, I_Z] = a2 * dt ** 2 / 2
         q[I_B, I_B] = self.c.baro_drift ** 2 * dt
+        a = np.full(self.n, np.nan) if az is None else np.asarray(az, float)
+        hit = np.abs(a) > self.c.impact_mps2                     # удар: всплеск не интегрировать
+        imu = np.isfinite(a) & ~hit
+        a2 = np.where(imu, self.c.accel_sigma ** 2, self.c.no_imu_sigma ** 2)
+        Q = np.tile(q, (self.n, 1, 1))
+        Q[:, I_Z, I_Z], Q[:, I_VZ, I_VZ] = a2 * dt ** 3 / 3, a2 * dt
+        Q[:, I_Z, I_VZ] = Q[:, I_VZ, I_Z] = a2 * dt ** 2 / 2
+        Q[hit, I_VZ, I_VZ] += self.c.impact_vz_sigma ** 2
         self.x = self.x @ F.T
-        self.P = F @ self.P @ F.T + q
+        u = np.where(imu, a, 0.0)
+        self.x[:, I_Z] += u * dt ** 2 / 2
+        self.x[:, I_VZ] += u * dt
+        self.P = F @ self.P @ F.T + Q
         self.floor_age += dt
         self.lid_age += dt
         self._seen += dt
@@ -172,7 +191,7 @@ class HeightEstimator:
             # без свежего дальномера смещение барометра и крышка не наблюдаемы — не поправлять их
             # (фильтр Шмидта): иначе всё, что фильтр не успел за высотой, навсегда остаётся в смещении
             blind = (self.floor_age[ok] > self.c.fresh_s) & (self.lid_age[ok] > self.c.fresh_s)
-            if age is None:
+            if age is None and self.c.blind_bias_frozen:
                 k[np.ix_(blind, [I_B, I_H])] = 0.0
             self.x[ok] += k * r[ok, None]
             a = np.eye(4) - k[:, :, None] * h[None, None, :]          # форма Джозефа: верна при любом k
@@ -182,7 +201,7 @@ class HeightEstimator:
 
     def down(self, mask: np.ndarray, dist: np.ndarray, roll: np.ndarray, pitch: np.ndarray) -> None:
         c = self.c
-        mask = mask & (np.maximum(np.abs(roll), np.abs(pitch)) < MAX_TILT)     # на боку луч не про высоту
+        mask = mask & (np.maximum(np.abs(roll), np.abs(pitch)) < c.max_tilt_rad)     # на боку луч не про высоту
         z = dist * np.cos(roll) * np.cos(pitch) - c.mount_down + c.floor_top
         self._note(0, mask, z)
         ok = self._update(mask & ~self.suspect[:, 0], np.array([1.0, 0, 0, 0]), z, c.down_sigma, self.floor_age)
@@ -190,7 +209,7 @@ class HeightEstimator:
 
     def up(self, mask: np.ndarray, dist: np.ndarray, roll: np.ndarray, pitch: np.ndarray) -> None:
         c = self.c
-        mask = mask & (np.maximum(np.abs(roll), np.abs(pitch)) < MAX_TILT)
+        mask = mask & (np.maximum(np.abs(roll), np.abs(pitch)) < c.max_tilt_rad)
         v = dist * np.cos(roll) * np.cos(pitch) + c.mount_up                 # = H − z
         lost = mask & (self._seen[:, 1] > c.jump_hold_s)         # крышка пропадала — опора заново
         self._cnt[lost, 1], self.suspect[lost, 1] = 0.0, False
@@ -231,9 +250,9 @@ class HeightEstimator:
             self._since_onset[bad, j] += 1
             # скачок самого барометра — не вина дальномера: опора едет вместе с ним. Проверяется и ещё
             # секунду после начала расхождения, пока после скачка набирается достаточно замеров
-            for i in np.flatnonzero(bad & (self._since_onset[:, j] <= HIST // 2)):
-                n = int(min(self._cnt[i, j], HIST))
-                size = step_size(self._hist[i, j, -n:], self._lvl[i, j, -n:], c.baro_sigma)
+            for i in np.flatnonzero(bad & (self._since_onset[:, j] <= c.hist // 2)):
+                n = int(min(self._cnt[i, j], c.hist))
+                size = step_size(self._hist[i, j, -n:], self._lvl[i, j, -n:], c.baro_sigma, c.step_max_m)
                 if size:
                     self._ref[i, j] += size
                     self._fast[i, j] = self._ref[i, j]
@@ -280,6 +299,13 @@ class HeightEstimator:
         return np.stack([self.floor_age <= self.c.fresh_s + 1e-9, self.lid_age <= self.c.fresh_s + 1e-9], axis=1)
 
 
+def vertical_accel(q: tuple, f: tuple) -> float:
+    """Вертикальное ускорение в мировых осях, м/с², из ориентации (w, x, y, z) и удельной силы в осях дрона."""
+    w, x, y, z = q
+    up = 2 * (x * z - w * y) * f[0] + 2 * (y * z + w * x) * f[1] + (1 - 2 * (x * x + y * y)) * f[2]
+    return float(up) - G
+
+
 def pressure_height(pa: float) -> float:
     """Барометрическая высота по давлению (стандартная атмосфера), м — нужна только разность."""
     return 44330.0 * (1.0 - (pa / 101325.0) ** 0.1903)
@@ -298,6 +324,7 @@ class StandAlt:
         self.ref = None          # барометрическая высота, отвечающая z = 0
         self.t = None
         self._pa = None
+        self.az, self._az_t = np.nan, -np.inf
         self.e.reset(np.ones(1, bool))
 
     @property
@@ -306,8 +333,18 @@ class StandAlt:
 
     def _advance(self, t: float) -> None:
         if self.t is not None and t > self.t:
-            self.e.predict(t - self.t)
+            az = self.az if t - self._az_t <= self.c.fresh_s else np.nan
+            self.e.predict(t - self.t, np.array([az]))
         self.t = t if self.t is None else max(self.t, t)
+
+    def accel(self, t: float, az: float) -> None:
+        """Вертикальное ускорение (vertical_accel); действует до следующего замера."""
+        if self.ready:
+            self._advance(t)
+            if abs(az) > self.c.impact_mps2:                   # всплеск учесть один раз
+                self.e.predict(0.0, np.array([az]))
+                az = np.nan
+        self.az, self._az_t = az, t
 
     def _one(self, fn, t: float, dist: float) -> None:
         self._advance(t)
