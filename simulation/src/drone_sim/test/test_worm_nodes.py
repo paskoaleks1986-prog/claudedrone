@@ -519,8 +519,11 @@ def test_record_v1_columns_follow_beam_count_and_carry_autopilot_yaw() -> None:
     f8 = rn.fields(8)
     assert rn.FORMAT == "worm_record_v1"
     assert [c for c in f8 if c.startswith("tof") and c[3:].isdigit()] == [f"tof{i}" for i in range(8)]
-    assert f8[-12] == "yaw_ap" and f8[-11:] == ["land_cmd", "lt_ex", "lt_ey", "lt_epsi", "lt_valid", "land_px",
-                                               "land_py", "land_pyaw", "lt_sx", "lt_sy", "lt_spsi"]
+    i = f8.index("yaw_ap")
+    assert f8[i + 1:i + 12] == ["land_cmd", "lt_ex", "lt_ey", "lt_epsi", "lt_valid", "land_px",
+                                "land_py", "land_pyaw", "lt_sx", "lt_sy", "lt_spsi"]
+    assert f8[i + 12:] == ["state_true", "state_est", "alt_z", "alt_vz", "alt_sigma", "alt_floor", "alt_lid",
+                           "alt_valid", "up_range"]                                  # TASK-224
     assert "tof_age" in f8 and len(set(f8)) == len(f8)
     assert rn.fields(6)[:15] == rn.BASE_FIELDS                 # шесть лучей — те же первые колонки, что в v0
     row = rn.make_row(0.05, (0.0, 0.0, 0.0, 0.3, 1.0), (1.0, 2.0, 1.0, 0.5, 0.0, 0.0), (0.0, 0.0, 0.0),

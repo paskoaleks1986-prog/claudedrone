@@ -50,6 +50,7 @@ import threading
 import time
 from pathlib import Path
 
+import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -59,13 +60,20 @@ from geometry_msgs.msg import Pose2D
 from sensor_msgs.msg import Imu, LaserScan, Range
 from std_msgs.msg import Bool, Empty, Float32MultiArray, String
 
+from drone_sim import worm_truth
+from drone_sim.flight_state import FlightState, StateConfig, specific_force
+from drone_sim.tof_model import _DEFAULT_YAML
+
 FORMAT = "worm_record_v1"     # v1 (2026-12-28): число колонок tofN — по числу лучей; + yaw_ap
 HEAD_FIELDS = ["t", "roll_cmd", "pitch_cmd", "yaw_rate_cmd", "thrust_cmd", "x", "y", "z", "yaw"]
 EXTRA_FIELDS = ["cmd_src", "roll_gt", "pitch_gt", "vx_gt", "vy_gt", "vz_gt", "height",
                 "roll_imu", "pitch_imu", "gyro_x", "gyro_y", "gyro_z",
                 "acc_x", "acc_y", "acc_z", "tof_age", "floor_guard", "yaw_ap",
                 "land_cmd", "lt_ex", "lt_ey", "lt_epsi", "lt_valid", "land_px", "land_py", "land_pyaw",
-                "lt_sx", "lt_sy", "lt_spsi"]
+                "lt_sx", "lt_sy", "lt_spsi",
+                # TASK-224: журнал состояний (номера drone_sim/flight_state.STATES) и оценка высоты
+                "state_true", "state_est", "alt_z", "alt_vz", "alt_sigma", "alt_floor", "alt_lid",
+                "alt_valid", "up_range"]
 
 
 def fields(n_tof: int) -> list[str]:
@@ -181,9 +189,18 @@ def parse_reset_info(text: str) -> dict[str, str]:
     return out
 
 
+def _alt_cols(alt) -> list[float]:
+    """/worm/alt = [z, vz, σ, пол, крышка, состояние, верить] → state_est, alt_z, vz, σ, пол, крышка, верить."""
+    nan = float("nan")
+    if not alt or len(alt) < 7:
+        return [nan] * 7
+    return [alt[5], alt[0], alt[1], alt[2], alt[3], alt[4], alt[6]]
+
+
 def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu,
              n_tof: int = 6, yaw_ap: float = float("nan"), land=None,
-             land_sigma=None) -> list[str]:
+             land_sigma=None, state_true: float = float("nan"), alt=None,
+             up_range: float = float("nan")) -> list[str]:
     """Одна строка записи. cmd = (roll, pitch, yaw_rate, thrust, src[, floor_guard]); truth = (x, y, z, yaw,
     roll, pitch); vel = (vx, vy, vz); tof — n_tof дальностей; imu = (roll, pitch, gx, gy, gz,
     ax, ay, az); yaw_ap — курс по оценке автопилота; land = (cmd, ex, ey, epsi, valid, px, py, pyaw) —
@@ -195,7 +212,8 @@ def make_row(t: float, cmd, truth, vel, tof, tof_age: float, height: float, imu,
     tof = (list(tof) if tof else []) + [nan] * n_tof
     imu = imu or (nan,) * 8
     vals = [t, *cmd[:4], *truth[:4], *tof[:n_tof], cmd[4], truth[4], truth[5], *vel, height,
-            *imu, tof_age, guard, yaw_ap, *(land or (nan,) * 8), *(land_sigma or (nan,) * 3)]
+            *imu, tof_age, guard, yaw_ap, *(land or (nan,) * 8), *(land_sigma or (nan,) * 3),
+            state_true, *_alt_cols(alt), up_range]
     return [f"{v:.6f}" for v in vals]
 
 
@@ -279,6 +297,13 @@ class WormRecorder(Node):
         self._lsigma: tuple | None = None
         self.create_subscription(Float32MultiArray, "/worm/land_sigma", self._lsigma_cb, 10)
         self.create_subscription(Imu, "/mavros/imu/data", self._imu_cb, qos_profile_sensor_data)
+        self._alt, self._up, self._prev_vel = None, float("nan"), None
+        cfg = StateConfig.load(_DEFAULT_YAML)
+        self.fs_true, self.fs_cfg = FlightState(cfg, 1, truth=True), cfg
+        self.create_subscription(Float32MultiArray, "/worm/alt", lambda m: setattr(self, "_alt", list(m.data)), 10)
+        self.create_subscription(LaserScan, "/drone/tf_luna_up",
+                                 lambda m: setattr(self, "_up", float(m.ranges[0]) if m.ranges else float("nan")),
+                                 qos_profile_sensor_data)
         # истина конца эпизода (положение, скорости, касания стен и пола) — в meta.json (в ROS не публикуется, цель R3);
         # считается при закрытии записи, пилоту в полёте не даётся
         from drone_sim import worm_truth
@@ -395,6 +420,22 @@ class WormRecorder(Node):
             return None
         return (self._lstate[0], *self._lt, *self._lstate[1:])
 
+    def _state_true(self, truth, vel) -> float:
+        """Состояние по истине: поза и скорость Gazebo, зазор до стен мира по кончикам винтов."""
+        if truth is None or vel is None:
+            return float("nan")
+        v = np.array([vel[:3]], float)
+        prev = v if self._prev_vel is None else self._prev_vel
+        self._prev_vel = v
+        f, a = specific_force(v, prev, self.dt, self.fs_cfg, self.fs_cfg.truth_dv_mps)
+        x, y, z, _, roll, pitch = truth[:6]
+        tilt = np.arccos(np.clip(np.cos(roll) * np.cos(pitch), -1.0, 1.0))
+        gap = None
+        if self._surfaces:
+            gap = np.array([float(worm_truth.wall_clearance([x, y], *self._surfaces)[0]) - self.drone_radius])
+        return float(self.fs_true.update(self.dt, np.array([z - self.z_rest]), np.array([tilt]),
+                                         np.array([tilt]), f, a, gap)[0])
+
     def _height_cb(self, m: Range) -> None:
         self._height = float(m.range)
 
@@ -437,6 +478,8 @@ class WormRecorder(Node):
         self._w = csv.writer(self._f)
         self._w.writerow(self.fields)
         self._t0, self._n, self._guard_rows = self._now(), 0, 0
+        self.fs_true.reset(np.ones(1, bool))
+        self._prev_vel, self._alt = None, None
         self.s1.take_stats()                       # счётчики потоков — с начала эпизода
         self.s2.take_stats()
         self._meta_path = base.with_suffix(".meta.json")
@@ -501,7 +544,8 @@ class WormRecorder(Node):
             truth, vel = self._truth, self._vel
         age = float("nan") if self._tof_t is None else now - self._tof_t
         row = make_row(now - self._t0, self._cmd, truth, vel, self._tof, age,
-                       self._height, self._imu, n_tof=self.n_tof, yaw_ap=self._yaw_ap, land=self._land(), land_sigma=self._lsigma)
+                       self._height, self._imu, n_tof=self.n_tof, yaw_ap=self._yaw_ap, land=self._land(), land_sigma=self._lsigma,
+                       state_true=self._state_true(truth, vel), alt=self._alt, up_range=self._up)
         if self.record_layers:
             row += [f"{v:.6f}" for v in self.s1.row(now) + self.s2.row(now)]
         self._w.writerow(row)
