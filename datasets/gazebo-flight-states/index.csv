@@ -1,0 +1,28 @@
+file,description,world,rows,states_true,states_estimated
+2026-12-31_wall_v03_soft.csv,"soft wall touch, 0.3 m/s at 28 deg; no impact",tube_square_h10,172,flight wall_contact,flight
+2026-12-31_wall_v09_front.csv,"wall hit, 0.9 m/s at 9 deg; accelerometer peak stays below the threshold",tube_square_h10,180,flight wall_contact,flight
+2026-12-31_wall_v065_glance.csv,"glancing hit, 0.65 m/s at 80 deg",tube_square_h10,172,flight wall_contact,flight impact
+2026-12-31_wall_v09_b.csv,"wall hit, 0.9 m/s at 11 deg",tube_square_h10,180,flight wall_contact,flight impact
+2026-12-31_wall_v09_c.csv,"wall hit, 0.9 m/s at 15 deg",tube_square_h10,180,flight wall_contact,flight impact
+2026-12-31_fast_descent_on_side.csv,"clips a wall while braking a descent, rolls to 90 deg and drops with thrust on",tube_square_h10,144,flight wall_contact impact on_side,flight impact
+2026-12-31_fall_h2.csv,motors cut at 2 m: fall and floor hit,tube_square_h10,150,flight impact fall landed,flight impact fall
+2026-12-31_descent_v1.csv,controlled descent at 1 m/s; must not be reported as a fall,tube_square_h10,152,flight,flight
+2026-12-31_s2_rep_front_v09_1.csv,"second series: front hit 0.9 m/s, run 1",tube_square_h10,180,flight wall_contact,flight impact
+2026-12-31_s2_rep_glance_1.csv,"second series: glancing pass, run 1",tube_square_h10,172,flight wall_contact,flight impact
+2026-12-31_s2_rep_soft_1.csv,"second series: soft touch, run 1",tube_square_h10,172,flight wall_contact,flight
+2026-12-31_s2_rep_front_v09_2.csv,"second series: front hit 0.9 m/s, run 2",tube_square_h10,180,flight wall_contact impact on_side,flight impact on_side
+2026-12-31_s2_rep_glance_2.csv,"second series: glancing pass, run 2",tube_square_h10,172,flight wall_contact,flight
+2026-12-31_s2_rep_soft_2.csv,"second series: soft touch, run 2",tube_square_h10,172,flight wall_contact,flight impact
+2026-12-31_s2_rep_front_v09_3.csv,"second series: front hit 0.9 m/s, run 3",tube_square_h10,180,flight wall_contact,flight impact
+2026-12-31_s2_rep_glance_3.csv,"second series: glancing pass, run 3",tube_square_h10,172,flight,flight
+2026-12-31_s2_rep_soft_3.csv,"second series: soft touch, run 3",tube_square_h10,172,flight wall_contact,flight
+2026-12-31_s2_v05.csv,second series: run at 0.5 m/s,tube_square_h10,180,flight,flight
+2026-12-31_s2_v12.csv,second series: run at 1.2 m/s,tube_square_h10,184,flight wall_contact,flight
+2026-12-31_s2_push_hold.csv,second series: push while hovering,tube_square_h10,180,flight wall_contact,flight
+2026-12-31_s2_range_loss.csv,second series: range loss test,tube_square_h10,180,flight impact,flight
+2026-12-31_s2_ceiling_1.csv,"second series: ceiling hit, run 1",tube_square_h3,151,flight impact,flight impact
+2026-12-31_s2_ceiling_2.csv,"second series: ceiling hit, run 2",tube_square_h3,140,flight impact,flight impact
+2026-12-31_s2_down_to_wall_tilt_1.csv,"second series: descent into a wall with tilt, run 1",tube_pentagon_tilt10_h10,341,flight wall_contact impact on_side,flight impact on_side
+2026-12-31_s2_down_to_wall_tilt_2.csv,"second series: descent into a wall with tilt, run 2",tube_pentagon_tilt10_h10,346,flight wall_contact impact fall,flight impact fall
+2026-12-31_floor_step_over.csv,"0.3 m floor step: over it and back at constant height, lands on the lower level",hall_floor_step_h03,730,flight landed,flight fall landed
+2026-12-31_floor_step_land_up.csv,0.3 m floor step: flies onto it and lands on the upper level,hall_floor_step_h03,470,flight landed,flight landed

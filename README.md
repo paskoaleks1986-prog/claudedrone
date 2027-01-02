@@ -208,12 +208,20 @@ This is an active research project run by a single developer. Issues and discuss
 
 If you're working on similar problems (GPS-denied navigation, ToF sensor fusion, distributed robotics compute, indoor SLAM), I'd love to hear from you. Open an issue or reach out via [LinkedIn](https://www.linkedin.com/in/aleks-pasko-9aa56b372/).
 
+
+## Datasets
+
+**[Gazebo flight-state records](datasets/gazebo-flight-states/)**: 27 short simulated flights with wall touches,
+hits and falls. Every row holds what really happened and what the drone detected from its own sensors.
+Simulation only.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
 
-## Author
 
+## Author
+[Aleksandr Pasko](https://www.linkedin.com/in/aleks-pasko-9aa56b372/)
 ## Website: 
 https://claudedrone.paskos.es/
 https://claudedrone-team-docs.paskos.es/
